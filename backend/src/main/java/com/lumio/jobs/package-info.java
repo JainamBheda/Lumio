@@ -1,2 +1,9 @@
-/** Job listings with source provenance and freshness. Not implemented. */
+/**
+ * Job listings, provenance, and freshness.
+ *
+ * <p>Organized into {@code api}, {@code domain}, and {@code infrastructure} packages.
+ * This module depends on {@code com.lumio.common} only. Other modules must not import
+ * {@code com.lumio.jobs.domain} or {@code com.lumio.jobs.infrastructure};
+ * cross-module access goes through the other module's {@code api} package.
+ */
 package com.lumio.jobs;

@@ -42,7 +42,7 @@ On Windows, use `mvnw.cmd`. The API listens on port 8080.
 - Swagger UI: `GET /api/v1/docs`
 - Process health: `GET /actuator/health`
 
-`./mvnw verify` also runs the PostgreSQL integration test. That test starts a `postgres:18` container with Testcontainers.
+`./mvnw verify` also runs the PostgreSQL integration test and the ArchUnit module-boundary tests. The integration test starts a `postgres:18` container with Testcontainers. Backend logs are one JSON object per line with request trace ids and PII redaction; see [docs/architecture/logging.md](docs/architecture/logging.md).
 
 ## Frontend
 

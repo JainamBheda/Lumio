@@ -1,6 +1,6 @@
 # Modules
 
-Each module is a package under `com.lumio`. Only `common` contains code, and that code is limited to the foundation health route, error responses, and OpenAPI metadata.
+Each module is a package under `com.lumio`. Product behavior is not implemented yet, but the package boundaries are reserved so features have an obvious home.
 
 | Module | Responsibility |
 | --- | --- |
@@ -18,4 +18,25 @@ Each module is a package under `com.lumio`. Only `common` contains code, and tha
 | admin | Ingestion and source health for operators |
 | common | Shared web and infrastructure types |
 
-Do not call across module internals. A later change should introduce explicit application services at the module boundary before features are added.
+## Package layout
+
+Every product module has the same skeleton:
+
+```text
+com.lumio.<module>
+├── api/            REST controllers, DTOs, application services offered to other modules
+├── domain/         model and business rules; pure Java where practical
+└── infrastructure/ JPA repositories, external clients, and other outbound adapters
+```
+
+`package-info.java` files at each level document the boundary. The directories are intentionally empty of product code until features land.
+
+## Dependency rules
+
+- Dependency direction is `api`/`infrastructure` → `domain` → `common`. Nothing points back up.
+- `domain` does not import Spring MVC, JPA, another module, or `com.lumio.common.web`.
+- A module must not import another module's `domain` or `infrastructure` package. Cross-module calls go through the other module's `api` package, expressed as an explicit application service.
+- `common` never imports a product module.
+- Modules may depend on `common` only.
+
+`ModuleArchitectureTest` enforces these rules with ArchUnit: it checks module-level cycles, internals access, domain/adapter separation, and the `common` boundary. Add a test-backed contract instead of weakening a rule when a real cross-module feature is needed.

@@ -1,0 +1,59 @@
+package com.lumio.common.logging;
+
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class PiiRedactorTest {
+
+	@Test
+	void redactsEmailAndIndianMobileNumber() {
+		String redacted = PiiRedactor.redact("Student aarav.sharma@example.com called +91 98765 43210.");
+
+		assertThat(redacted).contains("[REDACTED]");
+		assertThat(redacted).doesNotContain("aarav.sharma@example.com");
+		assertThat(redacted).doesNotContain("98765");
+	}
+
+	@Test
+	void redactsSecretsAndTokens() {
+		String redacted = PiiRedactor.redact("password=hunter2 token: abc123 "
+				+ "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.signature");
+
+		assertThat(redacted).doesNotContain("hunter2");
+		assertThat(redacted).doesNotContain("abc123");
+		assertThat(redacted).doesNotContain("eyJhbGciOi");
+		assertThat(redacted).contains("password=[REDACTED]");
+	}
+
+	@Test
+	void redactsResumeContentIncludingSpaces() {
+		String redacted = PiiRedactor.redact("resumeText=Experienced Java developer from Pune");
+
+		assertThat(redacted).isEqualTo("resumeText=[REDACTED]");
+	}
+
+	@Test
+	void redactsMapValuesWithoutMutatingSource() {
+		Map<String, String> source = Map.of("note", "Email me at aarav@example.com");
+
+		Map<String, String> redacted = PiiRedactor.redact(source);
+
+		assertThat(redacted.get("note")).isEqualTo("Email me at [REDACTED]");
+		assertThat(source.get("note")).contains("aarav@example.com");
+	}
+
+	@Test
+	void neutralizesControlCharacters() {
+		assertThat(PiiRedactor.redact("line one\nline two\r")).isEqualTo("line one line two ");
+	}
+
+	@Test
+	void handlesNullValues() {
+		assertThat(PiiRedactor.redact((String) null)).isNull();
+		assertThat(PiiRedactor.redact((Map<String, String>) null)).isEmpty();
+	}
+
+}

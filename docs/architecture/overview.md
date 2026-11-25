@@ -6,6 +6,8 @@ Lumio is a modular monolith.
 - The frontend is one Next.js application.
 - PostgreSQL is the source of truth. Flyway owns schema changes.
 - HTTP APIs live under `/api/v1` and are described with OpenAPI.
+- Logs are structured JSON with per-request trace ids and PII redaction.
+- ArchUnit tests enforce module boundaries in CI.
 
 Product behavior is not implemented. Package placeholders reserve the module boundaries:
 

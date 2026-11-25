@@ -10,6 +10,8 @@ Recorded 25 November 2026. Versions below are what this foundation builds with.
 | Maven Wrapper | 3.10.1 (wrapper script 3.3.4) | Reproducible builds without a system Maven install. |
 | Spring Boot | 4.2.0 | Current stable release (19 November 2026). Spring Boot 3.5 open-source support ended 30 June 2026, and 4.0 support ends 31 December 2026. |
 | springdoc-openapi | 3.2.1 | Built for Spring Boot 4.2. Serves OpenAPI and Swagger UI. |
+| JSON starter | 4.2.0 (managed) | `spring-boot-starter-json`; Boot 4.2 uses Jackson 3 (`tools.jackson`) for the structured log encoder. |
+| ArchUnit | 1.5.1 | Test-only. Enforces module boundaries and dependency direction. |
 | PostgreSQL JDBC | 42.7.14 (managed) | Driver only. |
 | Flyway | 12.11.0 (managed) | `spring-boot-starter-flyway` plus `flyway-database-postgresql`. |
 | JUnit Jupiter | 6.1.3 (managed) | Test engine used by Surefire and Failsafe. |

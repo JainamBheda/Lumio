@@ -14,6 +14,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -33,16 +34,24 @@ class FoundationIntegrationIT {
 	void applicationStartsAndServesHealthAndOpenApi() throws Exception {
 		mockMvc.perform(get("/api/v1/health"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.status").value("up"));
+				.andExpect(jsonPath("$.status").value("up"))
+				.andExpect(jsonPath("$.service").value("lumio-backend"))
+				.andExpect(header().string("X-Request-Id", containsString("-")));
 
 		mockMvc.perform(get("/api/v1/openapi"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.info.title").value("Lumio API"))
-				.andExpect(content().string(containsString("/api/v1/health")));
+				.andExpect(content().string(containsString("/api/v1/health")))
+				.andExpect(content().string(containsString("ApiError")));
 
 		mockMvc.perform(get("/actuator/health"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.status").value("UP"));
+
+		mockMvc.perform(get("/api/v1/does-not-exist"))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("NOT_FOUND"))
+				.andExpect(jsonPath("$.traceId").isNotEmpty());
 	}
 
 }

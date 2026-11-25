@@ -1,2 +1,9 @@
-/** Private resume storage and parsing. Not implemented. */
+/**
+ * Private resume files and extracted fields.
+ *
+ * <p>Organized into {@code api}, {@code domain}, and {@code infrastructure} packages.
+ * This module depends on {@code com.lumio.common} only. Other modules must not import
+ * {@code com.lumio.resume.domain} or {@code com.lumio.resume.infrastructure};
+ * cross-module access goes through the other module's {@code api} package.
+ */
 package com.lumio.resume;

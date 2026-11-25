@@ -4,6 +4,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 
+import com.lumio.common.error.ApiException;
+import com.lumio.common.error.ErrorCodes;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class ApiExceptionHandlerTest {
@@ -17,6 +20,29 @@ class ApiExceptionHandlerTest {
 		assertThat(problem.getDetail()).isEqualTo("The request could not be completed.");
 		assertThat(problem.getDetail()).doesNotContain("resume");
 		assertThat(problem.getDetail()).doesNotContain("password");
+	}
+
+	@Test
+	void expectedApiErrorsKeepTheirSafeDetail() {
+		ApiException exception = new ApiException(409, ErrorCodes.CONFLICT, "Conflict",
+				"The application is already at this stage.");
+
+		ProblemDetail problem = new ApiExceptionHandler().handleApiException(exception);
+
+		assertThat(problem.getStatus()).isEqualTo(HttpStatus.CONFLICT.value());
+		assertThat(problem.getProperties().get("code")).isEqualTo(ErrorCodes.CONFLICT);
+		assertThat(problem.getDetail()).isEqualTo("The application is already at this stage.");
+	}
+
+	@Test
+	void unexpectedErrorsUseTheStandardEnvelope() {
+		ProblemDetail problem = new ApiExceptionHandler().handleUnexpected(new RuntimeException("ignored"));
+
+		assertThat(problem.getTitle()).isEqualTo("Unexpected error");
+		assertThat(problem.getType().toString()).endsWith("/unexpected-error");
+		assertThat(problem.getProperties().get("code")).isEqualTo(ErrorCodes.UNEXPECTED_ERROR);
+		assertThat(problem.getProperties().get("traceId")).asString().isNotBlank();
+		assertThat(problem.getProperties()).doesNotContainKey("violations");
 	}
 
 }
