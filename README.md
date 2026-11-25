@@ -27,6 +27,8 @@ docker compose up -d
 
 PostgreSQL 18 listens on port 5432. Database, user, and password default to `lumio`. Override them with a root `.env` file. Copy `.env.example` and change the password before sharing a machine.
 
+Flyway owns the schema and applies `backend/src/main/resources/db/migration` on application startup. Hibernate only validates it (`ddl-auto: validate`, including the `prod` profile). See [docs/architecture/data.md](docs/architecture/data.md) for migration naming and apply commands. `./mvnw verify` runs the Testcontainers migration tests and requires Docker.
+
 ## Backend
 
 ```bash

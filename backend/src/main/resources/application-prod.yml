@@ -1,0 +1,12 @@
+# Production keeps the same database defaults from application.yml via environment
+# variables. These settings are repeated here so an override cannot silently let
+# Hibernate manage the schema or let Flyway clean/rebaseline a deployed database.
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+    validate-on-migrate: true
+    clean-disabled: true
+    baseline-on-migrate: false

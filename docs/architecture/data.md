@@ -1,8 +1,6 @@
 # Data
 
-PostgreSQL is the only system of record. Hibernate validates the schema (`ddl-auto: validate`) and does not create tables. Flyway applies `backend/src/main/resources/db/migration`.
-
-`V1__baseline.sql` records the starting schema version and creates no product tables.
+PostgreSQL is the only system of record. Flyway owns the schema. Hibernate runs with `spring.jpa.hibernate.ddl-auto=validate` in every profile, including `prod`; it never creates, updates, or drops tables. `backend/src/main/resources/application-prod.yml` repeats the `validate`, `clean-disabled`, and `baseline-on-migrate` settings so an environment override cannot silently change them.
 
 Local connection defaults match Docker Compose:
 
@@ -12,3 +10,43 @@ Local connection defaults match Docker Compose:
 - user `lumio`
 
 Override `LUMIO_DB_URL`, `LUMIO_DB_USERNAME`, and `LUMIO_DB_PASSWORD` outside local development. Do not commit real passwords.
+
+## Applied schema
+
+- `V1__baseline.sql` records the starting schema version and creates no product tables.
+- `V2__identity_tables.sql` creates the initial identity schema only:
+  - `users`: `id uuid` primary key, unique `email`, `created_at` and `updated_at` timestamps.
+  - `external_identities`: `id uuid` primary key, `user_id uuid` foreign key to `users(id)` with `ON DELETE CASCADE`, `provider`, `subject`, timestamps, and a unique `(provider, subject)` constraint.
+  - Unique constraints back the `users.email` and `(provider, subject)` lookups; `idx_external_identities_user_id` supports foreign-key lookups and queries by user.
+  - `updated_at` is advanced by a trigger on each table when a row is updated.
+
+No other product tables exist yet.
+
+## Creating a migration
+
+1. Add `backend/src/main/resources/db/migration/V<n>__short_snake_case_description.sql`, using the next integer after the highest committed version. For example, `V3__resume_documents.sql`.
+2. Write plain PostgreSQL DDL that is safe for the currently deployed schema. Do not generate DDL from Hibernate entities.
+3. Never edit or delete a migration that has been applied anywhere. Flyway validates checksums; add a new versioned migration instead.
+4. Add or update a Testcontainers migration test under `backend/src/test/java/com/lumio/db`. It should migrate a clean PostgreSQL container and assert the resulting tables, types, constraints, and indexes.
+5. Run `cd backend && ./mvnw verify`. This runs the unit tests, ArchUnit rules, and `*IT` integration tests. Docker is required for the integration tests; `./mvnw test` skips them.
+
+## Applying migrations
+
+Flyway runs on application startup before JPA initializes, so starting the app applies every pending migration:
+
+```bash
+docker compose up -d
+cd backend
+./mvnw spring-boot:run
+```
+
+For an explicit migration step, the Flyway Maven plugin is configured with the same local defaults as the app:
+
+```bash
+cd backend
+./mvnw flyway:info
+./mvnw flyway:validate
+./mvnw flyway:migrate
+```
+
+Override the connection for another environment with `-Dflyway.url`, `-Dflyway.user`, and `-Dflyway.password`, preferably supplied by CI secrets rather than shell history. Activate the production profile with `SPRING_PROFILES_ACTIVE=prod` so the explicit schema-safety settings are applied. Never run `flyway:clean` against a deployed database.
