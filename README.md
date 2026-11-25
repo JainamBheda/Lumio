@@ -53,7 +53,11 @@ npm test
 npm run dev
 ```
 
-The app serves a foundation page at `http://localhost:3000`.
+The app serves a responsive marketing page at `http://localhost:3000` and a
+development-only workspace shell at `/dashboard`, `/jobs`, `/resume`,
+`/applications`, `/outreach`, and `/settings`. No product data is loaded. See
+[docs/architecture/frontend.md](docs/architecture/frontend.md) for the route map,
+design tokens, and placeholder policy.
 
 ## Versions
 

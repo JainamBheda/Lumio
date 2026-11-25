@@ -1,21 +1,235 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import {
+  ArrowRightIcon,
+  CheckIcon,
+  FileTextIcon,
+  LayoutDashboardIcon,
+  LockKeyholeIcon,
+  MailIcon,
+  SparklesIcon,
+} from "lucide-react";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { site } from "@/lib/site";
+
+export const metadata: Metadata = {
+  description: site.description,
+};
+
+const principles = [
+  {
+    title: "Private by design",
+    description:
+      "Resume text and secrets are kept out of logs, and unexpected errors return fixed client-safe messages.",
+    icon: LockKeyholeIcon,
+  },
+  {
+    title: "Source-aware roles",
+    description:
+      "Future role data will keep provenance and freshness metadata instead of relying on invented listings.",
+    icon: LayoutDashboardIcon,
+  },
+  {
+    title: "Candidate-controlled",
+    description:
+      "Outreach stays in draft form. The candidate reviews and sends every message themselves.",
+    icon: MailIcon,
+  },
+  {
+    title: "Deterministic rules",
+    description:
+      "Hard eligibility is evaluated separately from any compatibility estimate.",
+    icon: FileTextIcon,
+  },
+] as const;
+
+const previewChecks = [
+  "Responsive marketing and workspace layouts",
+  "Sidebar and mobile navigation for all six sections",
+  "Shared loading, empty, error, and not-found states",
+  "Buttons, forms, cards, tables, and toasts",
+] as const;
 
 export default function Home() {
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-6 px-6 py-16">
-      <p className="text-sm font-medium text-zinc-500">Foundation</p>
-      <h1 className="text-4xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
-        {site.name}
-      </h1>
-      <p className="max-w-2xl text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-        {site.description}
-      </p>
-      <section className="rounded-lg border border-zinc-200 p-6 dark:border-zinc-800">
-        <h2 className="text-base font-medium text-zinc-950 dark:text-zinc-50">
-          Nothing to show yet
-        </h2>
-        <p className="mt-2 text-zinc-600 dark:text-zinc-400">{site.emptyState}</p>
-      </section>
-    </main>
+    <div className="flex flex-1 flex-col">
+      <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur">
+        <div className="layout-container flex h-16 items-center gap-4">
+          <Link href="/" className="flex items-center gap-2 rounded-md">
+            <span className="flex size-8 items-center justify-center rounded-lg bg-brand text-brand-foreground">
+              <SparklesIcon className="size-4" aria-hidden="true" />
+            </span>
+            <span className="text-sm font-semibold tracking-tight">
+              {site.name}
+            </span>
+          </Link>
+
+          <nav aria-label="Primary" className="ml-auto hidden items-center gap-6 md:flex">
+            <Link
+              href="#principles"
+              className="text-sm text-muted-foreground transition-colors hover:text-foreground"
+            >
+              Foundation
+            </Link>
+            <Link
+              href="#workspace"
+              className="text-sm text-muted-foreground transition-colors hover:text-foreground"
+            >
+              Sections
+            </Link>
+          </nav>
+
+          <Button asChild size="sm">
+            <Link href="/dashboard">Open workspace</Link>
+          </Button>
+        </div>
+      </header>
+
+      <main id="main-content" className="flex flex-1 flex-col">
+        <section className="layout-container section-space grid gap-12 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
+          <div className="space-y-6">
+            <Badge variant="outline" className="border-brand/30 text-brand">
+              {site.marketing.eyebrow}
+            </Badge>
+            <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl lg:text-6xl">
+              {site.marketing.title}
+            </h1>
+            <p className="max-w-2xl text-lg leading-8 text-muted-foreground">
+              {site.marketing.description}
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <Button asChild size="lg">
+                <Link href="/dashboard">
+                  {site.marketing.primaryCta}
+                  <ArrowRightIcon aria-hidden="true" />
+                </Link>
+              </Button>
+              <Button asChild size="lg" variant="outline">
+                <Link href="#foundation">{site.marketing.secondaryCta}</Link>
+              </Button>
+            </div>
+            <p className="max-w-xl text-xs leading-5 text-muted-foreground">
+              {site.developmentNotice}
+            </p>
+          </div>
+
+          <Card id="foundation" className="scroll-mt-24 shadow-sm">
+            <CardHeader>
+              <CardTitle>What is ready today</CardTitle>
+              <CardDescription>
+                This preview contains interface structure only.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ul className="space-y-3">
+                {previewChecks.map((check) => (
+                  <li key={check} className="flex items-start gap-3 text-sm">
+                    <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-success/12 text-success">
+                      <CheckIcon className="size-3" aria-hidden="true" />
+                    </span>
+                    <span className="text-foreground/80">{check}</span>
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          </Card>
+        </section>
+
+        <section
+          id="principles"
+          aria-labelledby="principles-heading"
+          className="border-y bg-muted/30 scroll-mt-16"
+        >
+          <div className="layout-container section-space space-y-8">
+            <div className="max-w-2xl space-y-3">
+              <p className="text-xs font-semibold tracking-[0.16em] text-brand uppercase">
+                Product boundaries
+              </p>
+              <h2
+                id="principles-heading"
+                className="text-2xl font-semibold tracking-tight sm:text-3xl"
+              >
+                {site.marketing.principlesTitle}
+              </h2>
+              <p className="text-sm leading-6 text-muted-foreground">
+                {site.marketing.principlesDescription}
+              </p>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {principles.map(({ title, description, icon: Icon }) => (
+                <Card key={title} size="sm" className="h-full">
+                  <CardHeader>
+                    <span className="mb-2 flex size-8 items-center justify-center rounded-lg bg-brand/10 text-brand">
+                      <Icon className="size-4" aria-hidden="true" />
+                    </span>
+                    <CardTitle>{title}</CardTitle>
+                    <CardDescription>{description}</CardDescription>
+                  </CardHeader>
+                </Card>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section
+          id="workspace"
+          aria-labelledby="workspace-heading"
+          className="layout-container section-space space-y-8"
+        >
+          <div className="max-w-2xl space-y-3">
+            <p className="text-xs font-semibold tracking-[0.16em] text-brand uppercase">
+              Workspace
+            </p>
+            <h2
+              id="workspace-heading"
+              className="text-2xl font-semibold tracking-tight sm:text-3xl"
+            >
+              Six sections, one consistent shell
+            </h2>
+            <p className="text-sm leading-6 text-muted-foreground">
+              Each section is a placeholder until its backend module is ready.
+              The navigation, layout, and state patterns are shared.
+            </p>
+          </div>
+
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {site.appNav.map((item) => (
+              <li key={item.href}>
+                <Link
+                  href={item.href}
+                  className="flex h-full flex-col gap-1 rounded-xl border bg-card p-4 transition-colors hover:border-brand/40 hover:bg-accent/40 focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                  <span className="text-sm font-medium">{item.label}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {item.description}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </main>
+
+      <footer className="border-t">
+        <div className="layout-container flex flex-col gap-3 py-8 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+          <p>
+            {site.name}. {site.marketing.footerNote}
+          </p>
+          <Link href="/dashboard" className="transition-colors hover:text-foreground">
+            Workspace preview
+          </Link>
+        </div>
+      </footer>
+    </div>
   );
 }
