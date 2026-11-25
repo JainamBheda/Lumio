@@ -1,0 +1,38 @@
+# Dependencies
+
+Recorded 25 November 2026. Versions below are what this foundation builds with.
+
+## Backend
+
+| Dependency | Version | Why |
+| --- | --- | --- |
+| Java | 21 | Required runtime. Spring Boot 4 supports 17 through 27. |
+| Maven Wrapper | 3.10.1 (wrapper script 3.3.4) | Reproducible builds without a system Maven install. |
+| Spring Boot | 4.2.0 | Current stable release (19 November 2026). Spring Boot 3.5 open-source support ended 30 June 2026, and 4.0 support ends 31 December 2026. |
+| springdoc-openapi | 3.2.1 | Built for Spring Boot 4.2. Serves OpenAPI and Swagger UI. |
+| PostgreSQL JDBC | 42.7.14 (managed) | Driver only. |
+| Flyway | 12.11.0 (managed) | `spring-boot-starter-flyway` plus `flyway-database-postgresql`. |
+| JUnit Jupiter | 6.1.3 (managed) | Test engine used by Surefire and Failsafe. |
+| Testcontainers | 2.0.5 (managed) | Integration test only. Testcontainers 2.x module names are `testcontainers-junit-jupiter` and `testcontainers-postgresql`. Image `postgres:18`. |
+
+Spring Boot 4.2 splits the web starter. This project uses `spring-boot-starter-webmvc`, which is what Spring Initializr emits for a servlet API.
+
+## Frontend
+
+| Dependency | Version | Why |
+| --- | --- | --- |
+| Node.js | 26 LTS (26.13.1) | Active LTS. Next.js 16 requires Node 20.9 or newer. |
+| Next.js | 16.4.6 | Current stable release (9 November 2026), from `create-next-app@16.4.6`. |
+| React | 19.3.0 | Installed by `create-next-app` for Next.js 16.4.6. |
+| Tailwind CSS | 4.3.3 | Pinned by `create-next-app` 16.4.6. |
+| TypeScript | 5.9.3 | Official template version, pinned in `frontend/package-lock.json`. |
+| ESLint | 9.39.5 | Official template with `eslint-config-next` 16.4.6. npm warns that ESLint 9 is outside its current support window; it stays because that is the version the Next.js template installs. |
+
+Exact frontend versions are pinned in `frontend/package-lock.json`.
+
+## Infrastructure
+
+| Dependency | Version | Why |
+| --- | --- | --- |
+| PostgreSQL image | `postgres:18` | Current stable major. The official image stores data under `/var/lib/postgresql`, and Compose mounts the volume there. |
+| GitHub Actions | `actions/checkout@v4`, `actions/setup-java@v4`, `actions/setup-node@v4` | Current major versions for CI. |

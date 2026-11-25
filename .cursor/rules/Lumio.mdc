@@ -1,0 +1,44 @@
+---
+description: Lumio product boundaries and engineering rules for the whole monorepo
+alwaysApply: true
+---
+
+# Lumio
+
+Privacy-conscious job discovery for Indian students and fresh graduates. Modular monolith: Java 21 + Spring Boot in `backend/`, Next.js + TypeScript in `frontend/`. PostgreSQL is the source of truth. Every schema change is a Flyway migration. REST lives under `/api/v1` and is documented with OpenAPI.
+
+Modules stay separated: auth, profile, resume, company, jobs, matching, contacts, outreach, applications, reminders, ai, admin, common.
+
+## Product boundaries
+
+- Use official APIs, permitted feeds, licensed data, or user-submitted content.
+- LinkedIn OIDC is identity only. It does not grant job or profile search.
+- Do not assume Google Jobs has a general bulk public API. Evaluate any search provider's terms, storage, display, and redistribution rights before use.
+- Do not add LinkedIn scraping, login automation, CAPTCHA bypass, or protected profile crawling.
+- Do not invent jobs, employers, contacts, emails, salaries, or achievements.
+- Every job keeps source provenance and freshness metadata.
+- Hard eligibility is separate from the compatibility score. Rules and score arithmetic are deterministic Java.
+- AI output is structured, validated, grounded in user or source evidence, and labeled as an estimate.
+- Resume data is private. Enforce ownership on every endpoint. Do not log raw resume text or secrets.
+- Outreach is draft-only. The candidate sends it. Do not send email or LinkedIn messages.
+
+```java
+// Eligibility is a rule result. The score is a separate estimate.
+record MatchView(Eligibility eligibility, int compatibilityScore) {}
+```
+
+## Engineering
+
+- Before editing, inspect the existing code and summarize the current architecture. Propose a small plan and list the files to change.
+- Inspect existing code before editing. Change only the files the task needs.
+- Add tests for business rules and API behavior, plus validation, authorization, error handling, and loading/error/empty UI states.
+- Validate all input server-side. Enforce ownership in backend service and repository queries, not only in frontend routes.
+- Production code has no fake jobs, contacts, or resumes. Development seed data must be explicitly development-only.
+- Keep dependency versions stable and record major upgrades in `docs/dependencies.md`.
+- Redact secrets and resume text in logs. Unexpected API errors return a fixed message, not the exception text.
+- Run the relevant tests and builds, report exact results, and say why if a check cannot run.
+- End each task with files changed, decisions, tests run, known limitations, and the next recommended task.
+
+```java
+log.error("Request failed ({})", exception.getClass().getName());
+```
