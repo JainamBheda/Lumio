@@ -23,6 +23,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
@@ -50,7 +51,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /** End-to-end auth behavior against the real schema, browser-style cookies, and CSRF. */
 @SpringBootTest
-@AutoConfigureMockMvc(printOnlyOnFailure = false)
+@AutoConfigureMockMvc(print = MockMvcPrint.NONE)
 @Testcontainers
 @Import(AuthFlowIntegrationIT.TestNotifications.class)
 @ExtendWith(OutputCaptureExtension.class)
