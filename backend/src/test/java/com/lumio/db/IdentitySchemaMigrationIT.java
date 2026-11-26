@@ -23,7 +23,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-/** Verifies that the Flyway migrations build the intended identity schema from scratch. */
+/** Verifies that the Flyway migrations build the intended application schema from scratch. */
 @Testcontainers
 class IdentitySchemaMigrationIT {
 
@@ -53,18 +53,18 @@ class IdentitySchemaMigrationIT {
 				SELECT version FROM flyway_schema_history
 				WHERE success = true
 				ORDER BY installed_rank
-				""")).contains("1", "2", "3", "4");
+				""")).contains("1", "2", "3", "4", "5");
 	}
 
 	@Test
-	void createsOnlyTheIdentityTables() throws SQLException {
+	void createsTheIdentityAndCandidateProfileTables() throws SQLException {
 		assertThat(queryStrings("""
 				SELECT table_name
 				FROM information_schema.tables
 				WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
 				ORDER BY table_name
-				""")).containsExactly("auth_tokens", "external_identities", "flyway_schema_history",
-					"oidc_link_requests", "users");
+				""")).containsExactly("auth_tokens", "candidate_profiles", "external_identities",
+					"flyway_schema_history", "oidc_link_requests", "users");
 	}
 
 	@Test
