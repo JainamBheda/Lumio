@@ -21,6 +21,7 @@ import com.lumio.auth.api.GoogleOidcLinkService;
 import com.lumio.auth.infrastructure.AuthRateLimitProperties;
 import com.lumio.auth.infrastructure.InMemoryAuthRateLimiter;
 import com.lumio.common.error.ErrorCodes;
+import com.lumio.profile.api.CandidateProfileService;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -58,6 +59,9 @@ class RequestValidationTest {
 
 	@MockitoBean
 	private InMemoryAuthRateLimiter authRateLimiter;
+
+	@MockitoBean
+	private CandidateProfileService candidateProfileService;
 
 	@MockitoBean
 	private ProblemResponseWriter problemResponseWriter;
