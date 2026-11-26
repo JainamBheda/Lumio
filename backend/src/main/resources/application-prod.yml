@@ -32,5 +32,11 @@ lumio:
   auth:
     base-url: ${LUMIO_AUTH_BASE_URL}
     allowed-origins: ${LUMIO_CORS_ALLOWED_ORIGINS}
+    google:
+      issuer: ${LUMIO_GOOGLE_ISSUER:https://accounts.google.com}
+      client-id: ${LUMIO_GOOGLE_CLIENT_ID}
+      client-secret: ${LUMIO_GOOGLE_CLIENT_SECRET}
+      redirect-uri: ${LUMIO_GOOGLE_REDIRECT_URI}
+      link-token-minutes: ${LUMIO_GOOGLE_LINK_TOKEN_MINUTES:10}
     rate-limit:
       enabled: true

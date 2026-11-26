@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -18,6 +18,7 @@ import { Label } from "@/components/ui/label";
 import {
   AuthApiError,
   confirmPasswordReset,
+  googleAuthorizationUrl,
   login,
   register,
   requestPasswordReset,
@@ -302,6 +303,28 @@ export function AuthForm({
             {pending ? "Working..." : config.submitLabel}
           </Button>
         </form>
+
+        {variant === "login" ? (
+          <div className="space-y-3">
+            <div className="flex items-center gap-3">
+              <span className="h-px flex-1 bg-border" aria-hidden="true" />
+              <span className="text-xs text-muted-foreground">or</span>
+              <span className="h-px flex-1 bg-border" aria-hidden="true" />
+            </div>
+            <a
+              href={googleAuthorizationUrl()}
+              className={buttonVariants({
+                variant: "outline",
+                className: "w-full",
+              })}
+            >
+              Continue with Google
+            </a>
+            <p className="text-center text-xs text-muted-foreground">
+              Opens Google in this browser to finish signing in.
+            </p>
+          </div>
+        ) : null}
 
         <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground">
           {config.links.map((link) => (

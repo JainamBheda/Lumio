@@ -1,6 +1,6 @@
 # Data
 
-PostgreSQL is the only system of record. Flyway owns the schema. Hibernate runs with `spring.jpa.hibernate.ddl-auto=validate` in every profile, including `prod`; it never creates, updates, or drops tables. `backend/src/main/resources/application-prod.yml` repeats the `validate`, `clean-disabled`, and `baseline-on-migrate` settings so an environment override cannot silently change them.
+PostgreSQL is the only system of record. Flyway owns the schema. Hibernate runs with `spring.jpa.hibernate.ddl-auto=validate` in every profile, including `prod`; it never creates, updates, or drops tables. `backend/src/main/resources/application-prod.yml` repeats the `validate`, `clean-disabled`, and `baseline-on-migrate` settings so an environment override cannot silently change them. The identity tables `external_identities` and `oidc_link_requests` follow the same rule: Flyway creates them and Hibernate only validates the mapped entities.
 
 Local connection defaults match Docker Compose:
 
@@ -24,6 +24,11 @@ Override `LUMIO_DB_URL`, `LUMIO_DB_USERNAME`, and `LUMIO_DB_PASSWORD` outside lo
    - `users.password_hash text` holds a BCrypt hash and is nullable for external-identity-only accounts.
    - `users.email_verified_at timestamptz` records successful verification.
    - `auth_tokens` stores `id uuid`, `user_id uuid` with `ON DELETE CASCADE`, `type`, a 64-character `token_hash`, `expires_at`, `consumed_at`, and timestamps. `token_hash` is unique; indexes support lookups by user/type and expiry. The same `set_updated_at()` trigger advances `updated_at`.
+
+- `V4__oidc_link_requests.sql` adds explicit Google account linking:
+    - `oidc_link_requests` stores `id uuid`, `user_id uuid` with `ON DELETE CASCADE`, `provider`, a 64-character `token_hash`, `expires_at`, `consumed_at`, and timestamps.
+    - `token_hash` is unique; indexes support lookups by user and expiry. The `set_updated_at()` trigger advances `updated_at`.
+    - Only a hash is stored: the raw link token lives in the server-side session and is consumed once before expiry. `external_identities` records each linked `(provider, subject)` pair.
 
 No other product tables exist yet.
 

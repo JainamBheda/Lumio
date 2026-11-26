@@ -86,7 +86,8 @@ public class SecurityConfig {
 			CsrfTokenRepository csrfTokenRepository,
 			CorsConfigurationSource corsConfigurationSource,
 			RestAuthenticationEntryPoint authenticationEntryPoint,
-			RestAccessDeniedHandler accessDeniedHandler) throws Exception {
+			RestAccessDeniedHandler accessDeniedHandler,
+			GoogleOidcAuthenticationHandler googleOidcHandler) throws Exception {
 		http
 				.csrf(csrf -> csrf.csrfTokenRepository(csrfTokenRepository))
 				.cors(cors -> cors.configurationSource(corsConfigurationSource))
@@ -94,12 +95,19 @@ public class SecurityConfig {
 				.securityContext(context -> context.securityContextRepository(securityContextRepository))
 				.authorizeHttpRequests(requests -> requests
 						.requestMatchers(HttpMethod.GET, "/api/v1/auth/me").authenticated()
+						.requestMatchers(HttpMethod.POST, "/api/v1/auth/google/link/start").authenticated()
 						.requestMatchers("/api/v1/auth/**").permitAll()
+						.requestMatchers("/oauth2/authorization/**", "/login/oauth2/code/**").permitAll()
 						.requestMatchers(HttpMethod.GET, "/api/v1/health", "/api/v1/openapi",
 								"/api/v1/docs", "/api/v1/docs/**", "/actuator/health", "/actuator/health/**")
 						.permitAll()
 						.requestMatchers("/error").permitAll()
 						.anyRequest().authenticated())
+				.oauth2Login(oauth2 -> oauth2
+						.authorizationEndpoint(endpoint -> endpoint.baseUri("/oauth2/authorization"))
+						.redirectionEndpoint(endpoint -> endpoint.baseUri("/login/oauth2/code/*"))
+						.successHandler(googleOidcHandler)
+						.failureHandler(googleOidcHandler))
 				.exceptionHandling(exceptions -> exceptions
 						.authenticationEntryPoint(authenticationEntryPoint)
 						.accessDeniedHandler(accessDeniedHandler))

@@ -22,11 +22,11 @@ public final class AuthUserDetailsService implements UserDetailsService {
 	public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
 		String email = EmailAddress.normalize(username);
 		UserAccountEntity user = userRepository.findByEmail(email).orElseThrow(() -> userNotFound());
-		if (user.passwordHash() == null || user.passwordHash().isBlank()) {
-			throw userNotFound();
-		}
+		// OIDC-only accounts have no password. An empty stored hash can never match a
+		// submitted password, while still allowing a session for the linked identity.
+		String passwordHash = user.passwordHash() == null ? "" : user.passwordHash();
 		return User.withUsername(user.email())
-				.password(user.passwordHash())
+				.password(passwordHash)
 				.roles("USER")
 				.build();
 	}

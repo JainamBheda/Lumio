@@ -1,7 +1,7 @@
 import {
   mapProblemToFormErrors,
   type ProblemViolation,
-} from "@/lib/auth-validation";
+} from "./auth-validation.ts";
 
 const DEFAULT_BASE_URL = "http://localhost:8080";
 const CSRF_COOKIE_NAME = "XSRF-TOKEN";
@@ -49,11 +49,24 @@ function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** Base URL shared by auth API calls and the browser-side OAuth entry point. */
+export function apiBaseUrl(): string {
+  return (process.env.NEXT_PUBLIC_API_BASE_URL ?? DEFAULT_BASE_URL).replace(
+    /\/+$/,
+    "",
+  );
+}
+
 function endpoint(path: string): string {
-  const base = (
-    process.env.NEXT_PUBLIC_API_BASE_URL ?? DEFAULT_BASE_URL
-  ).replace(/\/+$/, "");
-  return `${base}/api/v1/auth${path}`;
+  return `${apiBaseUrl()}/api/v1/auth${path}`;
+}
+
+/**
+ * Browser entry point for Spring Security's Google authorization-code flow.
+ * This is a full-page navigation, never a fetch call with credentials.
+ */
+export function googleAuthorizationUrl(): string {
+  return `${apiBaseUrl()}/oauth2/authorization/google`;
 }
 
 function readCsrfCookie(): string | undefined {
@@ -276,4 +289,13 @@ export function confirmPasswordReset(
     token,
     password,
   });
+}
+
+/**
+ * Verifies the current password and arms the server-side link request. The
+ * password is only sent in the JSON body over the existing CSRF-protected
+ * `post` path; it is never placed in a URL or passed to the OAuth redirect.
+ */
+export function startGoogleLink(password: string): Promise<MessageResponse> {
+  return post<MessageResponse>("/google/link/start", { password });
 }

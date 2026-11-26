@@ -35,6 +35,30 @@ Passwords must be 12–128 characters and include at least one letter and one di
 - Process-local fixed-window limits apply per client address: 5 login attempts / 15 min, 3 email requests / 60 min, and 10 token confirmations / 60 min. Exceeding a limit returns `429` with code `RATE_LIMITED` and a `Retry-After` header. Multi-instance deployments should replace the in-memory limiter with a shared store.
 - Verification tokens live 24 hours and password reset tokens live 60 minutes by default. Both are 256-bit random values stored only as SHA-256 digests, consumed once under a database lock, and never logged.
 
+### Google OpenID Connect
+
+OAuth endpoints are served by Spring Security outside `/api/v1`. Browser
+sign-in starts at `GET /oauth2/authorization/google`; Google returns to
+`GET /login/oauth2/code/google`, which must match `LUMIO_GOOGLE_REDIRECT_URI`
+and the URI authorized in Google Cloud Console. Scopes are limited to `openid`,
+`email`, and `profile`.
+
+| Method | Path | Request | Success |
+| --- | --- | --- | --- |
+| GET | `/oauth2/authorization/google` | — | `302` to Google; starts the authorization-code flow |
+| GET | `/login/oauth2/code/google` | Google callback | `302` to `LUMIO_AUTH_BASE_URL`; establishes `JSESSIONID` |
+| POST | `/api/v1/auth/google/link/start` | `{ "password" }` | `202` with a fixed message; requires an authenticated session and the current password |
+
+Successful and rejected attempts redirect under `LUMIO_AUTH_BASE_URL` to
+`/login?oidc=success`, `/login?oidc=link-required`, `/login?oidc=failed`, or the
+linking equivalents under `/settings` (`linked`, `link-required`, `failed`).
+The link token stays in the server-side `HttpSession`; it is never returned in
+a response or URL. Only its SHA-256 digest is stored in `oidc_link_requests`,
+with a default 10-minute expiry and one-time consumption. Issuer, audience,
+signature, expiry, state, and nonce are checked before an account is created or
+linked. Console setup and account rules are in
+[docs/google-oidc.md](../google-oidc.md).
+
 ## Standard error response
 
 All handled failures return `application/problem+json` (RFC 9457) with the same fields:

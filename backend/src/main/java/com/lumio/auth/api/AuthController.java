@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.lumio.auth.api.AuthRequests.CredentialsRequest;
 import com.lumio.auth.api.AuthRequests.EmailRequest;
+import com.lumio.auth.api.AuthRequests.PasswordRequest;
 import com.lumio.auth.api.AuthRequests.PasswordResetRequest;
 import com.lumio.auth.api.AuthRequests.TokenRequest;
 import com.lumio.auth.api.AuthResponses.MessageResponse;
@@ -35,10 +36,12 @@ public final class AuthController {
 
 	private final AuthService service;
 	private final AuthSessionService sessions;
+	private final GoogleOidcLinkService googleLinks;
 
-	public AuthController(AuthService service, AuthSessionService sessions) {
+	public AuthController(AuthService service, AuthSessionService sessions, GoogleOidcLinkService googleLinks) {
 		this.service = service;
 		this.sessions = sessions;
+		this.googleLinks = googleLinks;
 	}
 
 	@PostMapping("/register")
@@ -113,6 +116,22 @@ public final class AuthController {
 	public SessionResponse confirmPasswordReset(@Valid @RequestBody PasswordResetRequest request) {
 		service.resetPassword(request.token(), request.password());
 		return new SessionResponse("password-updated");
+	}
+
+	@PostMapping("/google/link/start")
+	@Operation(summary = "Start an explicit Google account link",
+			description = "Requires an authenticated session and the current account password. "
+					+ "The opaque link token is kept in the server-side session, not in the response.")
+	@ApiResponse(responseCode = "202", description = "Link started; continue with Google")
+	@ApiResponse(responseCode = "401", description = "Authentication or password verification failed")
+	public ResponseEntity<MessageResponse> startGoogleLink(
+			@AuthenticationPrincipal UserDetails principal,
+			@Valid @RequestBody PasswordRequest request,
+			HttpServletRequest httpRequest) {
+		String rawToken = googleLinks.issue(principal == null ? null : principal.getUsername(), request.password());
+		httpRequest.getSession(true).setAttribute(GoogleOidcLinkService.LINK_SESSION_ATTRIBUTE, rawToken);
+		return ResponseEntity.accepted().body(new MessageResponse(
+				"Continue with Google to finish linking your account."));
 	}
 
 }

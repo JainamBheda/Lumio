@@ -9,9 +9,11 @@ Lumio is a modular monolith.
 - Logs are structured JSON with per-request trace ids and PII redaction.
 - ArchUnit tests enforce module boundaries in CI.
 
-Email/password identity is implemented in the `auth` module. Other product modules remain package placeholders that reserve boundaries:
+Email/password identity and optional Google OpenID Connect sign-in are implemented in the `auth` module. Other product modules remain package placeholders that reserve boundaries:
 
 `profile`, `resume`, `company`, `jobs`, `matching`, `contacts`, `outreach`, `applications`, `reminders`, `ai`, `admin`, `common`.
+
+Google OIDC is identity-only and handled by Spring Security in the `auth` module: an authorization-code flow with `openid`, `email`, and `profile` scopes. See [docs/google-oidc.md](../google-oidc.md) for console setup and account rules.
 
 ## Runtime
 

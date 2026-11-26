@@ -25,4 +25,7 @@ public final class AuthRequests {
 			@NotBlank @Size(max = 128) String password) {
 	}
 
+	public record PasswordRequest(@NotBlank @Size(max = 128) String password) {
+	}
+
 }

@@ -26,6 +26,7 @@ export const EMAIL_ERROR = "Enter a valid email address.";
 export const PASSWORD_ERROR =
   "Use 12 to 128 characters with at least one letter and one digit.";
 export const TOKEN_ERROR = "Enter the token from your email link.";
+export const CURRENT_PASSWORD_ERROR = "Enter your current password.";
 export const GENERIC_ERROR = "Something went wrong. Please try again.";
 
 const MESSAGES_BY_CODE: Record<string, string> = {
@@ -76,6 +77,20 @@ export function validatePassword(value: string): string | undefined {
 export function validateToken(value: string): string | undefined {
   if (value.trim().length === 0) {
     return TOKEN_ERROR;
+  }
+  return undefined;
+}
+
+/**
+ * Account linking re-verifies an existing password, which may predate the
+ * registration policy, so only presence and the backend length cap apply.
+ */
+export function validateCurrentPassword(value: string): string | undefined {
+  if (value.length === 0) {
+    return CURRENT_PASSWORD_ERROR;
+  }
+  if (value.length > 128) {
+    return "Enter a password of 128 characters or fewer.";
   }
   return undefined;
 }

@@ -18,6 +18,7 @@ public final class ErrorCodes {
 	public static final String CONFLICT = "CONFLICT";
 	public static final String RATE_LIMITED = "RATE_LIMITED";
 	public static final String TOKEN_INVALID = "TOKEN_INVALID";
+	public static final String ACCOUNT_LINK_REQUIRED = "ACCOUNT_LINK_REQUIRED";
 	public static final String UNEXPECTED_ERROR = "UNEXPECTED_ERROR";
 
 	private ErrorCodes() {

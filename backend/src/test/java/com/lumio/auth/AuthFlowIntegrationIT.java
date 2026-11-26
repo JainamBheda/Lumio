@@ -36,6 +36,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.lumio.auth.api.AuthService;
+import com.lumio.auth.api.GoogleOidcLinkService;
 import com.lumio.auth.domain.AuthNotificationPort;
 import com.lumio.auth.domain.AuthTokenHasher;
 import com.lumio.auth.domain.EmailAddress;
@@ -158,6 +159,53 @@ class AuthFlowIntegrationIT {
 				.andExpect(status().isNoContent());
 		mockMvc.perform(get("/api/v1/auth/me").cookie(session))
 				.andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void googleLinkStartRequiresTheCurrentPasswordAndKeepsTheTokenServerSide(CapturedOutput output)
+			throws Exception {
+		String email = "google.link@example.com";
+		register(email);
+		String csrf = csrfToken();
+		MvcResult login = mockMvc.perform(postWithCsrf("/api/v1/auth/login", credentials(email, PASSWORD), csrf))
+				.andExpect(status().isOk())
+				.andReturn();
+		Cookie session = cookieFromHeader(setCookieHeader(login, "JSESSIONID="), "JSESSIONID=");
+
+		MvcResult linkStart = mockMvc.perform(postWithCsrf("/api/v1/auth/google/link/start",
+				objectMapper.writeValueAsString(Map.of("password", PASSWORD)), csrf, session))
+				.andExpect(status().isAccepted())
+				.andExpect(jsonPath("$.message").value("Continue with Google to finish linking your account."))
+				.andReturn();
+
+		Object rawToken = linkStart.getRequest().getSession(false)
+				.getAttribute(GoogleOidcLinkService.LINK_SESSION_ATTRIBUTE);
+		assertThat(rawToken).isInstanceOf(String.class).asString().hasSizeGreaterThanOrEqualTo(20);
+		String storedHash = jdbc.queryForObject("SELECT token_hash FROM oidc_link_requests", String.class);
+		assertThat(storedHash).isEqualTo(tokenHasher.hash((String) rawToken)).doesNotContain((String) rawToken);
+		String response = linkStart.getResponse().getContentAsString();
+		assertThat(response).doesNotContain((String) rawToken).doesNotContain(PASSWORD);
+		assertThat(output.getOut()).doesNotContain((String) rawToken).doesNotContain(PASSWORD);
+	}
+
+	@Test
+	void googleLinkStartRejectsAnIncorrectPassword(CapturedOutput output) throws Exception {
+		String email = "google.link.bad@example.com";
+		register(email);
+		String csrf = csrfToken();
+		MvcResult login = mockMvc.perform(postWithCsrf("/api/v1/auth/login", credentials(email, PASSWORD), csrf))
+				.andExpect(status().isOk())
+				.andReturn();
+		Cookie session = cookieFromHeader(setCookieHeader(login, "JSESSIONID="), "JSESSIONID=");
+		String wrongPassword = "WrongPassword123";
+
+		mockMvc.perform(postWithCsrf("/api/v1/auth/google/link/start",
+				objectMapper.writeValueAsString(Map.of("password", wrongPassword)), csrf, session))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.code").value(ErrorCodes.UNAUTHORIZED));
+
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM oidc_link_requests", Integer.class)).isZero();
+		assertThat(output.getOut()).doesNotContain(wrongPassword);
 	}
 
 	@Test

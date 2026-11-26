@@ -4,7 +4,7 @@ Each module is a package under `com.lumio`. Product behavior is not implemented 
 
 | Module | Responsibility |
 | --- | --- |
-| auth | Registration, login, and account security |
+| auth | Registration, email/password login, Google OIDC sign-in and account linking, and account security |
 | profile | Candidate preferences |
 | resume | Private resume files and extracted fields |
 | company | Employers from permitted sources |

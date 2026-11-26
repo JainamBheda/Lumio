@@ -53,7 +53,7 @@ class IdentitySchemaMigrationIT {
 				SELECT version FROM flyway_schema_history
 				WHERE success = true
 				ORDER BY installed_rank
-				""")).contains("1", "2", "3");
+				""")).contains("1", "2", "3", "4");
 	}
 
 	@Test
@@ -63,7 +63,8 @@ class IdentitySchemaMigrationIT {
 				FROM information_schema.tables
 				WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
 				ORDER BY table_name
-				""")).containsExactly("auth_tokens", "external_identities", "flyway_schema_history", "users");
+				""")).containsExactly("auth_tokens", "external_identities", "flyway_schema_history",
+					"oidc_link_requests", "users");
 	}
 
 	@Test
@@ -274,6 +275,96 @@ class IdentitySchemaMigrationIT {
 	}
 
 	@Test
+	void oidcLinkRequestsTableStoresHashedSingleUseExpiringRequests() throws SQLException {
+		Map<String, ColumnInfo> columns = columns("oidc_link_requests");
+
+		assertThat(columns.keySet()).containsExactlyInAnyOrder(
+				"id", "user_id", "provider", "token_hash", "expires_at", "consumed_at",
+				"created_at", "updated_at");
+		assertThat(columns.get("id").dataType()).isEqualTo("uuid");
+		assertThat(columns.get("id").defaultValue()).contains("gen_random_uuid()");
+		assertThat(columns.get("user_id").nullable()).isEqualTo("NO");
+		assertThat(columns.get("provider").nullable()).isEqualTo("NO");
+		assertThat(columns.get("token_hash").nullable()).isEqualTo("NO");
+		assertThat(columns.get("expires_at").nullable()).isEqualTo("NO");
+		assertThat(columns.get("consumed_at").nullable()).isEqualTo("YES");
+		assertThat(primaryKeyColumns("oidc_link_requests")).containsExactly("id");
+		assertThat(indexNames("oidc_link_requests")).contains(
+				"idx_oidc_link_requests_user_id", "idx_oidc_link_requests_expires_at",
+				"uq_oidc_link_requests_token_hash");
+		assertThat(queryStrings("""
+				SELECT ccu.table_name
+				FROM information_schema.table_constraints tc
+				JOIN information_schema.referential_constraints rc
+				  ON rc.constraint_name = tc.constraint_name
+				JOIN information_schema.constraint_column_usage ccu
+				  ON ccu.constraint_name = rc.unique_constraint_name
+				WHERE tc.table_schema = 'public'
+				  AND ccu.table_schema = 'public'
+				  AND tc.table_name = 'oidc_link_requests'
+				  AND tc.constraint_type = 'FOREIGN KEY'
+				""")).containsExactly("users");
+		assertThat(queryStrings("""
+				SELECT rc.delete_rule
+				FROM information_schema.table_constraints tc
+				JOIN information_schema.referential_constraints rc
+				  ON rc.constraint_name = tc.constraint_name
+				WHERE tc.table_schema = 'public'
+				  AND tc.table_name = 'oidc_link_requests'
+				  AND tc.constraint_type = 'FOREIGN KEY'
+				""")).containsExactly("CASCADE");
+	}
+
+	@Test
+	void linkRequestsOnlyAcceptKnownProvidersAndFixedLengthHashes() throws SQLException {
+		UUID userId = UUID.randomUUID();
+
+		try (Connection connection = openConnection()) {
+			insertUser(connection, userId, "link-check-" + UUID.randomUUID() + "@example.com");
+
+			assertThatThrownBy(() -> insertLinkRequest(connection, userId, "other", "e".repeat(64)))
+					.isInstanceOf(SQLException.class)
+					.hasMessageContaining("oidc_link_requests_provider_check");
+			assertThatThrownBy(() -> insertLinkRequest(connection, userId, "google", "short"))
+					.isInstanceOf(SQLException.class)
+					.hasMessageContaining("oidc_link_requests_token_hash_check");
+		}
+	}
+
+	@Test
+	void linkRequestHashIsUnique() throws SQLException {
+		UUID userId = UUID.randomUUID();
+		String hash = "f".repeat(64);
+
+		try (Connection connection = openConnection()) {
+			insertUser(connection, userId, "link-unique-" + UUID.randomUUID() + "@example.com");
+			insertLinkRequest(connection, userId, "google", hash);
+
+			assertThatThrownBy(() -> insertLinkRequest(connection, userId, "google", hash))
+					.isInstanceOf(SQLException.class)
+					.hasMessageContaining("uq_oidc_link_requests_token_hash");
+		}
+	}
+
+	@Test
+	void deletingUserCascadesToLinkRequests() throws SQLException {
+		UUID userId = UUID.randomUUID();
+
+		try (Connection connection = openConnection()) {
+			insertUser(connection, userId, "link-cascade-" + UUID.randomUUID() + "@example.com");
+			insertLinkRequest(connection, userId, "google", "a".repeat(64));
+			assertThat(countLinkRequests(connection, userId)).isEqualTo(1);
+
+			try (PreparedStatement statement = connection.prepareStatement("DELETE FROM users WHERE id = ?")) {
+				statement.setObject(1, userId);
+				statement.executeUpdate();
+			}
+
+			assertThat(countLinkRequests(connection, userId)).isZero();
+		}
+	}
+
+	@Test
 	void updatedAtChangesWhenRowIsUpdated() throws SQLException {
 		UUID userId = UUID.randomUUID();
 
@@ -418,6 +509,30 @@ class IdentitySchemaMigrationIT {
 	private static int countIdentities(Connection connection, UUID userId) throws SQLException {
 		try (PreparedStatement statement = connection.prepareStatement(
 				"SELECT count(*) FROM external_identities WHERE user_id = ?")) {
+			statement.setObject(1, userId);
+			try (ResultSet resultSet = statement.executeQuery()) {
+				resultSet.next();
+				return resultSet.getInt(1);
+			}
+		}
+	}
+
+	private static void insertLinkRequest(Connection connection, UUID userId, String provider, String tokenHash)
+			throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement("""
+				INSERT INTO oidc_link_requests (user_id, provider, token_hash, expires_at)
+				VALUES (?, ?, ?, now() + interval '10 minutes')
+				""")) {
+			statement.setObject(1, userId);
+			statement.setString(2, provider);
+			statement.setString(3, tokenHash);
+			statement.executeUpdate();
+		}
+	}
+
+	private static int countLinkRequests(Connection connection, UUID userId) throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement(
+				"SELECT count(*) FROM oidc_link_requests WHERE user_id = ?")) {
 			statement.setObject(1, userId);
 			try (ResultSet resultSet = statement.executeQuery()) {
 				resultSet.next();

@@ -2,7 +2,7 @@
 
 Privacy-conscious job discovery and application workspace for Indian students and fresh graduates.
 
-This repository now includes a working email/password identity foundation. Other product modules remain package placeholders only.
+This repository now includes a working identity foundation (email/password and optional Google OpenID Connect sign-in). Other product modules remain package placeholders only.
 
 ## Layout
 
@@ -43,11 +43,23 @@ On Windows, use `mvnw.cmd`. The API listens on port 8080.
 - OpenAPI: `GET /api/v1/openapi`
 - Swagger UI: `GET /api/v1/docs`
 - Process health: `GET /actuator/health`
-- Identity: register, login, logout, session details, verification, and password reset under `/api/v1/auth`
+- Identity: register, login, logout, session details, verification, and password reset under `/api/v1/auth`; Google OIDC sign-in starts at `/oauth2/authorization/google`
 
 Browser sessions use an HttpOnly `JSESSIONID` cookie (`SameSite=Lax`; `Secure` in prod). State-changing requests require an `X-CSRF-TOKEN` header; fetch the token from `GET /api/v1/auth/csrf`. Auth endpoints are rate limited by client address. See [docs/architecture/api.md](docs/architecture/api.md) for the full contract.
 
 `./mvnw verify` also runs the PostgreSQL integration test and the ArchUnit module-boundary tests. The integration test starts a `postgres:18` container with Testcontainers. Backend logs are one JSON object per line with request trace ids and PII redaction; see [docs/architecture/logging.md](docs/architecture/logging.md).
+
+### Google sign-in
+
+Google OpenID Connect sign-in is optional and identity-only: it uses the
+`openid`, `email`, and `profile` scopes and does not grant access to Google APIs
+for jobs or profile data. Create a Web application OAuth client in Google Cloud
+Console, register the exact redirect URI, and set `LUMIO_GOOGLE_CLIENT_ID`,
+`LUMIO_GOOGLE_CLIENT_SECRET`, `LUMIO_GOOGLE_REDIRECT_URI`,
+`LUMIO_GOOGLE_ISSUER`, `LUMIO_GOOGLE_LINK_TOKEN_MINUTES`, and
+`LUMIO_AUTH_BASE_URL` as shown in `.env.example`. Keep the client secret out of
+source control. Console setup, validation, and account-linking rules are in
+[docs/google-oidc.md](docs/google-oidc.md).
 
 ## Frontend
 
