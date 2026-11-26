@@ -23,7 +23,7 @@ import com.lumio.common.error.ErrorCodes;
 
 /** Maps a verified Google identity to a local account without merging by email. */
 @Service
-public final class GoogleOidcAccountService {
+public class GoogleOidcAccountService {
 
 	private final GoogleOidcClaimsValidator claimsValidator;
 	private final ExternalIdentityRepository identityRepository;

@@ -19,7 +19,7 @@ import com.lumio.auth.infrastructure.UserAccountEntity;
 
 /** Issues and consumes hashed, single-use, expiring auth tokens. */
 @Service
-public final class AuthTokenService {
+public class AuthTokenService {
 
 	private final AuthTokenRepository tokenRepository;
 	private final AuthTokenGenerator tokenGenerator;

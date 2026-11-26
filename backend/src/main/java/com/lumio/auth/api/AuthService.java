@@ -22,7 +22,7 @@ import com.lumio.common.error.ErrorCodes;
 
 /** Application workflows for email/password identity. */
 @Service
-public final class AuthService {
+public class AuthService {
 
 	public static final String GENERIC_EMAIL_RESPONSE =
 			"If the address can be used, an email has been sent.";

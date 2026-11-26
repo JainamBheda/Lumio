@@ -5,10 +5,12 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.tngtech.archunit.core.domain.Dependency;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.ArchCondition;
@@ -51,6 +53,11 @@ class ModuleArchitectureTest {
 	}
 
 	@Test
+	void transactionalBeansAreProxyable() {
+		classes().should(notBeFinalWhenTransactional()).check(CLASSES);
+	}
+
+	@Test
 	void commonDoesNotDependOnProductModules() {
 		String[] productPackages = MODULES.stream()
 				.filter(module -> !module.equals("common"))
@@ -60,6 +67,20 @@ class ModuleArchitectureTest {
 		noClasses().that().resideInAPackage("com.lumio.common..")
 				.should().dependOnClassesThat().resideInAnyPackage(productPackages)
 				.check(CLASSES);
+	}
+
+	private static ArchCondition<JavaClass> notBeFinalWhenTransactional() {
+		return new ArchCondition<>("not be final when it declares @Transactional methods") {
+			@Override
+			public void check(JavaClass source, ConditionEvents events) {
+				boolean transactional = source.getMethods().stream()
+						.anyMatch(method -> method.isAnnotatedWith(Transactional.class));
+				if (transactional && source.getModifiers().contains(JavaModifier.FINAL)) {
+					events.add(SimpleConditionEvent.violated(source,
+							source.getName() + " declares @Transactional methods but is final"));
+				}
+			}
+		};
 	}
 
 	private static ArchCondition<JavaClass> notReadOtherModuleInternals() {

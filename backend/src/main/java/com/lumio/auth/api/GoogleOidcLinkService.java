@@ -21,7 +21,7 @@ import com.lumio.common.error.ErrorCodes;
 
 /** Issues and consumes the explicit, single-use Google account-link request. */
 @Service
-public final class GoogleOidcLinkService {
+public class GoogleOidcLinkService {
 
 	public static final String LINK_SESSION_ATTRIBUTE = "lumio.oidc.link-token";
 
