@@ -176,6 +176,8 @@ export function AuthForm({
 }) {
   const config = variants[variant];
   const router = useRouter();
+  const linkedinOidcEnabled =
+    process.env.NEXT_PUBLIC_LINKEDIN_OIDC_ENABLED === "true";
   const [fieldErrors, setFieldErrors] = useState<AuthFieldErrors>({});
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -322,6 +324,25 @@ export function AuthForm({
             </a>
             <p className="text-center text-xs text-muted-foreground">
               Opens Google in this browser to finish signing in.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              disabled
+              aria-describedby="linkedin-oidc-status"
+            >
+              Continue with LinkedIn (unavailable)
+            </Button>
+            <p
+              id="linkedin-oidc-status"
+              className="text-center text-xs text-muted-foreground"
+              role="status"
+              aria-live="polite"
+            >
+              {linkedinOidcEnabled
+                ? "LinkedIn sign-in is still disabled until app approval, credentials, and the server-side OIDC flow are configured."
+                : "LinkedIn sign-in is not enabled for this app. Continue with email or Google."}
             </p>
           </div>
         ) : null}

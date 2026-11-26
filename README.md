@@ -61,6 +61,15 @@ Console, register the exact redirect URI, and set `LUMIO_GOOGLE_CLIENT_ID`,
 source control. Console setup, validation, and account-linking rules are in
 [docs/google-oidc.md](docs/google-oidc.md).
 
+### LinkedIn sign-in spike
+
+LinkedIn OIDC is currently disabled. The app-specific product approval and
+credentials have not been verified, and the server-side sign-in flow has not
+been implemented. Keep `NEXT_PUBLIC_LINKEDIN_OIDC_ENABLED=false`; setting it to
+`true` does not enable sign-in. See
+[docs/linkedin-oidc-spike.md](docs/linkedin-oidc-spike.md) for eligibility,
+scope, setup, and implementation constraints.
+
 ## Frontend
 
 ```bash
