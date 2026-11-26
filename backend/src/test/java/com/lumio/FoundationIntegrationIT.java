@@ -19,7 +19,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
-@AutoConfigureMockMvc
+@AutoConfigureMockMvc(printOnlyOnFailure = false)
 @Testcontainers
 class FoundationIntegrationIT {
 
@@ -48,7 +48,7 @@ class FoundationIntegrationIT {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.status").value("UP"));
 
-		mockMvc.perform(get("/api/v1/does-not-exist"))
+		mockMvc.perform(get("/api/v1/auth/does-not-exist"))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("NOT_FOUND"))
 				.andExpect(jsonPath("$.traceId").isNotEmpty());

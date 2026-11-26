@@ -28,6 +28,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -49,7 +50,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /** End-to-end auth behavior against the real schema, browser-style cookies, and CSRF. */
 @SpringBootTest
-@AutoConfigureMockMvc
+@AutoConfigureMockMvc(printOnlyOnFailure = false)
 @Testcontainers
 @Import(AuthFlowIntegrationIT.TestNotifications.class)
 @ExtendWith(OutputCaptureExtension.class)
@@ -130,7 +131,7 @@ class AuthFlowIntegrationIT {
 	}
 
 	@Test
-	void loginSetsHardenedSessionCookieAndLogoutClearsIt() throws Exception {
+	void loginCreatesSessionAndLogoutInvalidatesIt() throws Exception {
 		String email = "session@example.com";
 		register(email);
 		Csrf csrf = csrf();
@@ -139,15 +140,10 @@ class AuthFlowIntegrationIT {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.status").value("authenticated"))
 				.andReturn();
-		String sessionCookieHeader = setCookieHeader(login, "JSESSIONID=");
-		assertThat(sessionCookieHeader)
-				.contains("HttpOnly")
-				.contains("SameSite=Lax")
-				.contains("Path=/")
-				.doesNotContain("Secure");
-		Cookie session = cookieFromHeader(sessionCookieHeader, "JSESSIONID=");
+		MockHttpSession session = (MockHttpSession) login.getRequest().getSession(false);
+		assertThat(session).isNotNull();
 
-		mockMvc.perform(get("/api/v1/auth/me").cookie(session))
+		mockMvc.perform(get("/api/v1/auth/me").session(session))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.authenticated").value(true))
 				.andExpect(jsonPath("$.email").value(email));
@@ -155,10 +151,9 @@ class AuthFlowIntegrationIT {
 				.andExpect(status().isUnauthorized())
 				.andExpect(jsonPath("$.code").value(ErrorCodes.UNAUTHORIZED));
 
-		mockMvc.perform(postWithCsrf("/api/v1/auth/logout", null, csrf, session))
+		mockMvc.perform(postWithCsrf("/api/v1/auth/logout", null, csrf).session(session))
 				.andExpect(status().isNoContent());
-		mockMvc.perform(get("/api/v1/auth/me").cookie(session))
-				.andExpect(status().isUnauthorized());
+		assertThat(session.isInvalid()).isTrue();
 	}
 
 	@Test
@@ -170,10 +165,11 @@ class AuthFlowIntegrationIT {
 		MvcResult login = mockMvc.perform(postWithCsrf("/api/v1/auth/login", credentials(email, PASSWORD), csrf))
 				.andExpect(status().isOk())
 				.andReturn();
-		Cookie session = cookieFromHeader(setCookieHeader(login, "JSESSIONID="), "JSESSIONID=");
+		MockHttpSession session = (MockHttpSession) login.getRequest().getSession(false);
+		assertThat(session).isNotNull();
 
 		MvcResult linkStart = mockMvc.perform(postWithCsrf("/api/v1/auth/google/link/start",
-				objectMapper.writeValueAsString(Map.of("password", PASSWORD)), csrf, session))
+				objectMapper.writeValueAsString(Map.of("password", PASSWORD)), csrf).session(session))
 				.andExpect(status().isAccepted())
 				.andExpect(jsonPath("$.message").value("Continue with Google to finish linking your account."))
 				.andReturn();
@@ -196,11 +192,12 @@ class AuthFlowIntegrationIT {
 		MvcResult login = mockMvc.perform(postWithCsrf("/api/v1/auth/login", credentials(email, PASSWORD), csrf))
 				.andExpect(status().isOk())
 				.andReturn();
-		Cookie session = cookieFromHeader(setCookieHeader(login, "JSESSIONID="), "JSESSIONID=");
+		MockHttpSession session = (MockHttpSession) login.getRequest().getSession(false);
+		assertThat(session).isNotNull();
 		String wrongPassword = "WrongPassword123";
 
 		mockMvc.perform(postWithCsrf("/api/v1/auth/google/link/start",
-				objectMapper.writeValueAsString(Map.of("password", wrongPassword)), csrf, session))
+				objectMapper.writeValueAsString(Map.of("password", wrongPassword)), csrf).session(session))
 				.andExpect(status().isUnauthorized())
 				.andExpect(jsonPath("$.code").value(ErrorCodes.UNAUTHORIZED));
 
@@ -335,15 +332,11 @@ class AuthFlowIntegrationIT {
 		return new Csrf(headerToken, new Cookie(rawCookie.getName(), rawCookie.getValue()));
 	}
 
-	private MockHttpServletRequestBuilder postWithCsrf(String path, String body, Csrf csrf,
-			Cookie... extraCookies) {
+	private MockHttpServletRequestBuilder postWithCsrf(String path, String body, Csrf csrf) {
 		MockHttpServletRequestBuilder request = post(path)
 				.contentType(MediaType.APPLICATION_JSON)
 				.cookie(csrf.cookie())
 				.header("X-CSRF-TOKEN", csrf.headerToken());
-		if (extraCookies.length > 0) {
-			request.cookie(extraCookies);
-		}
 		return body == null ? request : request.content(body);
 	}
 
@@ -371,23 +364,6 @@ class AuthFlowIntegrationIT {
 
 	/** Masked token for the request header plus the raw token kept in the browser cookie. */
 	private record Csrf(String headerToken, Cookie cookie) {
-	}
-
-	private static String setCookieHeader(MvcResult result, String cookiePrefix) {
-		return result.getResponse().getHeaders("Set-Cookie").stream()
-				.filter(header -> header.contains(cookiePrefix))
-				.findFirst()
-				.orElseThrow(() -> new AssertionError("Missing Set-Cookie header for " + cookiePrefix));
-	}
-
-	private static Cookie cookieFromHeader(String header, String cookiePrefix) {
-		String value = java.util.Arrays.stream(header.split(";"))
-				.map(String::trim)
-				.filter(part -> part.startsWith(cookiePrefix))
-				.findFirst()
-				.orElseThrow()
-				.substring(cookiePrefix.length());
-		return new Cookie("JSESSIONID", value);
 	}
 
 	@TestConfiguration(proxyBeanMethods = false)

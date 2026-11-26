@@ -41,13 +41,13 @@ public final class AuthRateLimitFilter extends OncePerRequestFilter {
 	protected boolean shouldNotFilter(HttpServletRequest request) {
 		return !properties.enabled()
 				|| !"POST".equalsIgnoreCase(request.getMethod())
-				|| policyFor(request.getServletPath()) == null;
+				|| policyFor(requestPath(request)) == null;
 	}
 
 	@Override
 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
 			FilterChain filterChain) throws ServletException, IOException {
-		Policy policy = policyFor(request.getServletPath());
+		Policy policy = policyFor(requestPath(request));
 		if (policy == null) {
 			filterChain.doFilter(request, response);
 			return;
@@ -80,6 +80,16 @@ public final class AuthRateLimitFilter extends OncePerRequestFilter {
 						Duration.ofMinutes(properties.confirmationWindowMinutes()));
 			default -> null;
 		};
+	}
+
+	/** MockMvc leaves servletPath empty, so use the context-relative request URI. */
+	private static String requestPath(HttpServletRequest request) {
+		String uri = request.getRequestURI();
+		String contextPath = request.getContextPath();
+		if (contextPath != null && !contextPath.isEmpty() && uri.startsWith(contextPath)) {
+			return uri.substring(contextPath.length());
+		}
+		return uri;
 	}
 
 	private static String clientId(HttpServletRequest request) {

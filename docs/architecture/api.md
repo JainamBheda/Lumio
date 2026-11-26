@@ -31,7 +31,7 @@ Passwords must be 12–128 characters and include at least one letter and one di
 ### Session, CSRF, and rate limits
 
 - Sessions are server-side `HttpSession` objects. `JSESSIONID` is `HttpOnly`, `SameSite=Lax`, and `Secure` in the `prod` profile.
-- CSRF uses `CookieCsrfTokenRepository.withHttpOnlyFalse()`. The browser reads `XSRF-TOKEN` and sends the same value in `X-CSRF-TOKEN` on every POST. Missing or mismatched tokens return `403` with code `FORBIDDEN`.
+- CSRF uses `CookieCsrfTokenRepository.withHttpOnlyFalse()` with Spring Security's XOR masking. `GET /api/v1/auth/csrf` returns the masked token for the `X-CSRF-TOKEN` header while the raw token stays in the readable `XSRF-TOKEN` cookie. Missing or mismatched tokens return `403` with code `FORBIDDEN`.
 - Process-local fixed-window limits apply per client address: 5 login attempts / 15 min, 3 email requests / 60 min, and 10 token confirmations / 60 min. Exceeding a limit returns `429` with code `RATE_LIMITED` and a `Retry-After` header. Multi-instance deployments should replace the in-memory limiter with a shared store.
 - Verification tokens live 24 hours and password reset tokens live 60 minutes by default. Both are 256-bit random values stored only as SHA-256 digests, consumed once under a database lock, and never logged.
 
