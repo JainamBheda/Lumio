@@ -65,7 +65,38 @@ test("profile save gets CSRF then persists current step and user supplied fields
     assert.match(calls[0].url, /\/api\/v1\/auth\/csrf$/);
     assert.equal(calls[1].init?.method, "PUT");
     assert.equal((calls[1].init?.headers as Record<string, string>)["X-CSRF-TOKEN"], "csrf-token");
-    assert.deepEqual(JSON.parse(String(calls[1].init?.body)), input);
+    const saved = JSON.parse(String(calls[1].init?.body));
+    assert.equal(saved.experienceBand, null);
+    assert.equal(saved.institution, null);
+    assert.equal(saved.location, null);
+    assert.deepEqual({ ...saved, experienceBand: "", institution: "", location: "" }, input);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("profile validation maps safe backend field names to friendly text without echoing submitted values", async () => {
+  const originalFetch = globalThis.fetch;
+  const input: CandidateProfileInput = { ...EMPTY_PROFILE, savedStep: 0 };
+  try {
+    globalThis.fetch = (async (_url: URL | RequestInfo, init?: RequestInit) => {
+      if (!init?.method) return Response.json({ token: "csrf-token" });
+      return Response.json({
+        detail: "Request validation failed.",
+        violations: [
+          { field: "experienceBand", code: "Pattern", message: "Invalid value." },
+          { field: "employmentTypes[0]", code: "Pattern", message: "Invalid value." },
+        ],
+        submittedValue: "private input",
+      }, { status: 400 });
+    }) as typeof fetch;
+    await assert.rejects(saveCandidateProfile(input), (error: unknown) => {
+      assert.equal((error as Error).message, "Request validation failed.");
+      assert.equal((error as { fieldErrors: Record<string, string> }).fieldErrors.experienceBand, "Choose an experience band from the list.");
+      assert.equal((error as { fieldErrors: Record<string, string> }).fieldErrors.employmentTypes, "Choose from the listed employment types.");
+      assert.equal(JSON.stringify(error).includes("private input"), false);
+      return true;
+    });
   } finally {
     globalThis.fetch = originalFetch;
   }

@@ -24,12 +24,39 @@ export type CandidateProfileInput = Omit<
 
 export class ProfileApiError extends Error {
   readonly status: number;
+  readonly fieldErrors: Record<string, string>;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, fieldErrors: Record<string, string> = {}) {
     super(message);
     this.name = "ProfileApiError";
     this.status = status;
+    this.fieldErrors = fieldErrors;
   }
+}
+
+const validationMessages: Record<string, string> = {
+  fullName: "Enter a name of 120 characters or fewer.",
+  graduationYear: "Enter a graduation year between 1950 and 2100.",
+  degree: "Enter a degree of 120 characters or fewer.",
+  fieldOfStudy: "Enter a field of study of 120 characters or fewer.",
+  institution: "Enter an institution of 160 characters or fewer.",
+  location: "Enter a location of 160 characters or fewer.",
+  targetRoles: "Review your target roles and remove any empty or overly long entries.",
+  employmentTypes: "Choose from the listed employment types.",
+  experienceBand: "Choose an experience band from the list.",
+  preferredWorkModes: "Choose from the listed work modes.",
+  savedStep: "Your saved onboarding step is invalid. Refresh and try again.",
+};
+
+function validationFieldErrors(payload: unknown): Record<string, string> {
+  if (typeof payload !== "object" || payload === null || !("violations" in payload) || !Array.isArray(payload.violations)) return {};
+  const errors: Record<string, string> = {};
+  for (const violation of payload.violations) {
+    if (typeof violation !== "object" || violation === null || !("field" in violation) || typeof violation.field !== "string") continue;
+    const field = (violation.field.split(".").at(-1) ?? "").replace(/\[\d+\]$/, "");
+    if (field in validationMessages) errors[field] = validationMessages[field];
+  }
+  return errors;
 }
 
 function apiUrl(path: string): string {
@@ -58,8 +85,10 @@ function readCsrfCookie(): string | undefined {
 
 async function fail(response: Response): Promise<never> {
   let message = "We couldn't save your profile. Please try again.";
+  let fieldErrors: Record<string, string> = {};
   try {
     const payload: unknown = await response.json();
+    fieldErrors = validationFieldErrors(payload);
     if (
       typeof payload === "object" &&
       payload !== null &&
@@ -71,7 +100,7 @@ async function fail(response: Response): Promise<never> {
   } catch {
     // Keep a fixed, safe message when the response is not JSON.
   }
-  throw new ProfileApiError(message, response.status);
+  throw new ProfileApiError(message, response.status, fieldErrors);
 }
 
 export async function getCandidateProfile(): Promise<CandidateProfile> {
@@ -106,7 +135,12 @@ export async function saveCandidateProfile(
     credentials: "include",
     cache: "no-store",
     headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": token },
-    body: JSON.stringify(profile),
+    body: JSON.stringify({
+      ...profile,
+      institution: profile.institution?.trim() || null,
+      location: profile.location?.trim() || null,
+      experienceBand: profile.experienceBand?.trim() || null,
+    }),
   });
   if (!response.ok) return fail(response);
   return (await response.json()) as CandidateProfile;

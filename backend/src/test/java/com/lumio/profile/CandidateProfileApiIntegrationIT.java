@@ -95,4 +95,26 @@ class CandidateProfileApiIntegrationIT {
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
 	}
+
+	@Test
+	void blankOptionalExperienceIsRejectedButNullAllowsSavingDraftProgress() throws Exception {
+		String invalid = """
+				{"fullName":"Taylor Candidate","graduationYear":2025,"degree":"BSc",\
+				"fieldOfStudy":"Computing","targetRoles":[],"employmentTypes":[],\
+				"experienceBand":"","preferredWorkModes":[],"savedStep":1}
+				""";
+		mockMvc.perform(put("/api/v1/profile/me").with(user(OWNER)).with(csrf())
+					.contentType(MediaType.APPLICATION_JSON).content(invalid))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.violations[0].field").value("experienceBand"))
+				.andExpect(jsonPath("$.violations[0].code").value("Pattern"))
+				.andExpect(jsonPath("$.detail").value("Request validation failed."));
+
+		String draft = invalid.replace("\"experienceBand\":\"\"", "\"experienceBand\":null");
+		mockMvc.perform(put("/api/v1/profile/me").with(user(OWNER)).with(csrf())
+					.contentType(MediaType.APPLICATION_JSON).content(draft))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.savedStep").value(1))
+				.andExpect(jsonPath("$.experienceBand").doesNotExist());
+	}
 }

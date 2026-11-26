@@ -12,7 +12,7 @@ export default function RegisterPage() {
   return (
     <main
       id="main-content"
-      className="layout-container flex flex-1 flex-col items-center justify-center gap-6 py-12"
+      className="auth-page flex flex-1 flex-col items-center justify-center gap-6 px-4 py-12"
     >
       <h1 className="sr-only">Create an account</h1>
       <AuthForm variant="register" />

@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { LockKeyhole } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -82,15 +84,12 @@ const variants: Record<AuthFormVariant, VariantConfig> = {
     submit: ({ email, password }) => register(email, password),
   },
   login: {
-    title: "Sign in",
-    description: "Use your verified email address and password.",
+    title: "Welcome Back",
+    description: "Sign in to continue to your Lumio workspace.",
     fields: ["email", "password"],
     submitLabel: "Sign in",
     successMessage: "Signed in. Taking you to the workspace...",
-    links: [
-      { href: "/register", label: "Create an account" },
-      { href: "/forgot-password", label: "Forgot password?" },
-    ],
+    links: [{ href: "/forgot-password", label: "Forgot password?" }],
     redirectTo: "/dashboard",
     submit: ({ email, password }) => login(email, password),
   },
@@ -252,8 +251,12 @@ export function AuthForm({
     }
   }
 
+  const isAccountPage = variant === "login" || variant === "register";
+
   return (
-    <Card className="w-full max-w-md">
+    <div className={isAccountPage ? "auth-card-stage w-full max-w-md" : "w-full max-w-md"}>
+    {isAccountPage ? <div className="auth-wordmark" aria-label="Lumio"><span className="auth-wordmark-mark" aria-hidden="true">L</span><span>Lumio</span></div> : null}
+    <Card className={`w-full ${isAccountPage ? "auth-card shadow-2xl shadow-violet-950/10 backdrop-blur-xl" : "max-w-md"}`}>
       <CardHeader>
         <CardTitle>{config.title}</CardTitle>
         <CardDescription>{config.description}</CardDescription>
@@ -306,48 +309,39 @@ export function AuthForm({
           </Button>
         </form>
 
-        {variant === "login" ? (
-          <div className="space-y-3">
+        {isAccountPage ? (
+          <div className="space-y-4 pt-1">
             <div className="flex items-center gap-3">
               <span className="h-px flex-1 bg-border" aria-hidden="true" />
-              <span className="text-xs text-muted-foreground">or</span>
+              <span className="text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground">or continue with</span>
               <span className="h-px flex-1 bg-border" aria-hidden="true" />
             </div>
-            <a
-              href={googleAuthorizationUrl()}
-              className={buttonVariants({
-                variant: "outline",
-                className: "w-full",
-              })}
-            >
-              Continue with Google
-            </a>
-            <p className="text-center text-xs text-muted-foreground">
-              Opens Google in this browser to finish signing in.
-            </p>
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full"
-              disabled
-              aria-describedby="linkedin-oidc-status"
-            >
-              Continue with LinkedIn (unavailable)
-            </Button>
-            <p
-              id="linkedin-oidc-status"
-              className="text-center text-xs text-muted-foreground"
-              role="status"
-              aria-live="polite"
-            >
+            <div className="grid grid-cols-2 gap-3">
+              <a href={googleAuthorizationUrl()} className="auth-provider-tile" aria-label="Continue with Google" title="Continue with Google">
+                <Image src="https://developers.google.com/static/identity/images/g-logo.png" alt="" width={24} height={24} unoptimized />
+                <span>Google</span>
+              </a>
+              <button type="button" className="auth-provider-tile cursor-not-allowed opacity-55" disabled aria-describedby="linkedin-oidc-status" title="LinkedIn sign-in is unavailable">
+                <span className="auth-linkedin-unavailable" aria-hidden="true"><LockKeyhole size={16} /></span>
+                <span>LinkedIn</span>
+              </button>
+            </div>
+            <p id="linkedin-oidc-status" className="text-center text-xs text-muted-foreground" role="status" aria-live="polite">
               {linkedinOidcEnabled
-                ? "LinkedIn sign-in is still disabled until app approval, credentials, and the server-side OIDC flow are configured."
-                : "LinkedIn sign-in is not enabled for this app. Continue with email or Google."}
+                ? "LinkedIn sign-in is not configured for this app yet."
+                : "LinkedIn sign-in is unavailable. Continue with email or Google."}
             </p>
           </div>
         ) : null}
 
-        <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground">
+        {variant === "login" ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-4 text-xs">
+            <p className="text-muted-foreground">Don&apos;t have an account? <Link href="/register" className="font-semibold text-primary hover:underline">Sign up now</Link></p>
+            {config.links.map((link) => <Link key={link.href} href={link.href} className="text-muted-foreground transition-colors hover:text-foreground">{link.label}</Link>)}
+          </div>
+        ) : variant === "register" ? (
+          <p className="border-t border-border/70 pt-4 text-center text-xs text-muted-foreground">Already have an account? <Link href="/login" className="font-semibold text-primary hover:underline">Sign in</Link></p>
+        ) : <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground">
           {config.links.map((link) => (
             <Link
               key={link.href}
@@ -357,8 +351,9 @@ export function AuthForm({
               {link.label}
             </Link>
           ))}
-        </div>
+        </div>}
       </CardContent>
     </Card>
+    </div>
   );
 }

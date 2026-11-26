@@ -67,7 +67,12 @@ export function CandidateProfileOnboarding() {
       if (!finish || !saved.complete) setStep(nextStep);
       setProfile((current) => ({ ...current, savedStep: nextStep }));
     } catch (reason: unknown) {
-      setError(reason instanceof Error ? reason.message : "We couldn't save your progress.");
+      if (reason instanceof ProfileApiError && Object.keys(reason.fieldErrors).length) {
+        setFieldErrors((current) => ({ ...current, ...reason.fieldErrors }));
+        setError("Some fields need attention. Review the highlighted fields and try again.");
+      } else {
+        setError(reason instanceof Error ? reason.message : "We couldn't save your progress.");
+      }
       if (reason instanceof ProfileApiError && reason.status === 401) router.replace("/login");
     } finally {
       setPending(false);
@@ -123,7 +128,7 @@ export function CandidateProfileOnboarding() {
           </ol>
         </CardHeader>
         <CardContent className="space-y-5">
-          {error ? <Alert variant="destructive"><AlertTitle>Unable to save</AlertTitle><AlertDescription>{error}</AlertDescription></Alert> : null}
+          {error ? <Alert variant="destructive"><AlertTitle>{Object.keys(fieldErrors).length ? "Review your details" : "Unable to save"}</AlertTitle><AlertDescription>{error}</AlertDescription></Alert> : null}
           {step === 0 ? (
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5 sm:col-span-2">{label("fullName", "Name")}<Input id="fullName" autoComplete="name" value={profile.fullName} maxLength={120} onChange={(event) => change("fullName", event.target.value)} aria-invalid={Boolean(fieldErrors.fullName)} />{errorText("fullName")}</div>

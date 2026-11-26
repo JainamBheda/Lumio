@@ -52,6 +52,8 @@ public class ApiExceptionHandler {
 			violations.add(new FieldViolation(objectError.getObjectName(), constraintCode(objectError.getCode()),
 					"Invalid object."));
 		}
+		List<String> fields = violations.stream().map(FieldViolation::field).distinct().toList();
+		log.warn("Request validation failed for {} field(s): {}", fields.size(), String.join(",", fields));
 		return validationProblem(violations);
 	}
 
