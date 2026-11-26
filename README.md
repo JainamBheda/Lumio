@@ -42,7 +42,7 @@ On Windows, use `mvnw.cmd`. The API listens on port 8080.
 - Health: `GET /api/v1/health`
 - OpenAPI: `GET /api/v1/openapi`
 - Swagger UI: `GET /api/v1/docs`
-- Process health: `GET /actuator/health`
+- Process health: `GET /actuator/health` (SMTP health is off by default; set `LUMIO_MAIL_HEALTH_ENABLED=true` to include it)
 - Identity: register, login, logout, session details, verification, and password reset under `/api/v1/auth`; Google OIDC sign-in starts at `/oauth2/authorization/google`
 
 Browser sessions use an HttpOnly `JSESSIONID` cookie (`SameSite=Lax`; `Secure` in prod). State-changing requests require an `X-CSRF-TOKEN` header; fetch the token from `GET /api/v1/auth/csrf`. Auth endpoints are rate limited by client address. See [docs/architecture/api.md](docs/architecture/api.md) for the full contract.

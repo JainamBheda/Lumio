@@ -29,10 +29,15 @@ public final class CsrfController {
 	@Operation(summary = "Read the CSRF token",
 			description = "Also sets the readable XSRF-TOKEN cookie used by the frontend client.")
 	public CsrfResponse csrf(HttpServletRequest request, HttpServletResponse response) {
-		CsrfToken token = csrfTokenRepository.loadToken(request);
+		// CsrfFilter exposes the XOR-masked token expected in the request header.
+		// Reading it also persists the raw token in the XSRF-TOKEN cookie.
+		CsrfToken token = (CsrfToken) request.getAttribute(CsrfToken.class.getName());
 		if (token == null) {
-			token = csrfTokenRepository.generateToken(request);
-			csrfTokenRepository.saveToken(token, request, response);
+			token = csrfTokenRepository.loadToken(request);
+			if (token == null) {
+				token = csrfTokenRepository.generateToken(request);
+				csrfTokenRepository.saveToken(token, request, response);
+			}
 		}
 		return new CsrfResponse(token.getToken());
 	}

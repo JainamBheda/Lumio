@@ -52,6 +52,8 @@ public class SecurityConfig {
 	public CsrfTokenRepository csrfTokenRepository(
 			@Value("${server.servlet.session.cookie.secure:false}") boolean secureCookie) {
 		CookieCsrfTokenRepository repository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+		// The browser client sends the masked token in X-CSRF-TOKEN; the raw token stays in the cookie.
+		repository.setHeaderName("X-CSRF-TOKEN");
 		repository.setCookieCustomizer(cookie -> cookie
 				.httpOnly(false)
 				.secure(secureCookie)

@@ -76,6 +76,10 @@ management:
       show-details: never
       probes:
         enabled: true
+  health:
+    # SMTP is an outbound dependency, not an indicator of process readiness.
+    mail:
+      enabled: ${LUMIO_MAIL_HEALTH_ENABLED:false}
   info:
     env:
       enabled: false

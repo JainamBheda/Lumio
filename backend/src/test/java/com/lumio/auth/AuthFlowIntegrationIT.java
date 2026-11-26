@@ -90,7 +90,7 @@ class AuthFlowIntegrationIT {
 	@Test
 	void registrationIsGenericAndNeverLogsOrPersistsSecrets(CapturedOutput output) throws Exception {
 		String email = "new.student@example.com";
-		String csrf = csrfToken();
+		Csrf csrf = csrf();
 
 		String response = mockMvc.perform(postWithCsrf("/api/v1/auth/register", credentials(email, PASSWORD), csrf))
 				.andExpect(status().isAccepted())
@@ -115,7 +115,7 @@ class AuthFlowIntegrationIT {
 	@Test
 	void duplicateRegistrationReturnsTheSameGenericResponse() throws Exception {
 		String email = "duplicate@example.com";
-		String csrf = csrfToken();
+		Csrf csrf = csrf();
 		mockMvc.perform(postWithCsrf("/api/v1/auth/register", credentials(email, PASSWORD), csrf))
 				.andExpect(status().isAccepted());
 
@@ -133,7 +133,7 @@ class AuthFlowIntegrationIT {
 	void loginSetsHardenedSessionCookieAndLogoutClearsIt() throws Exception {
 		String email = "session@example.com";
 		register(email);
-		String csrf = csrfToken();
+		Csrf csrf = csrf();
 
 		MvcResult login = mockMvc.perform(postWithCsrf("/api/v1/auth/login", credentials(email, PASSWORD), csrf))
 				.andExpect(status().isOk())
@@ -166,7 +166,7 @@ class AuthFlowIntegrationIT {
 			throws Exception {
 		String email = "google.link@example.com";
 		register(email);
-		String csrf = csrfToken();
+		Csrf csrf = csrf();
 		MvcResult login = mockMvc.perform(postWithCsrf("/api/v1/auth/login", credentials(email, PASSWORD), csrf))
 				.andExpect(status().isOk())
 				.andReturn();
@@ -192,7 +192,7 @@ class AuthFlowIntegrationIT {
 	void googleLinkStartRejectsAnIncorrectPassword(CapturedOutput output) throws Exception {
 		String email = "google.link.bad@example.com";
 		register(email);
-		String csrf = csrfToken();
+		Csrf csrf = csrf();
 		MvcResult login = mockMvc.perform(postWithCsrf("/api/v1/auth/login", credentials(email, PASSWORD), csrf))
 				.andExpect(status().isOk())
 				.andReturn();
@@ -210,7 +210,7 @@ class AuthFlowIntegrationIT {
 
 	@Test
 	void stateChangingRequestWithoutCsrfTokenIsForbidden() throws Exception {
-		String csrf = csrfToken();
+		Csrf csrf = csrf();
 		String password = "CsrfTestPass123";
 
 		mockMvc.perform(post("/api/v1/auth/register")
@@ -220,7 +220,7 @@ class AuthFlowIntegrationIT {
 				.andExpect(jsonPath("$.code").value(ErrorCodes.FORBIDDEN))
 				.andExpect(result -> assertThat(result.getResponse().getContentAsString())
 						.doesNotContain(password));
-		assertThat(csrf).isNotBlank();
+		assertThat(csrf.headerToken()).isNotBlank();
 	}
 
 	@Test
@@ -228,7 +228,7 @@ class AuthFlowIntegrationIT {
 		String email = "verify@example.com";
 		register(email);
 		String token = notifications.verificationToken(email);
-		String csrf = csrfToken();
+		Csrf csrf = csrf();
 
 		mockMvc.perform(postWithCsrf("/api/v1/auth/verify-email", tokenBody(token), csrf))
 				.andExpect(status().isOk())
@@ -256,7 +256,7 @@ class AuthFlowIntegrationIT {
 	void passwordResetIsEnumerationSafeAndItsTokenIsSingleUse() throws Exception {
 		String email = "reset@example.com";
 		register(email);
-		String csrf = csrfToken();
+		Csrf csrf = csrf();
 
 		String unknownResponse = mockMvc.perform(postWithCsrf("/api/v1/auth/password-reset/request",
 				emailBody("nobody@example.com"), csrf))
@@ -288,7 +288,7 @@ class AuthFlowIntegrationIT {
 
 	@Test
 	void loginFailuresAreRateLimited() throws Exception {
-		String csrf = csrfToken();
+		Csrf csrf = csrf();
 		for (int attempt = 0; attempt < 5; attempt++) {
 			mockMvc.perform(postWithCsrf("/api/v1/auth/login",
 					credentials("unknown@example.com", PASSWORD), csrf))
@@ -306,7 +306,7 @@ class AuthFlowIntegrationIT {
 	void unknownEmailAndWrongPasswordShareTheSameGenericFailure() throws Exception {
 		String email = "generic@example.com";
 		register(email);
-		String csrf = csrfToken();
+		Csrf csrf = csrf();
 
 		String unknown = failureDetail(mockMvc.perform(postWithCsrf("/api/v1/auth/login",
 				credentials("missing@example.com", PASSWORD), csrf)).andReturn());
@@ -319,24 +319,28 @@ class AuthFlowIntegrationIT {
 
 	private void register(String email) throws Exception {
 		notifications.clear();
-		mockMvc.perform(postWithCsrf("/api/v1/auth/register", credentials(email, PASSWORD), csrfToken()))
+		mockMvc.perform(postWithCsrf("/api/v1/auth/register", credentials(email, PASSWORD), csrf()))
 				.andExpect(status().isAccepted());
 	}
 
-	private String csrfToken() throws Exception {
-		String body = mockMvc.perform(get("/api/v1/auth/csrf"))
+	private Csrf csrf() throws Exception {
+		MvcResult result = mockMvc.perform(get("/api/v1/auth/csrf"))
 				.andExpect(status().isOk())
-				.andReturn().getResponse().getContentAsString();
-		Map<?, ?> payload = objectMapper.readValue(body, Map.class);
-		return (String) payload.get("token");
+				.andReturn();
+		Map<?, ?> payload = objectMapper.readValue(result.getResponse().getContentAsString(), Map.class);
+		String headerToken = (String) payload.get("token");
+		Cookie rawCookie = result.getResponse().getCookie("XSRF-TOKEN");
+		assertThat(headerToken).isNotBlank();
+		assertThat(rawCookie).isNotNull();
+		return new Csrf(headerToken, new Cookie(rawCookie.getName(), rawCookie.getValue()));
 	}
 
-	private MockHttpServletRequestBuilder postWithCsrf(String path, String body, String csrf,
+	private MockHttpServletRequestBuilder postWithCsrf(String path, String body, Csrf csrf,
 			Cookie... extraCookies) {
 		MockHttpServletRequestBuilder request = post(path)
 				.contentType(MediaType.APPLICATION_JSON)
-				.cookie(new Cookie("XSRF-TOKEN", csrf))
-				.header("X-CSRF-TOKEN", csrf);
+				.cookie(csrf.cookie())
+				.header("X-CSRF-TOKEN", csrf.headerToken());
 		if (extraCookies.length > 0) {
 			request.cookie(extraCookies);
 		}
@@ -363,6 +367,10 @@ class AuthFlowIntegrationIT {
 		assertThat(result.getResponse().getStatus()).isEqualTo(401);
 		Map<?, ?> payload = objectMapper.readValue(result.getResponse().getContentAsString(), Map.class);
 		return String.valueOf(payload.get("detail"));
+	}
+
+	/** Masked token for the request header plus the raw token kept in the browser cookie. */
+	private record Csrf(String headerToken, Cookie cookie) {
 	}
 
 	private static String setCookieHeader(MvcResult result, String cookiePrefix) {
