@@ -1,0 +1,113 @@
+package com.lumio.auth.infrastructure;
+
+import java.time.Clock;
+import java.util.List;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
+import com.lumio.auth.api.AuthProperties;
+
+/** Session-cookie authentication with CSRF protection for the JSON API. */
+@Configuration
+@EnableWebSecurity
+@EnableConfigurationProperties({AuthProperties.class, AuthRateLimitProperties.class})
+public class SecurityConfig {
+
+	@Bean
+	public PasswordEncoder passwordEncoder() {
+		// BCrypt cost 12 is a supported, deliberately expensive adaptive hash.
+		return new BCryptPasswordEncoder(12);
+	}
+
+	@Bean
+	public Clock authClock() {
+		return Clock.systemUTC();
+	}
+
+	@Bean
+	public SecurityContextRepository securityContextRepository() {
+		return new HttpSessionSecurityContextRepository();
+	}
+
+	@Bean
+	public CsrfTokenRepository csrfTokenRepository(
+			@Value("${server.servlet.session.cookie.secure:false}") boolean secureCookie) {
+		CookieCsrfTokenRepository repository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+		repository.setCookieCustomizer(cookie -> cookie
+				.httpOnly(false)
+				.secure(secureCookie)
+				.sameSite("Lax")
+				.path("/"));
+		return repository;
+	}
+
+	@Bean
+	public AuthenticationManager authenticationManager(AuthenticationConfiguration configuration) throws Exception {
+		return configuration.getAuthenticationManager();
+	}
+
+	@Bean
+	public CorsConfigurationSource corsConfigurationSource(AuthProperties properties) {
+		CorsConfiguration configuration = new CorsConfiguration();
+		configuration.setAllowedOrigins(properties.allowedOrigins());
+		configuration.setAllowedMethods(List.of(HttpMethod.GET.name(), HttpMethod.POST.name(),
+				HttpMethod.OPTIONS.name()));
+		configuration.setAllowedHeaders(List.of("Content-Type", "X-CSRF-TOKEN", "X-Request-Id"));
+		configuration.setAllowCredentials(true);
+		configuration.setMaxAge(3600L);
+
+		UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+		source.registerCorsConfiguration("/api/v1/**", configuration);
+		return source;
+	}
+
+	@Bean
+	public SecurityFilterChain securityFilterChain(HttpSecurity http,
+			SecurityContextRepository securityContextRepository,
+			CsrfTokenRepository csrfTokenRepository,
+			CorsConfigurationSource corsConfigurationSource,
+			RestAuthenticationEntryPoint authenticationEntryPoint,
+			RestAccessDeniedHandler accessDeniedHandler) throws Exception {
+		http
+				.csrf(csrf -> csrf.csrfTokenRepository(csrfTokenRepository))
+				.cors(cors -> cors.configurationSource(corsConfigurationSource))
+				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
+				.securityContext(context -> context.securityContextRepository(securityContextRepository))
+				.authorizeHttpRequests(requests -> requests
+						.requestMatchers(HttpMethod.GET, "/api/v1/auth/me").authenticated()
+						.requestMatchers("/api/v1/auth/**").permitAll()
+						.requestMatchers(HttpMethod.GET, "/api/v1/health", "/api/v1/openapi",
+								"/api/v1/docs", "/api/v1/docs/**", "/actuator/health", "/actuator/health/**")
+						.permitAll()
+						.requestMatchers("/error").permitAll()
+						.anyRequest().authenticated())
+				.exceptionHandling(exceptions -> exceptions
+						.authenticationEntryPoint(authenticationEntryPoint)
+						.accessDeniedHandler(accessDeniedHandler))
+				.formLogin(form -> form.disable())
+				.httpBasic(basic -> basic.disable())
+				.logout(logout -> logout.disable())
+				.requestCache(cache -> cache.disable());
+		return http.build();
+	}
+
+}

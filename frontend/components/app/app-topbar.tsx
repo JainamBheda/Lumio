@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 
 import { MobileNav } from "@/components/app/mobile-nav";
 import { ThemeToggle } from "@/components/app/theme-toggle";
+import { SessionActions } from "@/components/auth/session-actions";
 import { Button } from "@/components/ui/button";
 import { site } from "@/lib/site";
 
@@ -32,6 +33,7 @@ export function AppTopbar() {
         <span className="hidden rounded-full border bg-muted/50 px-2.5 py-1 text-xs text-muted-foreground sm:inline-flex">
           Development preview
         </span>
+        <SessionActions variant="ghost" size="sm" />
         <ThemeToggle />
         <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
           <Link href="/">Back to site</Link>

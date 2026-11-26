@@ -1,8 +1,8 @@
 # Frontend shell
 
 The frontend is a Next.js 16 App Router application using TypeScript, Tailwind
-CSS 4, and shadcn/ui primitives. It currently provides the responsive shell
-only; no product data is loaded.
+CSS 4, and shadcn/ui primitives. It provides the responsive shell and real
+email/password identity forms; no product data is loaded.
 
 ## Routes
 
@@ -15,9 +15,24 @@ only; no product data is loaded.
 | `/applications` | Planned application workflow placeholder |
 | `/outreach` | Draft-only outreach placeholder |
 | `/settings` | Form, button, and toast pattern preview |
+| `/register` | Create an account and request verification |
+| `/login` | Start a server-side session |
+| `/forgot-password` | Request reset instructions |
+| `/reset-password` | Choose a new password from an email link |
+| `/verify-email` | Verify an address from an email link |
 
 The workspace routes live in `frontend/app/(app)`. The route group shares one
 sidebar/topbar layout and does not add a URL segment.
+
+## Auth client
+
+`lib/auth-api.ts` calls the backend through `NEXT_PUBLIC_API_BASE_URL` (default
+`http://localhost:8080`) with `credentials: "include"`. It fetches the CSRF
+token once per page load from `GET /api/v1/auth/csrf`, caches the in-flight
+request, and sends `X-CSRF-TOKEN` on subsequent POSTs. Problem responses are
+mapped to fixed field errors and messages by `lib/auth-validation.ts`; rejected
+values are never rendered back to the user. Forms show pending, error, and
+success states, and the topbar offers logout for an authenticated session.
 
 ## Design system
 

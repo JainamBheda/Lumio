@@ -5,7 +5,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 
 import com.lumio.common.error.ApiException;
+import com.lumio.common.error.ApiValidationException;
 import com.lumio.common.error.ErrorCodes;
+import com.lumio.common.error.FieldViolation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -32,6 +34,19 @@ class ApiExceptionHandlerTest {
 		assertThat(problem.getStatus()).isEqualTo(HttpStatus.CONFLICT.value());
 		assertThat(problem.getProperties().get("code")).isEqualTo(ErrorCodes.CONFLICT);
 		assertThat(problem.getDetail()).isEqualTo("The application is already at this stage.");
+	}
+
+	@Test
+	void validationFailuresExposeOnlyFixedFieldDetails() {
+		ApiValidationException exception = new ApiValidationException(java.util.List.of(
+				new FieldViolation("password", "PASSWORD_POLICY", "Use a stronger password.")));
+
+		ProblemDetail problem = new ApiExceptionHandler().handleApiValidation(exception);
+
+		assertThat(problem.getStatus()).isEqualTo(400);
+		assertThat(problem.getDetail()).isEqualTo("Request validation failed.");
+		assertThat(problem.getProperties().get("code")).isEqualTo(ErrorCodes.VALIDATION_FAILED);
+		assertThat(problem.getProperties().get("violations")).asList().hasSize(1);
 	}
 
 	@Test

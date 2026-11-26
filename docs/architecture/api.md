@@ -10,6 +10,31 @@ Base path: `/api/v1`. OpenAPI: `/api/v1/openapi`. Swagger UI: `/api/v1/docs`.
 
 Process probes stay on Spring Boot Actuator at `GET /actuator/health`. Details are never exposed. Every response carries `X-Request-Id`; the same value appears in logs and in the error response as `traceId`.
 
+## Authentication
+
+All routes are under `/api/v1/auth`. Request bodies are JSON. Email responses are intentionally identical for unknown and existing addresses to prevent account enumeration.
+
+| Method | Path | Request | Success |
+| --- | --- | --- | --- |
+| GET | `/csrf` | — | `{ "token": "..." }`; also sets readable `XSRF-TOKEN` cookie |
+| POST | `/register` | `{ "email", "password" }` | `202` `{ "message": "If the address can be used, an email has been sent." }` |
+| POST | `/login` | `{ "email", "password" }` | `200` `{ "status": "authenticated" }`; sets `JSESSIONID` |
+| POST | `/logout` | — | `204` |
+| GET | `/me` | — | `200` `{ "authenticated": true, "email": "..." }` or `401` |
+| POST | `/verify-email/request` | `{ "email" }` | `202` with the generic email message |
+| POST | `/verify-email` | `{ "token" }` | `200` `{ "status": "verified" }` |
+| POST | `/password-reset/request` | `{ "email" }` | `202` `{ "message": "If an account exists, password reset instructions have been sent." }` |
+| POST | `/password-reset/confirm` | `{ "token", "password" }` | `200` `{ "status": "password-updated" }` |
+
+Passwords must be 12–128 characters and include at least one letter and one digit. Emails are normalized to lowercase and trimmed. Invalid credentials return `401` with code `UNAUTHORIZED` and detail `The email or password is incorrect.` Invalid or expired tokens return `400` with code `TOKEN_INVALID` and detail `The link is invalid or has expired.`
+
+### Session, CSRF, and rate limits
+
+- Sessions are server-side `HttpSession` objects. `JSESSIONID` is `HttpOnly`, `SameSite=Lax`, and `Secure` in the `prod` profile.
+- CSRF uses `CookieCsrfTokenRepository.withHttpOnlyFalse()`. The browser reads `XSRF-TOKEN` and sends the same value in `X-CSRF-TOKEN` on every POST. Missing or mismatched tokens return `403` with code `FORBIDDEN`.
+- Process-local fixed-window limits apply per client address: 5 login attempts / 15 min, 3 email requests / 60 min, and 10 token confirmations / 60 min. Exceeding a limit returns `429` with code `RATE_LIMITED` and a `Retry-After` header. Multi-instance deployments should replace the in-memory limiter with a shared store.
+- Verification tokens live 24 hours and password reset tokens live 60 minutes by default. Both are 256-bit random values stored only as SHA-256 digests, consumed once under a database lock, and never logged.
+
 ## Standard error response
 
 All handled failures return `application/problem+json` (RFC 9457) with the same fields:

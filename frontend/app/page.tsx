@@ -88,6 +88,21 @@ export default function Home() {
             </Link>
           </nav>
 
+          <nav aria-label="Account" className="flex items-center gap-3">
+            <Link
+              href="/login"
+              className="text-sm text-muted-foreground transition-colors hover:text-foreground"
+            >
+              Login
+            </Link>
+            <Link
+              href="/register"
+              className="text-sm text-muted-foreground transition-colors hover:text-foreground"
+            >
+              Register
+            </Link>
+          </nav>
+
           <Button asChild size="sm">
             <Link href="/dashboard">Open workspace</Link>
           </Button>

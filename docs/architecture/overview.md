@@ -9,15 +9,16 @@ Lumio is a modular monolith.
 - Logs are structured JSON with per-request trace ids and PII redaction.
 - ArchUnit tests enforce module boundaries in CI.
 
-Product behavior is not implemented. Package placeholders reserve the module boundaries:
+Email/password identity is implemented in the `auth` module. Other product modules remain package placeholders that reserve boundaries:
 
-`auth`, `profile`, `resume`, `company`, `jobs`, `matching`, `contacts`, `outreach`, `applications`, `reminders`, `ai`, `admin`, `common`.
+`profile`, `resume`, `company`, `jobs`, `matching`, `contacts`, `outreach`, `applications`, `reminders`, `ai`, `admin`, `common`.
 
 ## Runtime
 
 ```text
 browser -> frontend (Next.js :3000)
 browser -> backend  (Spring Boot :8080) -> PostgreSQL (:5432)
+                                      -> SMTP (Mailpit :1025 locally)
 ```
 
-The frontend does not call the API yet.
+The frontend calls the auth API with browser credentials and CSRF headers. Auth links carry one-time tokens by email only; raw tokens are never logged or returned in API responses.

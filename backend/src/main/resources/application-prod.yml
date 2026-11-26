@@ -10,3 +10,27 @@ spring:
     validate-on-migrate: true
     clean-disabled: true
     baseline-on-migrate: false
+  mail:
+    host: ${LUMIO_SMTP_HOST}
+    port: ${LUMIO_SMTP_PORT:587}
+    username: ${LUMIO_SMTP_USERNAME}
+    password: ${LUMIO_SMTP_PASSWORD}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+
+server:
+  servlet:
+    session:
+      cookie:
+        secure: true
+
+lumio:
+  auth:
+    base-url: ${LUMIO_AUTH_BASE_URL}
+    allowed-origins: ${LUMIO_CORS_ALLOWED_ORIGINS}
+    rate-limit:
+      enabled: true

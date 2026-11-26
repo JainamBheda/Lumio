@@ -26,12 +26,39 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  mail:
+    host: ${LUMIO_SMTP_HOST:localhost}
+    port: ${LUMIO_SMTP_PORT:1025}
+    username: ${LUMIO_SMTP_USERNAME:}
+    password: ${LUMIO_SMTP_PASSWORD:}
 
 server:
   port: ${LUMIO_SERVER_PORT:8080}
   error:
     include-message: never
     include-stacktrace: never
+  servlet:
+    session:
+      timeout: 30m
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: ${LUMIO_SESSION_COOKIE_SECURE:false}
+
+lumio:
+  auth:
+    base-url: ${LUMIO_AUTH_BASE_URL:http://localhost:3000}
+    allowed-origins: ${LUMIO_CORS_ALLOWED_ORIGINS:http://localhost:3000}
+    verification-token-minutes: ${LUMIO_VERIFICATION_TOKEN_MINUTES:1440}
+    password-reset-token-minutes: ${LUMIO_PASSWORD_RESET_TOKEN_MINUTES:60}
+    rate-limit:
+      enabled: ${LUMIO_RATE_LIMIT_ENABLED:true}
+      login-attempts: ${LUMIO_LOGIN_RATE_LIMIT:5}
+      login-window-minutes: ${LUMIO_LOGIN_RATE_WINDOW_MINUTES:15}
+      request-attempts: ${LUMIO_AUTH_REQUEST_RATE_LIMIT:3}
+      request-window-minutes: ${LUMIO_AUTH_REQUEST_RATE_WINDOW_MINUTES:60}
+      confirmation-attempts: ${LUMIO_TOKEN_CONFIRM_RATE_LIMIT:10}
+      confirmation-window-minutes: ${LUMIO_TOKEN_CONFIRM_RATE_WINDOW_MINUTES:60}
 
 management:
   endpoints:
@@ -50,7 +77,7 @@ management:
 info:
   app:
     name: Lumio
-    description: Foundation build. Product features are not implemented.
+    description: Authentication is available. Other product features are not implemented.
 
 springdoc:
   api-docs:

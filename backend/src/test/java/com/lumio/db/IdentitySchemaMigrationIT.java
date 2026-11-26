@@ -53,7 +53,7 @@ class IdentitySchemaMigrationIT {
 				SELECT version FROM flyway_schema_history
 				WHERE success = true
 				ORDER BY installed_rank
-				""")).contains("1", "2");
+				""")).contains("1", "2", "3");
 	}
 
 	@Test
@@ -63,19 +63,24 @@ class IdentitySchemaMigrationIT {
 				FROM information_schema.tables
 				WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
 				ORDER BY table_name
-				""")).containsExactly("external_identities", "flyway_schema_history", "users");
+				""")).containsExactly("auth_tokens", "external_identities", "flyway_schema_history", "users");
 	}
 
 	@Test
 	void usersTableHasUuidKeyUniqueEmailAndTimestamps() throws SQLException {
 		Map<String, ColumnInfo> columns = columns("users");
 
-		assertThat(columns.keySet()).containsExactlyInAnyOrder("id", "email", "created_at", "updated_at");
+		assertThat(columns.keySet()).containsExactlyInAnyOrder(
+				"id", "email", "password_hash", "email_verified_at", "created_at", "updated_at");
 		assertThat(columns.get("id").dataType()).isEqualTo("uuid");
 		assertThat(columns.get("id").nullable()).isEqualTo("NO");
 		assertThat(columns.get("id").defaultValue()).contains("gen_random_uuid()");
 		assertThat(columns.get("email").dataType()).isEqualTo("text");
 		assertThat(columns.get("email").nullable()).isEqualTo("NO");
+		assertThat(columns.get("password_hash").dataType()).isEqualTo("text");
+		assertThat(columns.get("password_hash").nullable()).isEqualTo("YES");
+		assertThat(columns.get("email_verified_at").dataType()).isEqualTo("timestamp with time zone");
+		assertThat(columns.get("email_verified_at").nullable()).isEqualTo("YES");
 		assertThat(columns.get("created_at").dataType()).isEqualTo("timestamp with time zone");
 		assertThat(columns.get("created_at").nullable()).isEqualTo("NO");
 		assertThat(columns.get("created_at").defaultValue()).contains("now()");
@@ -83,6 +88,116 @@ class IdentitySchemaMigrationIT {
 		assertThat(columns.get("updated_at").nullable()).isEqualTo("NO");
 		assertThat(primaryKeyColumns("users")).containsExactly("id");
 		assertThat(indexNames("users")).contains("users_email_key");
+	}
+
+	@Test
+	void authTokensTableStoresHashedSingleUseExpiringTokens() throws SQLException {
+		Map<String, ColumnInfo> columns = columns("auth_tokens");
+
+		assertThat(columns.keySet()).containsExactlyInAnyOrder(
+				"id", "user_id", "type", "token_hash", "expires_at", "consumed_at", "created_at", "updated_at");
+		assertThat(columns.get("id").dataType()).isEqualTo("uuid");
+		assertThat(columns.get("id").defaultValue()).contains("gen_random_uuid()");
+		assertThat(columns.get("user_id").dataType()).isEqualTo("uuid");
+		assertThat(columns.get("user_id").nullable()).isEqualTo("NO");
+		assertThat(columns.get("type").nullable()).isEqualTo("NO");
+		assertThat(columns.get("token_hash").dataType()).isEqualTo("text");
+		assertThat(columns.get("token_hash").nullable()).isEqualTo("NO");
+		assertThat(columns.get("expires_at").nullable()).isEqualTo("NO");
+		assertThat(columns.get("consumed_at").nullable()).isEqualTo("YES");
+		assertThat(primaryKeyColumns("auth_tokens")).containsExactly("id");
+		assertThat(indexNames("auth_tokens")).contains(
+				"idx_auth_tokens_user_id_type", "idx_auth_tokens_expires_at", "uq_auth_tokens_token_hash");
+		assertThat(queryStrings("""
+				SELECT ccu.table_name
+				FROM information_schema.table_constraints tc
+				JOIN information_schema.referential_constraints rc
+				  ON rc.constraint_name = tc.constraint_name
+				JOIN information_schema.constraint_column_usage ccu
+				  ON ccu.constraint_name = rc.unique_constraint_name
+				WHERE tc.table_schema = 'public'
+				  AND ccu.table_schema = 'public'
+				  AND tc.table_name = 'auth_tokens'
+				  AND tc.constraint_type = 'FOREIGN KEY'
+				""")).containsExactly("users");
+		assertThat(queryStrings("""
+				SELECT rc.delete_rule
+				FROM information_schema.table_constraints tc
+				JOIN information_schema.referential_constraints rc
+				  ON rc.constraint_name = tc.constraint_name
+				WHERE tc.table_schema = 'public'
+				  AND tc.table_name = 'auth_tokens'
+				  AND tc.constraint_type = 'FOREIGN KEY'
+				""")).containsExactly("CASCADE");
+	}
+
+	@Test
+	void authTokensOnlyAcceptKnownTypesAndFixedLengthHashes() throws SQLException {
+		UUID userId = UUID.randomUUID();
+
+		try (Connection connection = openConnection()) {
+			insertUser(connection, userId, "token-check-" + UUID.randomUUID() + "@example.com");
+
+			assertThatThrownBy(() -> insertAuthToken(connection, userId, "UNKNOWN_TYPE", "a".repeat(64)))
+					.isInstanceOf(SQLException.class)
+					.hasMessageContaining("auth_tokens_type_check");
+			assertThatThrownBy(() -> insertAuthToken(connection, userId, "PASSWORD_RESET", "short"))
+					.isInstanceOf(SQLException.class)
+					.hasMessageContaining("auth_tokens_token_hash_check");
+		}
+	}
+
+	@Test
+	void tokenHashIsUnique() throws SQLException {
+		UUID userId = UUID.randomUUID();
+		String hash = "b".repeat(64);
+
+		try (Connection connection = openConnection()) {
+			insertUser(connection, userId, "token-unique-" + UUID.randomUUID() + "@example.com");
+			insertAuthToken(connection, userId, "EMAIL_VERIFICATION", hash);
+
+			assertThatThrownBy(() -> insertAuthToken(connection, userId, "PASSWORD_RESET", hash))
+					.isInstanceOf(SQLException.class)
+					.hasMessageContaining("uq_auth_tokens_token_hash");
+		}
+	}
+
+	@Test
+	void deletingUserCascadesToAuthTokens() throws SQLException {
+		UUID userId = UUID.randomUUID();
+
+		try (Connection connection = openConnection()) {
+			insertUser(connection, userId, "token-cascade-" + UUID.randomUUID() + "@example.com");
+			insertAuthToken(connection, userId, "EMAIL_VERIFICATION", "c".repeat(64));
+			assertThat(countAuthTokens(connection, userId)).isEqualTo(1);
+
+			try (PreparedStatement statement = connection.prepareStatement("DELETE FROM users WHERE id = ?")) {
+				statement.setObject(1, userId);
+				statement.executeUpdate();
+			}
+
+			assertThat(countAuthTokens(connection, userId)).isZero();
+		}
+	}
+
+	@Test
+	void authTokenUpdatedAtChangesWhenRowIsUpdated() throws SQLException {
+		UUID userId = UUID.randomUUID();
+		String hash = "d".repeat(64);
+
+		try (Connection connection = openConnection()) {
+			insertUser(connection, userId, "token-time-" + UUID.randomUUID() + "@example.com");
+			insertAuthToken(connection, userId, "PASSWORD_RESET", hash);
+			OffsetDateTime before = authTokenUpdatedAt(connection, hash);
+
+			try (PreparedStatement statement = connection.prepareStatement(
+					"UPDATE auth_tokens SET consumed_at = now() WHERE token_hash = ?")) {
+				statement.setString(1, hash);
+				statement.executeUpdate();
+			}
+
+			assertThat(authTokenUpdatedAt(connection, hash)).isAfter(before);
+		}
 	}
 
 	@Test
@@ -260,6 +375,43 @@ class IdentitySchemaMigrationIT {
 			statement.setString(2, provider);
 			statement.setString(3, subject);
 			statement.executeUpdate();
+		}
+	}
+
+	private static void insertAuthToken(Connection connection, UUID userId, String type, String tokenHash)
+			throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement("""
+				INSERT INTO auth_tokens (user_id, type, token_hash, expires_at)
+				VALUES (?, ?, ?, now() + interval '1 hour')
+				""")) {
+			statement.setObject(1, userId);
+			statement.setString(2, type);
+			statement.setString(3, tokenHash);
+			statement.executeUpdate();
+		}
+	}
+
+	private static int countAuthTokens(Connection connection, UUID userId) throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement(
+				"SELECT count(*) FROM auth_tokens WHERE user_id = ?")) {
+			statement.setObject(1, userId);
+			try (ResultSet resultSet = statement.executeQuery()) {
+				resultSet.next();
+				return resultSet.getInt(1);
+			}
+		}
+	}
+
+	private static OffsetDateTime authTokenUpdatedAt(Connection connection, String tokenHash) throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement(
+				"SELECT updated_at FROM auth_tokens WHERE token_hash = ?")) {
+			statement.setString(1, tokenHash);
+			try (ResultSet resultSet = statement.executeQuery()) {
+				if (resultSet.next()) {
+					return resultSet.getObject(1, OffsetDateTime.class);
+				}
+				throw new SQLException("Auth token not found");
+			}
 		}
 	}
 

@@ -20,6 +20,11 @@ Override `LUMIO_DB_URL`, `LUMIO_DB_USERNAME`, and `LUMIO_DB_PASSWORD` outside lo
   - Unique constraints back the `users.email` and `(provider, subject)` lookups; `idx_external_identities_user_id` supports foreign-key lookups and queries by user.
   - `updated_at` is advanced by a trigger on each table when a row is updated.
 
+- `V3__auth_credentials.sql` adds email/password identity:
+   - `users.password_hash text` holds a BCrypt hash and is nullable for external-identity-only accounts.
+   - `users.email_verified_at timestamptz` records successful verification.
+   - `auth_tokens` stores `id uuid`, `user_id uuid` with `ON DELETE CASCADE`, `type`, a 64-character `token_hash`, `expires_at`, `consumed_at`, and timestamps. `token_hash` is unique; indexes support lookups by user/type and expiry. The same `set_updated_at()` trigger advances `updated_at`.
+
 No other product tables exist yet.
 
 ## Creating a migration

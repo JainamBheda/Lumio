@@ -4,14 +4,21 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.lumio.auth.api.AuthService;
+import com.lumio.auth.api.AuthSessionService;
+import com.lumio.auth.infrastructure.AuthRateLimitProperties;
+import com.lumio.auth.infrastructure.InMemoryAuthRateLimiter;
 import com.lumio.common.error.ErrorCodes;
 
 import jakarta.validation.Valid;
@@ -26,11 +33,30 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest
+@AutoConfigureMockMvc(addFilters = false)
 @Import({ApiExceptionHandler.class, RequestValidationTest.TestController.class})
 class RequestValidationTest {
 
 	@Autowired
 	private MockMvc mockMvc;
+
+	@MockitoBean
+	private AuthService authService;
+
+	@MockitoBean
+	private AuthSessionService authSessionService;
+
+	@MockitoBean
+	private CsrfTokenRepository csrfTokenRepository;
+
+	@MockitoBean
+	private AuthRateLimitProperties authRateLimitProperties;
+
+	@MockitoBean
+	private InMemoryAuthRateLimiter authRateLimiter;
+
+	@MockitoBean
+	private ProblemResponseWriter problemResponseWriter;
 
 	@Test
 	void invalidBodyReturnsProblemWithFieldViolations() throws Exception {

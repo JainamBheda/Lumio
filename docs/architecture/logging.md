@@ -16,7 +16,8 @@ Logs are one JSON object per line on stdout, written by `StructuredJsonEncoder`.
 
 ## Privacy rules
 
-- Never log raw resume text, credentials, tokens, full request bodies, or private profile content.
+- Never log raw resume text, passwords, password hashes, raw auth tokens, token hashes, full request bodies, or private profile content.
+- Auth services return fixed problem details and catch authentication exceptions without logging their messages. The SMTP adapter logs only the mail exception class; messages contain addresses and one-time links.
 - `PiiRedactor` is a safety net for emails, Indian mobile numbers, JWTs, secret assignments (`password`, `token`, `api_key`, `authorization`, `bearer`), resume assignments, and control characters.
 - Redaction applies to messages, MDC values, key/value pairs, and exception details before serialization.
 - Add an explicit rule to `PiiRedactor` and a test whenever a new class of sensitive data is introduced.

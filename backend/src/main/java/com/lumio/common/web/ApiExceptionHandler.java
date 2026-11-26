@@ -22,6 +22,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import com.lumio.common.error.ApiException;
+import com.lumio.common.error.ApiValidationException;
 import com.lumio.common.error.ErrorCodes;
 import com.lumio.common.error.FieldViolation;
 
@@ -104,6 +105,11 @@ public class ApiExceptionHandler {
 	public ProblemDetail handleApiException(ApiException exception) {
 		return ApiProblemFactory.create(HttpStatus.valueOf(exception.status()), exception.code(),
 				exception.title(), exception.getMessage(), List.of());
+	}
+
+	@ExceptionHandler(ApiValidationException.class)
+	public ProblemDetail handleApiValidation(ApiValidationException exception) {
+		return validationProblem(exception.violations());
 	}
 
 	@ExceptionHandler(Exception.class)
