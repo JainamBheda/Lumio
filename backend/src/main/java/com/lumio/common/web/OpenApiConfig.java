@@ -2,6 +2,7 @@ package com.lumio.common.web;
 
 import java.util.List;
 
+import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -24,8 +25,24 @@ public class OpenApiConfig {
 						.version("v1")
 						.description("Privacy-conscious job discovery API. Product endpoints are not implemented; "
 								+ "the health route verifies the foundation."))
-				.tags(moduleTags())
-				.components(new Components().addSchemas("ApiError", apiErrorSchema()));
+				.tags(moduleTags());
+	}
+
+	/**
+	 * springdoc builds its own components object while collecting request and
+	 * response schemas, so the shared error schema must be added after that
+	 * step to survive into the published document.
+	 */
+	@Bean
+	OpenApiCustomizer apiErrorSchemaCustomizer() {
+		return openApi -> {
+			Components components = openApi.getComponents();
+			if (components == null) {
+				components = new Components();
+				openApi.setComponents(components);
+			}
+			components.addSchemas("ApiError", apiErrorSchema());
+		};
 	}
 
 	private static List<Tag> moduleTags() {

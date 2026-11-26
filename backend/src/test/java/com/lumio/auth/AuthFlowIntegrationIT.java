@@ -336,8 +336,10 @@ class AuthFlowIntegrationIT {
 		MockHttpServletRequestBuilder request = post(path)
 				.contentType(MediaType.APPLICATION_JSON)
 				.cookie(new Cookie("XSRF-TOKEN", csrf))
-				.header("X-CSRF-TOKEN", csrf)
-				.cookie(extraCookies);
+				.header("X-CSRF-TOKEN", csrf);
+		if (extraCookies.length > 0) {
+			request.cookie(extraCookies);
+		}
 		return body == null ? request : request.content(body);
 	}
 
