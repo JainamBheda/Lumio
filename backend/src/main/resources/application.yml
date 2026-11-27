@@ -31,6 +31,10 @@ spring:
     port: ${LUMIO_SMTP_PORT:1025}
     username: ${LUMIO_SMTP_USERNAME:}
     password: ${LUMIO_SMTP_PASSWORD:}
+  servlet:
+    multipart:
+      max-file-size: ${LUMIO_RESUME_MAX_FILE_SIZE:10MB}
+      max-request-size: ${LUMIO_RESUME_MAX_REQUEST_SIZE:11MB}
 
 server:
   port: ${LUMIO_SERVER_PORT:8080}
@@ -65,6 +69,18 @@ lumio:
       request-window-minutes: ${LUMIO_AUTH_REQUEST_RATE_WINDOW_MINUTES:60}
       confirmation-attempts: ${LUMIO_TOKEN_CONFIRM_RATE_LIMIT:10}
       confirmation-window-minutes: ${LUMIO_TOKEN_CONFIRM_RATE_WINDOW_MINUTES:60}
+  resume:
+    max-file-size: ${LUMIO_RESUME_MAX_FILE_SIZE:10MB}
+    upload-limit: ${LUMIO_RESUME_UPLOAD_LIMIT:10}
+    upload-window: ${LUMIO_RESUME_UPLOAD_WINDOW:PT1H}
+    cleanup-delay: ${LUMIO_RESUME_CLEANUP_DELAY:PT1M}
+    pending-timeout: ${LUMIO_RESUME_PENDING_TIMEOUT:PT15M}
+    storage:
+      provider: ${LUMIO_RESUME_STORAGE_PROVIDER:local}
+      local-root: ${LUMIO_RESUME_LOCAL_ROOT:./var/resumes}
+      s3-bucket: ${LUMIO_RESUME_S3_BUCKET:}
+      s3-region: ${LUMIO_RESUME_S3_REGION:ap-south-1}
+      s3-endpoint: ${LUMIO_RESUME_S3_ENDPOINT:}
 
 management:
   endpoints:

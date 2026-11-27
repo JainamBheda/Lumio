@@ -53,18 +53,42 @@ class IdentitySchemaMigrationIT {
 				SELECT version FROM flyway_schema_history
 				WHERE success = true
 				ORDER BY installed_rank
-				""")).contains("1", "2", "3", "4", "5");
+				""")).contains("1", "2", "3", "4", "5", "6");
 	}
 
 	@Test
-	void createsTheIdentityAndCandidateProfileTables() throws SQLException {
+	void createsTheIdentityProfileAndResumeTables() throws SQLException {
 		assertThat(queryStrings("""
 				SELECT table_name
 				FROM information_schema.tables
 				WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
 				ORDER BY table_name
 				""")).containsExactly("auth_tokens", "candidate_profiles", "external_identities",
-					"flyway_schema_history", "oidc_link_requests", "users");
+					"flyway_schema_history", "oidc_link_requests", "resume_storage_cleanup",
+					"resume_upload_intents", "resumes", "users");
+	}
+
+	@Test
+	void resumeTablesEnforceSingleOwnerAndBoundedPrivateObjectMetadata() throws SQLException {
+		Map<String, ColumnInfo> resumes = columns("resumes");
+		assertThat(resumes.keySet()).containsExactlyInAnyOrder("id", "user_id", "original_filename",
+				"object_key", "file_extension", "mime_type", "file_size", "upload_status",
+				"storage_provider", "malware_scan_status", "created_at", "updated_at", "version");
+		assertThat(resumes.get("user_id").nullable()).isEqualTo("NO");
+		assertThat(resumes.get("object_key").nullable()).isEqualTo("NO");
+		assertThat(indexNames("resumes")).contains("resumes_user_id_key", "resumes_object_key_key");
+		assertThat(indexNames("resume_upload_intents")).contains("resume_upload_intents_user_id_key",
+				"resume_upload_intents_object_key_key", "idx_resume_upload_intents_created_at");
+		assertThat(indexNames("resume_storage_cleanup")).contains("resume_storage_cleanup_object_key_key",
+				"idx_resume_storage_cleanup_due");
+
+		UUID userId = UUID.randomUUID();
+		try (Connection connection = openConnection()) {
+			insertUser(connection, userId, "resume-migration-" + UUID.randomUUID() + "@example.com");
+			insertResume(connection, userId, "resume/" + UUID.randomUUID() + ".pdf");
+			assertThatThrownBy(() -> insertResume(connection, userId, "resume/" + UUID.randomUUID() + ".pdf"))
+					.isInstanceOf(SQLException.class);
+		}
 	}
 
 	@Test
@@ -452,6 +476,18 @@ class IdentitySchemaMigrationIT {
 				"INSERT INTO users (id, email) VALUES (?, ?)")) {
 			statement.setObject(1, id);
 			statement.setString(2, email);
+			statement.executeUpdate();
+		}
+	}
+
+	private static void insertResume(Connection connection, UUID userId, String objectKey) throws SQLException {
+		try (PreparedStatement statement = connection.prepareStatement("""
+				INSERT INTO resumes (user_id, original_filename, object_key, file_extension, mime_type,
+					file_size, upload_status, storage_provider, malware_scan_status)
+				VALUES (?, 'resume.pdf', ?, 'pdf', 'application/pdf', 100, 'AVAILABLE', 'local', 'NOT_CONFIGURED')
+				""")) {
+			statement.setObject(1, userId);
+			statement.setString(2, objectKey);
 			statement.executeUpdate();
 		}
 	}

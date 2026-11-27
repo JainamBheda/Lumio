@@ -2,7 +2,7 @@
 
 Privacy-conscious job discovery and application workspace for Indian students and fresh graduates.
 
-This repository now includes a working identity foundation (email/password and optional Google OpenID Connect sign-in). Other product modules remain package placeholders only.
+This repository includes identity (email/password and optional Google OpenID Connect sign-in), candidate profile onboarding, and private resume file management. Other product modules remain package placeholders only.
 
 ## Layout
 
@@ -44,8 +44,12 @@ On Windows, use `mvnw.cmd`. The API listens on port 8080.
 - Swagger UI: `GET /api/v1/docs`
 - Process health: `GET /actuator/health` (SMTP health is off by default; set `LUMIO_MAIL_HEALTH_ENABLED=true` to include it)
 - Identity: register, login, logout, session details, verification, and password reset under `/api/v1/auth`; Google OIDC sign-in starts at `/oauth2/authorization/google`
+- Candidate profile: `GET` and `PUT /api/v1/profile/me` save private onboarding details and progress
+- Resume: authenticated `GET`, `POST`, `PUT`, `DELETE /api/v1/resume/me` and `GET /api/v1/resume/me/download`; accepts validated PDF/DOCX files only
 
 Browser sessions use an HttpOnly `JSESSIONID` cookie (`SameSite=Lax`; `Secure` in prod). State-changing requests require an `X-CSRF-TOKEN` header; fetch the token from `GET /api/v1/auth/csrf`. Auth endpoints are rate limited by client address. See [docs/architecture/api.md](docs/architecture/api.md) for the full contract.
+
+Resume objects use private local storage at `backend/var/resumes` in development. Configure a private S3-compatible bucket for production with `LUMIO_RESUME_STORAGE_PROVIDER=s3`, the bucket and region variables in `.env.example`, and backend IAM credentials. The app never returns public or presigned object URLs. Malware scanning is marked `NOT_CONFIGURED` until a scanner is connected.
 
 `./mvnw verify` also runs the PostgreSQL integration test and the ArchUnit module-boundary tests. The integration test starts a `postgres:18` container with Testcontainers. Backend logs are one JSON object per line with request trace ids and PII redaction; see [docs/architecture/logging.md](docs/architecture/logging.md).
 
@@ -83,7 +87,7 @@ The app serves a responsive marketing page at `http://localhost:3000`, a
 development-only workspace shell at `/dashboard`, `/jobs`, `/resume`,
 `/applications`, `/outreach`, and `/settings`, and real identity forms at
 `/register`, `/login`, `/forgot-password`, `/reset-password`, and
-`/verify-email`. No product data is loaded. See
+`/verify-email`. The resume page has private upload, replace, download, and delete flows. No sample candidate data is loaded. See
 [docs/architecture/frontend.md](docs/architecture/frontend.md) for the route map,
 design tokens, auth client behavior, and placeholder policy.
 

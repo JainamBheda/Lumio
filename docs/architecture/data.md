@@ -30,7 +30,16 @@ Override `LUMIO_DB_URL`, `LUMIO_DB_USERNAME`, and `LUMIO_DB_PASSWORD` outside lo
     - `token_hash` is unique; indexes support lookups by user and expiry. The `set_updated_at()` trigger advances `updated_at`.
     - Only a hash is stored: the raw link token lives in the server-side session and is consumed once before expiry. `external_identities` records each linked `(provider, subject)` pair.
 
-No other product tables exist yet.
+`V5__candidate_profiles.sql` stores each user's candidate onboarding fields, optional values, preference arrays, saved step, and timestamps. The account's UUID is the profile primary key.
+
+`V6__resume_files.sql` adds private resume metadata, durable upload intents, and a cleanup outbox:
+
+- `resumes` holds at most one active file per user and records only its sanitized filename, private object key, verified type/size, storage provider, availability, scan status, and timestamps.
+- `resume_upload_intents` stages replacements before object storage completes. Stale intent cleanup removes orphaned uploads after interruption.
+- `resume_storage_cleanup` records file deletions and retries failures with backoff. A database trigger also queues objects when a user/resume row is deleted.
+- All object keys are server-generated; constraints limit file types, sizes, and key shape.
+
+Job, employer, contact, application, reminder, outreach, matching, and AI data tables have not been added yet.
 
 ## Creating a migration
 

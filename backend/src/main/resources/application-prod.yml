@@ -40,3 +40,7 @@ lumio:
       link-token-minutes: ${LUMIO_GOOGLE_LINK_TOKEN_MINUTES:10}
     rate-limit:
       enabled: true
+  resume:
+    storage:
+      # Production must use the configured private bucket; missing bucket configuration fails startup.
+      provider: ${LUMIO_RESUME_STORAGE_PROVIDER:s3}

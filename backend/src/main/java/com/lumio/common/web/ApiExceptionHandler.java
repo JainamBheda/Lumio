@@ -14,6 +14,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
 import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -83,6 +84,12 @@ public class ApiExceptionHandler {
 	public ProblemDetail handleUnreadableBody(HttpMessageNotReadableException exception) {
 		return ApiProblemFactory.create(HttpStatus.BAD_REQUEST, ErrorCodes.MALFORMED_REQUEST,
 				"Malformed request", "The request body is missing or cannot be read.", List.of());
+	}
+
+	@ExceptionHandler(MaxUploadSizeExceededException.class)
+	public ProblemDetail handleUploadTooLarge(MaxUploadSizeExceededException exception) {
+		return ApiProblemFactory.create(HttpStatus.PAYLOAD_TOO_LARGE, ErrorCodes.FILE_TOO_LARGE,
+				"File too large", "The selected file exceeds the maximum upload size.", List.of());
 	}
 
 	@ExceptionHandler(MethodArgumentTypeMismatchException.class)

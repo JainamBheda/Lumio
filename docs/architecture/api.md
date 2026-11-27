@@ -59,6 +59,29 @@ signature, expiry, state, and nonce are checked before an account is created or
 linked. Console setup and account rules are in
 [docs/google-oidc.md](../google-oidc.md).
 
+## Candidate profile
+
+| Method | Path | Request | Success |
+| --- | --- | --- | --- |
+| GET | `/api/v1/profile/me` | — | Current account's profile and completeness |
+| PUT | `/api/v1/profile/me` | JSON profile fields and `savedStep` | Saved profile and completeness |
+
+The authenticated session determines the owner. Profile writes are CSRF protected. Optional institution and location can be left `null`; no sensitive demographic details are requested.
+
+## Resume files
+
+| Method | Path | Request | Success |
+| --- | --- | --- | --- |
+| GET | `/api/v1/resume/me` | — | Current account's resume metadata, or `404` when absent |
+| POST | `/api/v1/resume/me` | `multipart/form-data` field `file` | `201` metadata for the first resume |
+| PUT | `/api/v1/resume/me` | `multipart/form-data` field `file` | `200` metadata after replacement |
+| GET | `/api/v1/resume/me/download` | — | Authenticated attachment stream; `private, no-store`, `nosniff` |
+| DELETE | `/api/v1/resume/me` | — | `204`; object deletion is retried from a durable cleanup queue |
+
+The server derives the owner from the authenticated session and accepts only a parsed, unencrypted PDF or a bounded, structurally validated DOCX. A user has one active file; replacement does not switch metadata until the new object is stored. Uploads are limited per account (`LUMIO_RESUME_UPLOAD_LIMIT` within `LUMIO_RESUME_UPLOAD_WINDOW`). Errors use `INVALID_RESUME_FILE`, `FILE_TOO_LARGE`, `RATE_LIMITED`, `RESUME_ALREADY_EXISTS`, `RESUME_NOT_FOUND`, or `RESUME_STORAGE_UNAVAILABLE` as applicable.
+
+The metadata response contains the sanitized original filename, type, size, timestamps, storage provider, availability, and malware-scan status. Resume bytes never appear in API error responses or logs. Storage keys and public or presigned URLs are never returned. `NOT_CONFIGURED` explicitly means malware scanning is not active; it is not a clean scan result.
+
 ## Standard error response
 
 All handled failures return `application/problem+json` (RFC 9457) with the same fields:

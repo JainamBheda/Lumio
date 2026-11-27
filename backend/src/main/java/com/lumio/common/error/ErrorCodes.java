@@ -17,6 +17,12 @@ public final class ErrorCodes {
 	public static final String FORBIDDEN = "FORBIDDEN";
 	public static final String CONFLICT = "CONFLICT";
 	public static final String RATE_LIMITED = "RATE_LIMITED";
+	public static final String FILE_TOO_LARGE = "FILE_TOO_LARGE";
+	public static final String INVALID_RESUME_FILE = "INVALID_RESUME_FILE";
+	public static final String RESUME_NOT_FOUND = "RESUME_NOT_FOUND";
+	public static final String RESUME_ALREADY_EXISTS = "RESUME_ALREADY_EXISTS";
+	public static final String RESUME_UPLOAD_IN_PROGRESS = "RESUME_UPLOAD_IN_PROGRESS";
+	public static final String RESUME_STORAGE_UNAVAILABLE = "RESUME_STORAGE_UNAVAILABLE";
 	public static final String TOKEN_INVALID = "TOKEN_INVALID";
 	public static final String ACCOUNT_LINK_REQUIRED = "ACCOUNT_LINK_REQUIRED";
 	public static final String UNEXPECTED_ERROR = "UNEXPECTED_ERROR";

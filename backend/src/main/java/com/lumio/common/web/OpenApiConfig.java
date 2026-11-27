@@ -23,8 +23,7 @@ public class OpenApiConfig {
 				.info(new Info()
 						.title("Lumio API")
 						.version("v1")
-						.description("Privacy-conscious job discovery API. Product endpoints are not implemented; "
-								+ "the health route verifies the foundation."))
+						.description("Privacy-conscious job discovery API with identity, candidate profile, and private resume endpoints."))
 				.tags(moduleTags());
 	}
 

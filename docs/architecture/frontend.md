@@ -2,7 +2,7 @@
 
 The frontend is a Next.js 16 App Router application using TypeScript, Tailwind
 CSS 4, and shadcn/ui primitives. It provides the responsive shell and real
-email/password identity forms; no product data is loaded.
+email/password identity forms, candidate onboarding, and private resume file management. Job and employer data is not loaded.
 
 ## Routes
 
@@ -11,7 +11,7 @@ email/password identity forms; no product data is loaded.
 | `/` | Responsive marketing page |
 | `/dashboard` | Workspace overview placeholder |
 | `/jobs` | Planned role table and module boundaries |
-| `/resume` | Private resume workspace placeholder |
+| `/resume` | Private resume upload, replacement, download, and delete |
 | `/applications` | Planned application workflow placeholder |
 | `/outreach` | Draft-only outreach placeholder |
 | `/settings` | Form, button, and toast pattern preview |
@@ -34,6 +34,8 @@ mapped to fixed field errors and messages by `lib/auth-validation.ts`; rejected
 values are never rendered back to the user. Forms show pending, error, and
 success states, and the topbar offers logout for an authenticated session.
 
+`lib/resume-api.ts` uses the current session and CSRF token for private file operations. The manager validates filename, MIME type, and size in the browser, then the backend parses the actual document structure. Download streams through the authenticated API rather than an object-store URL. The page reports when malware scanning is not configured.
+
 ## Design system
 
 - Typography: Geist Sans for body/headings, Geist Mono for code. Fonts are
@@ -51,9 +53,10 @@ success states, and the topbar offers logout for an authenticated session.
 ## Placeholder policy
 
 Every placeholder is labeled as a development preview. The shell does not
-contain jobs, employers, contacts, resumes, emails, salaries, achievements,
-application records, or outreach messages. Settings controls demonstrate UI
-patterns only; the theme control is local and no preference is persisted.
+contain jobs, employers, contacts, salaries, achievements, application records,
+or outreach messages. Resume content is user supplied and account private.
+Settings controls demonstrate UI patterns only; the theme control is local and
+no preference is persisted.
 
 ## Verification
 

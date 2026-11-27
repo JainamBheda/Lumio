@@ -16,6 +16,8 @@ Recorded 25 November 2026. Versions below are what this foundation builds with.
 | Flyway | 12.11.0 (managed) | `spring-boot-starter-flyway` plus `flyway-database-postgresql`. |
 | JUnit Jupiter | 6.1.3 (managed) | Test engine used by Surefire and Failsafe. |
 | Testcontainers | 2.0.5 (managed) | Integration test only. Testcontainers 2.x module names are `testcontainers-junit-jupiter` and `testcontainers-postgresql`. Image `postgres:18`. |
+| Apache PDFBox | 3.0.8 | Parses uploaded PDFs and rejects malformed, encrypted, or empty documents. |
+| AWS SDK for Java 2.x | 2.59.10 BOM | S3 client and URL connection HTTP client for private object storage; credentials use the SDK default provider chain. |
 
 Spring Boot 4.2 splits the web starter. This project uses `spring-boot-starter-webmvc`, which is what Spring Initializr emits for a servlet API.
 
