@@ -12,6 +12,7 @@ export type ResumeMetadata = {
   uploadStatus: "AVAILABLE";
   storageProvider: "local" | "s3";
   malwareScanStatus: "NOT_CONFIGURED" | "CLEAN";
+  extractionStatus: "PENDING" | "PROCESSING" | "COMPLETED" | "NEEDS_OCR" | "MANUAL_REVIEW" | "FAILED";
   createdAt: string;
   updatedAt: string;
 };

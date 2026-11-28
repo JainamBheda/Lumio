@@ -102,7 +102,9 @@ public final class ResumeFileValidator {
 		if (bytes.length < 8 || bytes[0] != '%' || bytes[1] != 'P' || bytes[2] != 'D'
 				|| bytes[3] != 'F' || bytes[4] != '-') throw invalidFile();
 		try (PDDocument document = Loader.loadPDF(bytes)) {
-			if (document.isEncrypted() || document.getNumberOfPages() < 1) throw invalidFile();
+			if (document.getNumberOfPages() < 1) throw invalidFile();
+		} catch (org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException encrypted) {
+			// Keep encrypted but structurally signed PDFs so extraction can persist MANUAL_REVIEW.
 		}
 	}
 

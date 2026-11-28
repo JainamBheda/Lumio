@@ -16,6 +16,7 @@ const resume: ResumeMetadata = {
   uploadStatus: "AVAILABLE",
   storageProvider: "local",
   malwareScanStatus: "NOT_CONFIGURED",
+  extractionStatus: "COMPLETED",
   createdAt: "2026-11-27T00:00:00Z",
   updatedAt: "2026-11-27T00:00:00Z",
 };

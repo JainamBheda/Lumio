@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.io.ByteArrayOutputStream;
+import java.util.UUID;
 
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
@@ -32,6 +33,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.lumio.common.error.ErrorCodes;
+import com.lumio.resume.api.ResumeTextExtractionService;
 import com.lumio.resume.infrastructure.ResumeStorageCleanupService;
 import com.lumio.resume.infrastructure.ResumeUploadRateLimiter;
 
@@ -52,6 +54,7 @@ class ResumeApiIntegrationIT {
 	@Autowired private JdbcTemplate jdbc;
 	@Autowired private ResumeStorageCleanupService cleanup;
 	@Autowired private ResumeUploadRateLimiter rateLimiter;
+	@Autowired private ResumeTextExtractionService extraction;
 
 	@BeforeEach
 	void reset() {
@@ -80,7 +83,9 @@ class ResumeApiIntegrationIT {
 
 		mockMvc.perform(get("/api/v1/resume/me").with(user(OWNER)))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.fileExtension").value("pdf"));
+				.andExpect(jsonPath("$.fileExtension").value("pdf"))
+				.andExpect(jsonPath("$.extractionStatus").value("MANUAL_REVIEW"))
+				.andExpect(jsonPath("$.extractedText").doesNotExist());
 		mockMvc.perform(get("/api/v1/resume/me/download").with(user(OWNER)))
 				.andExpect(status().isOk())
 				.andExpect(header().string("Cache-Control", "private, no-store"))
@@ -111,6 +116,31 @@ class ResumeApiIntegrationIT {
 	}
 
 	@Test
+	void extractionTextStaysPrivateAndReplacementClearsPreviousText() throws Exception {
+		mockMvc.perform(multipart("/api/v1/resume/me").file(pdf("first.pdf", "EXPERIENCE Software Engineer with substantial product work"))
+					.with(user(OWNER)).with(csrf()))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.extractionStatus").value("COMPLETED"))
+				.andExpect(jsonPath("$.extractedText").doesNotExist());
+		String savedText = jdbc.queryForObject("SELECT extracted_text FROM resumes WHERE user_id = (SELECT id FROM users WHERE email = ?)",
+				String.class, OWNER);
+		assertThat(savedText).contains("Software Engineer");
+		UUID resumeId = jdbc.queryForObject("SELECT id FROM resumes WHERE user_id = (SELECT id FROM users WHERE email = ?)",
+				UUID.class, OWNER);
+		String objectKey = jdbc.queryForObject("SELECT object_key FROM resumes WHERE id = ?", String.class, resumeId);
+		extraction.process(jdbc.queryForObject("SELECT id FROM users WHERE email = ?", UUID.class, OWNER), resumeId,
+				objectKey, "pdf", pdf("repeat.pdf").getBytes());
+		assertThat(jdbc.queryForObject("SELECT extracted_text FROM resumes WHERE id = ?", String.class, resumeId))
+				.isEqualTo(savedText);
+
+		mockMvc.perform(multipartPut("/api/v1/resume/me", pdf("second.pdf")).with(user(OWNER)).with(csrf()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.extractionStatus").value("MANUAL_REVIEW"));
+		assertThat(jdbc.queryForObject("SELECT extracted_text FROM resumes WHERE user_id = (SELECT id FROM users WHERE email = ?)",
+				String.class, OWNER)).isNull();
+	}
+
+	@Test
 	void rejectsBadFilesAndLimitsUploadsPerAccount() throws Exception {
 		MockMultipartFile fakePdf = new MockMultipartFile("file", "resume.pdf", PDF_MIME,
 				"not a PDF".getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -131,8 +161,23 @@ class ResumeApiIntegrationIT {
 	}
 
 	private static MockMultipartFile pdf(String filename) throws Exception {
+		return pdf(filename, null);
+	}
+
+	private static MockMultipartFile pdf(String filename, String text) throws Exception {
 		try (PDDocument document = new PDDocument(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-			document.addPage(new PDPage());
+			PDPage page = new PDPage();
+			document.addPage(page);
+			if (text != null) {
+				try (org.apache.pdfbox.pdmodel.PDPageContentStream stream = new org.apache.pdfbox.pdmodel.PDPageContentStream(document, page)) {
+					stream.beginText();
+					stream.setFont(new org.apache.pdfbox.pdmodel.font.PDType1Font(
+							org.apache.pdfbox.pdmodel.font.Standard14Fonts.FontName.HELVETICA), 12);
+					stream.newLineAtOffset(50, 720);
+					stream.showText(text);
+					stream.endText();
+				}
+			}
 			document.save(output);
 			return new MockMultipartFile("file", filename, PDF_MIME, output.toByteArray());
 		}

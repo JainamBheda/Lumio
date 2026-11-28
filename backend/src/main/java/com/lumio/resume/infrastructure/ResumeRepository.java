@@ -13,6 +13,7 @@ import org.springframework.data.repository.query.Param;
 public interface ResumeRepository extends JpaRepository<ResumeEntity, UUID> {
 	Optional<ResumeEntity> findByOwnerId(UUID ownerId);
 	boolean existsByOwnerId(UUID ownerId);
+	Optional<ResumeEntity> findByIdAndOwnerIdAndObjectKey(UUID id, UUID ownerId, String objectKey);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select resume from ResumeEntity resume where resume.ownerId = :ownerId")

@@ -37,6 +37,16 @@ public class ResumeEntity {
 	private String storageProvider;
 	@Column(name = "malware_scan_status", nullable = false, length = 24)
 	private String malwareScanStatus;
+	@Column(name = "extraction_status", nullable = false, length = 20)
+	private String extractionStatus;
+	@Column(name = "extracted_text", columnDefinition = "text")
+	private String extractedText;
+	@Column(name = "extraction_error_code", length = 40)
+	private String extractionErrorCode;
+	@Column(name = "extraction_started_at")
+	private Instant extractionStartedAt;
+	@Column(name = "extraction_completed_at")
+	private Instant extractionCompletedAt;
 	@CreationTimestamp @Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 	@UpdateTimestamp @Column(name = "updated_at", nullable = false)
@@ -63,6 +73,26 @@ public class ResumeEntity {
 		this.uploadStatus = "AVAILABLE";
 		this.storageProvider = storageProvider;
 		this.malwareScanStatus = malwareScanStatus;
+		this.extractionStatus = "PENDING";
+		this.extractedText = null;
+		this.extractionErrorCode = null;
+		this.extractionStartedAt = null;
+		this.extractionCompletedAt = null;
+	}
+
+	public void markExtractionProcessing(Instant now) {
+		this.extractionStatus = "PROCESSING";
+		this.extractedText = null;
+		this.extractionErrorCode = null;
+		this.extractionStartedAt = now;
+		this.extractionCompletedAt = null;
+	}
+
+	public void finishExtraction(String status, String text, String errorCode, Instant now) {
+		this.extractionStatus = status;
+		this.extractedText = "COMPLETED".equals(status) ? text : null;
+		this.extractionErrorCode = errorCode;
+		this.extractionCompletedAt = now;
 	}
 
 	public UUID id() { return id; }
@@ -75,6 +105,11 @@ public class ResumeEntity {
 	public String uploadStatus() { return uploadStatus; }
 	public String storageProvider() { return storageProvider; }
 	public String malwareScanStatus() { return malwareScanStatus; }
+	public String extractionStatus() { return extractionStatus; }
+	public String extractedText() { return extractedText; }
+	public String extractionErrorCode() { return extractionErrorCode; }
+	public Instant extractionStartedAt() { return extractionStartedAt; }
+	public Instant extractionCompletedAt() { return extractionCompletedAt; }
 	public Instant createdAt() { return createdAt; }
 	public Instant updatedAt() { return updatedAt; }
 }

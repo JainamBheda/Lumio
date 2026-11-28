@@ -20,6 +20,7 @@ import com.lumio.resume.infrastructure.ResumeStorageCleanupEntity;
 import com.lumio.resume.infrastructure.ResumeStorageCleanupRepository;
 import com.lumio.resume.infrastructure.ResumeUploadIntentEntity;
 import com.lumio.resume.infrastructure.ResumeUploadIntentRepository;
+import com.lumio.resume.domain.ResumeExtractionStatus;
 
 /** Owns transactional metadata changes and durable storage-cleanup intents. */
 @Service
@@ -92,6 +93,24 @@ public class ResumeMetadataService {
 	}
 
 	@Transactional
+	public boolean markExtractionProcessing(UUID ownerId, UUID resumeId, String objectKey) {
+		return resumes.findByIdAndOwnerIdAndObjectKey(resumeId, ownerId, objectKey)
+				.map(entity -> {
+					if (!"PENDING".equals(entity.extractionStatus())) return false;
+					entity.markExtractionProcessing(clock.instant());
+					return true;
+				}).orElse(false);
+	}
+
+	@Transactional
+	public boolean finishExtraction(UUID ownerId, UUID resumeId, String objectKey, ResumeExtractionStatus status,
+			String text, String errorCode) {
+		return resumes.findByIdAndOwnerIdAndObjectKey(resumeId, ownerId, objectKey)
+				.map(entity -> { entity.finishExtraction(status.name(), text, errorCode, clock.instant()); return true; })
+				.orElse(false);
+	}
+
+	@Transactional
 	public boolean delete(UUID ownerId) {
 		ResumeEntity current = resumes.findByOwnerIdForUpdate(ownerId).orElse(null);
 		if (current == null) return false;
@@ -118,7 +137,7 @@ public class ResumeMetadataService {
 	private static ResumeResponse response(ResumeEntity entity) {
 		return new ResumeResponse(entity.id().toString(), entity.originalFilename(), entity.fileExtension(),
 				entity.mimeType(), entity.fileSize(), entity.uploadStatus(), entity.storageProvider(),
-				entity.malwareScanStatus(), entity.createdAt(), entity.updatedAt());
+				entity.malwareScanStatus(), entity.extractionStatus(), entity.createdAt(), entity.updatedAt());
 	}
 
 	private static ApiException notFound() {

@@ -75,6 +75,10 @@ lumio:
     upload-window: ${LUMIO_RESUME_UPLOAD_WINDOW:PT1H}
     cleanup-delay: ${LUMIO_RESUME_CLEANUP_DELAY:PT1M}
     pending-timeout: ${LUMIO_RESUME_PENDING_TIMEOUT:PT15M}
+    extraction-max-pdf-pages: ${LUMIO_RESUME_EXTRACTION_MAX_PDF_PAGES:200}
+    extraction-max-docx-size: ${LUMIO_RESUME_EXTRACTION_MAX_DOCX_SIZE:${LUMIO_RESUME_MAX_FILE_SIZE:10MB}}
+    extraction-max-text-characters: ${LUMIO_RESUME_EXTRACTION_MAX_TEXT_CHARACTERS:1000000}
+    extraction-timeout: ${LUMIO_RESUME_EXTRACTION_TIMEOUT:PT20S}
     storage:
       provider: ${LUMIO_RESUME_STORAGE_PROVIDER:local}
       local-root: ${LUMIO_RESUME_LOCAL_ROOT:./var/resumes}

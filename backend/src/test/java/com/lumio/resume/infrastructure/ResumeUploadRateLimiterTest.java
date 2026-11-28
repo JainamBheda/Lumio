@@ -18,7 +18,8 @@ class ResumeUploadRateLimiterTest {
 	void appliesConfiguredPerOwnerWindowAndResetsAfterExpiration() {
 		Clock clock = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC);
 		ResumeProperties properties = new ResumeProperties(DataSize.ofMegabytes(10), 2,
-				Duration.ofHours(1), Duration.ofMinutes(1), Duration.ofMinutes(15));
+				Duration.ofHours(1), Duration.ofMinutes(1), Duration.ofMinutes(15), 200,
+				DataSize.ofMegabytes(10), 1_000_000, Duration.ofSeconds(20));
 		ResumeUploadRateLimiter limiter = new ResumeUploadRateLimiter(properties, clock);
 		UUID firstUser = UUID.randomUUID();
 		UUID otherUser = UUID.randomUUID();

@@ -55,6 +55,17 @@ function safeError(error: unknown): string {
   return "We couldn't complete that resume request. Please try again.";
 }
 
+function extractionMessage(status: ResumeMetadata["extractionStatus"]): string {
+  switch (status) {
+    case "PENDING": return "Resume uploaded; text extraction is queued.";
+    case "PROCESSING": return "Resume text is being processed.";
+    case "COMPLETED": return "Resume processing completed.";
+    case "NEEDS_OCR": return "This resume appears scanned and needs OCR before its text can be read.";
+    case "MANUAL_REVIEW": return "Resume uploaded, but its text needs manual review.";
+    case "FAILED": return "Resume uploaded, but text processing failed. You can still download the file.";
+  }
+}
+
 export function ResumeManager() {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -325,6 +336,9 @@ function ResumeFileCard({
           {resume.fileExtension.toUpperCase()} · {formatFileSize(resume.fileSize)}
         </p>
         <p className="mt-1 text-xs text-muted-foreground">Updated {displayDate(resume.updatedAt)}</p>
+        <p className="mt-2 text-sm text-muted-foreground" role="status">
+          {extractionMessage(resume.extractionStatus)}
+        </p>
         {resume.malwareScanStatus === "CLEAN" && (
           <p className="mt-2 flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400">
             <Check className="size-3.5" aria-hidden="true" /> Security scan complete

@@ -7,5 +7,5 @@ public final class ResumeResponses {
 
 	public record ResumeResponse(String id, String originalFilename, String fileExtension, String mimeType,
 			long fileSize, String uploadStatus, String storageProvider, String malwareScanStatus,
-			Instant createdAt, Instant updatedAt) { }
+			String extractionStatus, Instant createdAt, Instant updatedAt) { }
 }

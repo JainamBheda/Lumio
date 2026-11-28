@@ -53,7 +53,7 @@ class IdentitySchemaMigrationIT {
 				SELECT version FROM flyway_schema_history
 				WHERE success = true
 				ORDER BY installed_rank
-				""")).contains("1", "2", "3", "4", "5", "6");
+				""")).contains("1", "2", "3", "4", "5", "6", "7");
 	}
 
 	@Test
@@ -73,7 +73,9 @@ class IdentitySchemaMigrationIT {
 		Map<String, ColumnInfo> resumes = columns("resumes");
 		assertThat(resumes.keySet()).containsExactlyInAnyOrder("id", "user_id", "original_filename",
 				"object_key", "file_extension", "mime_type", "file_size", "upload_status",
-				"storage_provider", "malware_scan_status", "created_at", "updated_at", "version");
+				"storage_provider", "malware_scan_status", "extraction_status", "extracted_text",
+				"extraction_error_code", "extraction_started_at", "extraction_completed_at",
+				"created_at", "updated_at", "version");
 		assertThat(resumes.get("user_id").nullable()).isEqualTo("NO");
 		assertThat(resumes.get("object_key").nullable()).isEqualTo("NO");
 		assertThat(indexNames("resumes")).contains("resumes_user_id_key", "resumes_object_key_key");
