@@ -23,6 +23,7 @@ import com.lumio.auth.infrastructure.InMemoryAuthRateLimiter;
 import com.lumio.common.error.ErrorCodes;
 import com.lumio.profile.api.CandidateProfileService;
 import com.lumio.resume.api.ResumeManagementService;
+import com.lumio.resume.api.ResumeStructuredExtractionService;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -66,6 +67,9 @@ class RequestValidationTest {
 
 	@MockitoBean
 	private ResumeManagementService resumeManagementService;
+
+	@MockitoBean
+	private ResumeStructuredExtractionService resumeStructuredExtractionService;
 
 	@MockitoBean
 	private ProblemResponseWriter problemResponseWriter;

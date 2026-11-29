@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useReducer, useRef, useState, type RefObject } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -211,6 +212,9 @@ export function ResumeManager() {
 
           {resume && (
             <div className="flex flex-wrap items-center gap-3 border-t pt-5">
+              <Button type="button" variant="outline" asChild>
+                <Link href="/resume/review">Review extracted details</Link>
+              </Button>
               <FilePicker
                 inputRef={inputRef}
                 disabled={state.uploading || state.deleting}

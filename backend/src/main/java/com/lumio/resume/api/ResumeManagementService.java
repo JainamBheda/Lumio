@@ -36,10 +36,12 @@ public class ResumeManagementService {
 	private final ResumeStorageRegistry storage;
 	private final ResumeStorageCleanupService cleanup;
 	private final ResumeTextExtractionService extraction;
+	private final ResumeStructuredExtractionService structuredExtraction;
 
 	public ResumeManagementService(AccountIdentityService identity, ResumeMetadataService metadata,
 			ResumeFileValidator validator, ResumeUploadRateLimiter rateLimiter, ResumeStorageRegistry storage,
-			ResumeStorageCleanupService cleanup, ResumeTextExtractionService extraction) {
+			ResumeStorageCleanupService cleanup, ResumeTextExtractionService extraction,
+			ResumeStructuredExtractionService structuredExtraction) {
 		this.identity = identity;
 		this.metadata = metadata;
 		this.validator = validator;
@@ -47,6 +49,7 @@ public class ResumeManagementService {
 		this.storage = storage;
 		this.cleanup = cleanup;
 		this.extraction = extraction;
+		this.structuredExtraction = structuredExtraction;
 	}
 
 	public ResumeResponse get(String email) {
@@ -83,6 +86,7 @@ public class ResumeManagementService {
 			ResumeResponse response = metadata.completeUpload(ownerId, intentId);
 			cleanup.processDue();
 			extraction.process(ownerId, UUID.fromString(response.id()), objectKey, file.extension(), file.content());
+			structuredExtraction.startForOwner(ownerId, metadata.getEntity(ownerId));
 			return metadata.get(ownerId);
 		} catch (ApiException exception) {
 			throw exception;

@@ -58,6 +58,7 @@ class ResumeApiIntegrationIT {
 
 	@BeforeEach
 	void reset() {
+		jdbc.update("DELETE FROM resume_upload_intents");
 		jdbc.update("DELETE FROM users");
 		cleanup.processDue();
 		jdbc.update("INSERT INTO users (email) VALUES (?), (?)", OWNER, OTHER);
@@ -67,10 +68,45 @@ class ResumeApiIntegrationIT {
 	@Test
 	void resumeEndpointsRequireAuthenticationAndCsrfForMutations() throws Exception {
 		mockMvc.perform(get("/api/v1/resume/me")).andExpect(status().isUnauthorized());
+		mockMvc.perform(get("/api/v1/resume/me/extraction")).andExpect(status().isUnauthorized());
 		mockMvc.perform(multipart("/api/v1/resume/me").file(pdf("resume.pdf")).with(csrf()))
 				.andExpect(status().isUnauthorized());
 		mockMvc.perform(delete("/api/v1/resume/me").with(user(OWNER)))
 				.andExpect(status().isForbidden());
+	}
+
+	@Test
+	void extractionReviewIsOwnerScopedIdempotentAndOnlyConfirmationPromotesFacts() throws Exception {
+		mockMvc.perform(multipart("/api/v1/resume/me").file(pdf("owner.pdf", "Jordan Example jordan@example.com"))
+					.with(user(OWNER)).with(csrf())).andExpect(status().isCreated());
+		mockMvc.perform(multipart("/api/v1/resume/me").file(pdf("other.pdf", "Other Candidate other@example.com"))
+					.with(user(OTHER)).with(csrf())).andExpect(status().isCreated());
+		mockMvc.perform(get("/api/v1/resume/me/extraction").with(user(OWNER)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.schemaVersion").value("1.0.0"))
+				.andExpect(jsonPath("$.reviewStatus").value("PENDING_REVIEW"))
+				.andExpect(jsonPath("$.extractedData.identity.email.evidenceSnippet").value("Jordan Example jordan@example.com"));
+		String ownerResumeId = jdbc.queryForObject("SELECT id FROM resumes WHERE user_id = (SELECT id FROM users WHERE email = ?)", UUID.class, OWNER).toString();
+		mockMvc.perform(get("/api/v1/resume/me/extraction").with(user(OTHER)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.resumeId").value(org.hamcrest.Matchers.not(ownerResumeId)));
+
+		String reviewed = """
+				{"reviewData":{"identity":{"fullName":"Jordan Corrected","email":"jordan@example.com","phone":null,"location":null,"linkedIn":null,"gitHub":null,"portfolio":null,"otherProfessionalLinks":[]},"education":[],"experience":[],"projects":[],"skills":[],"certifications":[],"achievements":[]}}
+				""";
+		mockMvc.perform(put("/api/v1/resume/me/extraction/review").with(user(OWNER)).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON).content(reviewed))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.reviewStatus").value("IN_REVIEW"))
+				.andExpect(jsonPath("$.extractedData.identity.email.normalizedValue").value("jordan@example.com"));
+		mockMvc.perform(get("/api/v1/profile/me/resume-facts").with(user(OWNER))).andExpect(status().isOk())
+				.andExpect(jsonPath("$.data").doesNotExist());
+		mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+				.post("/api/v1/resume/me/extraction/confirm").with(user(OWNER)).with(csrf()))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.reviewStatus").value("CONFIRMED"));
+		mockMvc.perform(get("/api/v1/profile/me/resume-facts").with(user(OWNER)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.data.identity.fullName").value("Jordan Corrected"));
+		mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+				.post("/api/v1/resume/me/extraction/confirm").with(user(OWNER)).with(csrf()))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.reviewStatus").value("CONFIRMED"));
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM resume_extractions", Integer.class)).isEqualTo(2);
 	}
 
 	@Test

@@ -4,6 +4,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
+import tools.jackson.databind.JsonNode;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,6 +42,21 @@ public class CandidateProfileService {
 				array(request.targetRoles()), array(request.employmentTypes()), request.experienceBand(),
 				array(request.preferredWorkModes()), request.savedStep());
 		return response(profiles.save(profile));
+	}
+
+	/** Resume-module boundary used inside the resume confirmation transaction. */
+	@Transactional
+	public void confirmResumeFacts(UUID ownerId, JsonNode facts) {
+		CandidateProfileEntity profile = profiles.findById(ownerId).orElseGet(() -> new CandidateProfileEntity(ownerId));
+		profile.confirmResumeFacts(facts);
+		profiles.save(profile);
+	}
+
+	@Transactional(readOnly = true)
+	public JsonNode getVerifiedResumeFacts(String authenticatedEmail) {
+		UUID ownerId = accountIdentity.requireUserId(authenticatedEmail);
+		return profiles.findById(ownerId).map(CandidateProfileEntity::verifiedResumeFacts)
+				.orElseGet(() -> new tools.jackson.databind.json.JsonMapper().createObjectNode());
 	}
 
 	private ProfileResponse response(CandidateProfileEntity entity) {

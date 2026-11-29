@@ -53,7 +53,7 @@ class IdentitySchemaMigrationIT {
 				SELECT version FROM flyway_schema_history
 				WHERE success = true
 				ORDER BY installed_rank
-				""")).contains("1", "2", "3", "4", "5", "6", "7");
+				""")).contains("1", "2", "3", "4", "5", "6", "7", "8");
 	}
 
 	@Test
@@ -64,8 +64,18 @@ class IdentitySchemaMigrationIT {
 				WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
 				ORDER BY table_name
 				""")).containsExactly("auth_tokens", "candidate_profiles", "external_identities",
-					"flyway_schema_history", "oidc_link_requests", "resume_storage_cleanup",
+					"flyway_schema_history", "oidc_link_requests", "resume_extractions", "resume_storage_cleanup",
 					"resume_upload_intents", "resumes", "users");
+	}
+
+	@Test
+	void candidateProfilesStoreOnlyConfirmedResumeFactsSeparately() throws SQLException {
+		Map<String, ColumnInfo> profiles = columns("candidate_profiles");
+		assertThat(profiles.get("verified_resume_facts").dataType()).isEqualTo("jsonb");
+		assertThat(profiles.get("verified_resume_facts").nullable()).isEqualTo("NO");
+		Map<String, ColumnInfo> extractions = columns("resume_extractions");
+		assertThat(extractions.keySet()).contains("schema_version", "extraction_status", "review_status",
+				"extracted_data", "review_data", "confirmed_data", "source_object_key", "owner_id");
 	}
 
 	@Test

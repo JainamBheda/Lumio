@@ -7,6 +7,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.hibernate.type.SqlTypes;
+import tools.jackson.databind.json.JsonMapper;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -36,6 +37,8 @@ public class CandidateProfileEntity {
 	@Column(name = "saved_step", nullable = false) private int savedStep;
 	@CreationTimestamp @Column(name = "created_at", nullable = false, updatable = false) private Instant createdAt;
 	@UpdateTimestamp @Column(name = "updated_at", nullable = false) private Instant updatedAt;
+	@JdbcTypeCode(SqlTypes.JSON) @Column(name = "verified_resume_facts", nullable = false, columnDefinition = "jsonb")
+	private tools.jackson.databind.JsonNode verifiedResumeFacts = new JsonMapper().createObjectNode();
 
 	protected CandidateProfileEntity() { }
 
@@ -57,6 +60,8 @@ public class CandidateProfileEntity {
 		this.savedStep = savedStep;
 	}
 
+	public void confirmResumeFacts(tools.jackson.databind.JsonNode facts) { this.verifiedResumeFacts = facts; }
+
 	public UUID userId() { return userId; }
 	public String fullName() { return fullName; }
 	public Integer graduationYear() { return graduationYear; }
@@ -69,4 +74,5 @@ public class CandidateProfileEntity {
 	public String experienceBand() { return experienceBand; }
 	public String[] preferredWorkModes() { return preferredWorkModes == null ? new String[0] : preferredWorkModes.clone(); }
 	public int savedStep() { return savedStep; }
+	public tools.jackson.databind.JsonNode verifiedResumeFacts() { return verifiedResumeFacts; }
 }

@@ -1,0 +1,61 @@
+import { getCsrfToken } from "./auth-api.ts";
+import { resumeApiUrl, ResumeApiError, resumeApiSafeMessage } from "./resume-api.ts";
+
+export type FieldValue = {
+  extractedValue: string;
+  normalizedValue: string;
+  candidateConfirmedValue: string | null;
+  originalText: string;
+  sourceSection: string;
+  evidenceSnippet: string;
+  extractionMethod: "DETERMINISTIC" | "AI" | "MANUAL";
+  confidence: number;
+  validationStatus: "VALID" | "NEEDS_REVIEW" | "INVALID" | "MISSING";
+};
+export type ReviewData = {
+  identity: Record<string, string | string[] | null>;
+  education: Record<string, string | string[] | null>[];
+  experience: Record<string, string | string[] | null>[];
+  projects: Record<string, string | string[] | null>[];
+  skills: string[];
+  certifications: Record<string, string | string[] | null>[];
+  achievements: Record<string, string | string[] | null>[];
+};
+export type ResumeExtraction = {
+  resumeId: string;
+  schemaVersion: string;
+  extractionStatus: string;
+  reviewStatus: "PENDING_REVIEW" | "IN_REVIEW" | "CONFIRMED" | "NEEDS_MANUAL_REVIEW";
+  extractedData: Record<string, unknown>;
+  reviewData: ReviewData;
+  confirmedData: ReviewData | null;
+  createdAt: string;
+  updatedAt: string;
+  confirmedAt: string | null;
+};
+
+const endpoint = `${resumeApiUrl()}/extraction`;
+async function fail(response: Response): Promise<ResumeApiError> {
+  let code: unknown;
+  try { code = (await response.json() as { code?: unknown }).code; } catch { /* fixed safe copy */ }
+  return new ResumeApiError(resumeApiSafeMessage(code, response.status), response.status,
+    typeof code === "string" ? code : "REQUEST_FAILED");
+}
+async function request(path = "", method = "GET", body?: unknown): Promise<ResumeExtraction> {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) {
+    try { headers["X-CSRF-TOKEN"] = await getCsrfToken(); }
+    catch { throw new ResumeApiError("Your session expired. Sign in again and retry.", 401, "UNAUTHORIZED"); }
+    headers["Content-Type"] = "application/json";
+  }
+  const response = await fetch(`${endpoint}${path}`, {
+    method, credentials: "include", cache: "no-store", headers,
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  if (!response.ok) throw await fail(response);
+  return await response.json() as ResumeExtraction;
+}
+export const startResumeExtraction = () => request("", "POST");
+export const getResumeExtraction = () => request();
+export const saveResumeReview = (reviewData: ReviewData) => request("/review", "PUT", { reviewData });
+export const confirmResumeReview = () => request("/confirm", "POST", {});

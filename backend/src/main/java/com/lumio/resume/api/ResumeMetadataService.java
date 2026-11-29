@@ -20,6 +20,7 @@ import com.lumio.resume.infrastructure.ResumeStorageCleanupEntity;
 import com.lumio.resume.infrastructure.ResumeStorageCleanupRepository;
 import com.lumio.resume.infrastructure.ResumeUploadIntentEntity;
 import com.lumio.resume.infrastructure.ResumeUploadIntentRepository;
+import com.lumio.resume.infrastructure.ResumeExtractionRepository;
 import com.lumio.resume.domain.ResumeExtractionStatus;
 
 /** Owns transactional metadata changes and durable storage-cleanup intents. */
@@ -28,13 +29,15 @@ public class ResumeMetadataService {
 	private final ResumeRepository resumes;
 	private final ResumeUploadIntentRepository intents;
 	private final ResumeStorageCleanupRepository cleanup;
+	private final ResumeExtractionRepository extractions;
 	private final Clock clock;
 
 	public ResumeMetadataService(ResumeRepository resumes, ResumeUploadIntentRepository intents,
-			ResumeStorageCleanupRepository cleanup, Clock authClock) {
+			ResumeStorageCleanupRepository cleanup, ResumeExtractionRepository extractions, Clock authClock) {
 		this.resumes = resumes;
 		this.intents = intents;
 		this.cleanup = cleanup;
+		this.extractions = extractions;
 		this.clock = authClock;
 	}
 
@@ -65,6 +68,7 @@ public class ResumeMetadataService {
 					intent.malwareScanStatus());
 		} else {
 			queueCleanup(current.storageProvider(), current.objectKey());
+			extractions.deleteByResumeId(current.id());
 			current.update(intent.originalFilename(), intent.objectKey(), intent.fileExtension(),
 					intent.mimeType(), intent.fileSize(), intent.storageProvider(), intent.malwareScanStatus());
 		}

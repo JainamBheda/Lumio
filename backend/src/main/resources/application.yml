@@ -79,6 +79,8 @@ lumio:
     extraction-max-docx-size: ${LUMIO_RESUME_EXTRACTION_MAX_DOCX_SIZE:${LUMIO_RESUME_MAX_FILE_SIZE:10MB}}
     extraction-max-text-characters: ${LUMIO_RESUME_EXTRACTION_MAX_TEXT_CHARACTERS:1000000}
     extraction-timeout: ${LUMIO_RESUME_EXTRACTION_TIMEOUT:PT20S}
+    ai:
+      enabled: ${LUMIO_RESUME_AI_ENABLED:false}
     storage:
       provider: ${LUMIO_RESUME_STORAGE_PROVIDER:local}
       local-root: ${LUMIO_RESUME_LOCAL_ROOT:./var/resumes}

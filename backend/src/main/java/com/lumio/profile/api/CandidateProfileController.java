@@ -13,6 +13,7 @@ import com.lumio.profile.api.CandidateProfileResponses.ProfileResponse;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import tools.jackson.databind.JsonNode;
 import jakarta.validation.Valid;
 
 @RestController
@@ -34,5 +35,11 @@ public final class CandidateProfileController {
 	public ProfileResponse save(@AuthenticationPrincipal UserDetails principal,
 			@Valid @RequestBody SaveProfileRequest request) {
 		return service.save(principal == null ? null : principal.getUsername(), request);
+	}
+
+	@GetMapping("/resume-facts")
+	@Operation(summary = "Get candidate-confirmed resume facts")
+	public JsonNode resumeFacts(@AuthenticationPrincipal UserDetails principal) {
+		return service.getVerifiedResumeFacts(principal == null ? null : principal.getUsername());
 	}
 }

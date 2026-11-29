@@ -46,6 +46,7 @@ class ResumeManagementServiceTest {
 		ResumeStorageRegistry storage = mock(ResumeStorageRegistry.class);
 		ResumeStorageCleanupService cleanup = mock(ResumeStorageCleanupService.class);
 		ResumeTextExtractionService extraction = mock(ResumeTextExtractionService.class);
+		ResumeStructuredExtractionService structuredExtraction = mock(ResumeStructuredExtractionService.class);
 		ResumeObjectStorage provider = mock(ResumeObjectStorage.class);
 
 		when(identity.requireUserId(EMAIL)).thenReturn(ownerId);
@@ -58,7 +59,7 @@ class ResumeManagementServiceTest {
 		doThrow(new IOException("private disk failure")).when(provider).put(anyString(), eq(CONTENT), eq(MIME));
 
 		ResumeManagementService service = new ResumeManagementService(identity, metadata, validator, rateLimiter,
-				storage, cleanup, extraction);
+				storage, cleanup, extraction, structuredExtraction);
 		assertThatThrownBy(() -> service.upload(EMAIL, multipart, ResumeUploadMode.REPLACE))
 				.isInstanceOf(ApiException.class)
 				.satisfies(error -> {
@@ -86,6 +87,7 @@ class ResumeManagementServiceTest {
 		ResumeStorageRegistry storage = mock(ResumeStorageRegistry.class);
 		ResumeStorageCleanupService cleanup = mock(ResumeStorageCleanupService.class);
 		ResumeTextExtractionService extraction = mock(ResumeTextExtractionService.class);
+		ResumeStructuredExtractionService structuredExtraction = mock(ResumeStructuredExtractionService.class);
 		ResumeObjectStorage provider = mock(ResumeObjectStorage.class);
 
 		when(identity.requireUserId(EMAIL)).thenReturn(ownerId);
@@ -98,7 +100,7 @@ class ResumeManagementServiceTest {
 		when(metadata.completeUpload(ownerId, intentId)).thenThrow(new IllegalStateException("database failure"));
 
 		ResumeManagementService service = new ResumeManagementService(identity, metadata, validator, rateLimiter,
-				storage, cleanup, extraction);
+				storage, cleanup, extraction, structuredExtraction);
 		assertThatThrownBy(() -> service.upload(EMAIL, multipart, ResumeUploadMode.REPLACE))
 				.isInstanceOf(ApiException.class)
 				.satisfies(error -> org.assertj.core.api.Assertions.assertThat(((ApiException) error).status()).isEqualTo(503));
