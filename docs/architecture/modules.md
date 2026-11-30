@@ -1,21 +1,22 @@
 # Modules
 
-Each module is a package under `com.lumio`. Product behavior stays in its owning module; authentication, profile, resume, job discovery, matching, application tracking, and draft-only outreach are implemented.
+Each module is a package under `com.lumio`. Product behavior stays in its owning module; identity, profile, resume, job discovery, matching, application tracking, reminders, feedback, and draft-only outreach are implemented.
 
 | Module | Responsibility |
 | --- | --- |
 | auth | Registration, email/password login, Google OIDC sign-in and account linking, and account security |
 | profile | Candidate preferences |
 | resume | Private resume files and extracted fields |
-| company | Canonical companies associated with configured public boards |
-| jobs | Permitted ATS listings, provenance, freshness, search, and saved jobs |
+| company | Canonical companies and verified public hiring contacts with evidence |
+| jobs | Permitted ATS listings, private candidate-submitted links, provenance, freshness, search, saved jobs, and deterministic description analysis |
 | matching | Deterministic eligibility and explainable compatibility estimates |
-| contacts | Public hiring contacts and provenance |
 | outreach | Gemini generated, editable drafts that the candidate sends manually |
 | applications | Candidate-owned stages and history |
-| reminders | Follow-up reminders |
-| ai | Structured estimates grounded in supplied evidence |
-| admin | Ingestion and source health for operators |
+| reminders | Candidate-owned in-app follow-up reminders |
+| feedback | Candidate match ratings and feedback provenance |
+| metrics | Candidate-private product-use totals |
+| ai | Provider abstraction, consent checks, quotas, token and cost tracking |
+| admin | Allowlist-protected source operations and aggregate beta metrics |
 | common | Shared web and infrastructure types |
 
 ## Package layout
@@ -29,7 +30,7 @@ com.lumio.<module>
 └── infrastructure/ JPA repositories, external clients, and other outbound adapters
 ```
 
-`package-info.java` files at each level document the boundary. Remaining placeholder modules can be implemented as their product scope is prioritized.
+`package-info.java` files at each level document the boundary. Product features use their owning module and expose cross-module behavior through API services.
 
 ## Dependency rules
 

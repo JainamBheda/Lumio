@@ -43,10 +43,11 @@ public class JobIngestionService {
 		for (String item: configuredSources.split(";")) {
 			String[] fields=item.strip().split("\\|",4);
 			if (fields.length!=4 || !"true".equalsIgnoreCase(fields[3].strip())) continue;
-			try { configureAndSync(JobSourceType.valueOf(fields[0].strip().toUpperCase(Locale.ROOT)), fields[1].strip(), fields[2].strip()); }
+			try { JobSourceType type=JobSourceType.valueOf(fields[0].strip().toUpperCase(Locale.ROOT));if(type==JobSourceType.USER_SUBMITTED)continue;configureAndSync(type, fields[1].strip(), fields[2].strip()); }
 			catch (Exception exception) { log.warn("Job source configuration rejected (type={})", fields[0].strip()); }
 		}
 	}
+	@Transactional public void syncSource(UUID id){JobSourceEntity source=sources.findById(id).orElseThrow();if(!source.enabled()||!source.termsReviewed()||source.provider()==JobSourceType.USER_SUBMITTED)return;configureAndSync(source.provider(),source.boardId(),companies.name(source.companyId()));}
 	@Transactional
 	public void configureAndSync(JobSourceType type, String boardId, String companyName) {
 		if (boardId.isBlank() || companyName.isBlank() || boardId.length()>180 || companyName.length()>200) return;
@@ -76,6 +77,7 @@ public class JobIngestionService {
 			case GREENHOUSE -> "https://boards-api.greenhouse.io/v1/boards/"+segment(board)+"/jobs?content=true";
 			case LEVER -> "https://api.lever.co/v0/postings/"+segment(board)+"?mode=json";
 			case ASHBY -> "https://api.ashbyhq.com/posting-api/job-board/"+segment(board)+"?includeCompensation=false";
+			case USER_SUBMITTED -> throw new IllegalArgumentException("User submitted listings are never fetched.");
 		};
 		HttpRequest request=HttpRequest.newBuilder(URI.create(base)).timeout(Duration.ofSeconds(20)).header("Accept","application/json").header("User-Agent","LumioJobDiscovery/1.0").GET().build();
 		HttpResponse<String> response=http.send(request,HttpResponse.BodyHandlers.ofString());

@@ -11,7 +11,7 @@ public class ApplicationService {
 	public ApplicationService(ApplicationRepository a,ApplicationEventRepository e,AccountIdentityService i,JobCatalogService j){applications=a;events=e;identity=i;jobs=j;}
 	@Transactional public ApplicationResponses.Application create(String email,ApplicationRequests.CreateRequest request){
 		UUID owner=identity.requireUserId(email); if(request.jobId()==null)throw invalid(); var existing=applications.findByUserIdAndJobId(owner,request.jobId()); if(existing.isPresent())return response(existing.get());
-		jobs.get(request.jobId()); ApplicationStage stage=request.stage()==null?ApplicationStage.SAVED:request.stage();
+		jobs.get(request.jobId(),owner); ApplicationStage stage=request.stage()==null?ApplicationStage.SAVED:request.stage();
 		var entity=new ApplicationEntity(UUID.randomUUID(),owner,request.jobId(),stage,clean(request.notes())); applications.save(entity);
 		events.save(new ApplicationEventEntity(UUID.randomUUID(),entity.id(),null,stage.name(),"Application created.")); return response(entity);
 	}
@@ -24,7 +24,7 @@ public class ApplicationService {
 	@Transactional public void delete(String email,UUID id){UUID owner=identity.requireUserId(email);var entity=applications.findByIdAndUserId(id,owner).orElseThrow(ApplicationService::notFound);applications.delete(entity);}
 	private ApplicationResponses.Application response(ApplicationEntity a){
 		var history=events.findByApplicationIdOrderByCreatedAtAsc(a.id()).stream().map(e->new ApplicationResponses.Event(e.id(),e.fromStage(),e.toStage(),e.note(),e.createdAt())).toList();
-		return new ApplicationResponses.Application(a.id(),a.stage(),a.appliedAt(),a.notes(),a.createdAt(),a.updatedAt(),jobs.get(a.jobId()),history);
+		return new ApplicationResponses.Application(a.id(),a.stage(),a.appliedAt(),a.notes(),a.createdAt(),a.updatedAt(),jobs.get(a.jobId(),a.userId()),history);
 	}
 	private static boolean allowed(ApplicationStage from,ApplicationStage to){return from.canTransitionTo(to);}
 	private static String clean(String n){return n==null?null:n.strip();}

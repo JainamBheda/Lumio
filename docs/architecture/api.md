@@ -87,9 +87,15 @@ The metadata response contains the sanitized original filename, type, size, time
 ## Jobs, applications, and outreach
 
 - `GET /api/v1/jobs` supports `query`, `location`, `employmentType`, and `workMode` filters. `GET /api/v1/jobs/{id}` returns the listing and provenance. `GET /api/v1/jobs/saved`, `PUT /api/v1/jobs/{id}/saved`, and `DELETE /api/v1/jobs/{id}/saved` manage private saved jobs.
+- `POST /api/v1/jobs/imports` stores a candidate-entered public URL and listing details without fetching the page. The record is visible only to its owner. `GET /api/v1/jobs/{id}/analysis` returns versioned, evidence-backed deterministic extraction.
 - `GET` and `POST /api/v1/applications` list and create candidate-owned records. `PUT` and `DELETE /api/v1/applications/{id}` update an allowed stage or remove a record. Stage changes are retained in application history.
+- `/api/v1/reminders` supports candidate-owned in-app reminder creation, listing, snoozing, completion, and deletion. Email notifications are not sent.
 - `GET` and `POST /api/v1/outreach/drafts` list drafts and request Gemini generation. `PUT` and `DELETE /api/v1/outreach/drafts/{id}` edit or remove drafts. Generation requires per-request consent, a Gemini key, and reviewed provider data and privacy terms. The API never sends a message.
+- `GET /api/v1/contacts?company=...` returns verified public records with source URLs. `POST /api/v1/contacts/admin` records contact details only for allowlisted operators after explicit verification.
+- `POST /api/v1/feedback` accepts a candidate-owned match rating. `GET /api/v1/metrics/me` returns only the signed-in candidate's workspace totals.
+- `/api/v1/admin/job-sources` and `/api/v1/admin/metrics` require `LUMIO_ADMIN_EMAILS`. Source operations never include candidate-submitted listings.
 - `LUMIO_JOB_SOURCES` configures semicolon-separated `PROVIDER|board-id|company-name|terms-reviewed` entries for `GREENHOUSE`, `LEVER`, or `ASHBY`. Entries sync only when the last field is `true`; no companies or jobs are preloaded.
+- AI generation requires `LUMIO_AI_ENABLED=true`, provider review flags, and per-request consent. `LUMIO_AI_MONTHLY_QUOTA` limits successful generation requests per candidate over a rolling 30-day period. Configure token rates to estimate cost; the default estimate is zero.
 
 ## Standard error response
 

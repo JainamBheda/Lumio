@@ -26,7 +26,7 @@ class ModuleArchitectureTest {
 
 	private static final Set<String> MODULES = Set.of(
 			"auth", "profile", "resume", "company", "jobs", "matching", "contacts",
-			"outreach", "applications", "reminders", "ai", "admin", "common");
+			"outreach", "applications", "reminders", "ai", "admin", "feedback", "metrics", "common");
 
 	private static final Pattern MODULE_PACKAGE = Pattern.compile("^com\\.lumio\\.([^.]+)(?:\\.|$)");
 

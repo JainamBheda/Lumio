@@ -4,18 +4,18 @@ export const site = {
     "Privacy-conscious job discovery and application workspace for Indian students and fresh graduates.",
   emptyState: "No jobs, applications, or resume data are loaded yet.",
   developmentNotice:
-    "Development preview only. No account, job, contact, resume, email, or application data is connected.",
+    "Development preview. Job listings appear only from permitted configured sources or links you add yourself.",
   marketing: {
     eyebrow: "Foundation preview",
     title: "A focused workspace for your first job search.",
     description:
-      "Lumio is being built as a private place to keep roles, your resume, outreach drafts, and applications organized. This preview shows the responsive shell only; product features and data are not connected yet.",
+      "Keep permitted job listings, your resume, outreach drafts, and application progress organized in one private workspace.",
     primaryCta: "Open workspace",
     secondaryCta: "See what is ready",
     principlesTitle: "Built around clear boundaries",
     principlesDescription:
       "The foundation separates product capabilities into independent modules so each part can be added deliberately.",
-    footerNote: "Foundation preview — no product data is shown.",
+    footerNote: "Listings retain their source attribution. Drafts stay under your control.",
   },
   appNav: [
     {
@@ -47,6 +47,11 @@ export const site = {
       href: "/settings",
       label: "Settings",
       description: "Preferences and controls",
+    },
+    {
+      href: "/admin",
+      label: "Admin",
+      description: "Source health and beta metrics",
     },
   ],
 } as const;

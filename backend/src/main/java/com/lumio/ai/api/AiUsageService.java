@@ -1,0 +1,9 @@
+package com.lumio.ai.api;
+import java.math.BigDecimal;import java.time.Instant;import java.time.temporal.ChronoUnit;import java.util.UUID;import org.springframework.beans.factory.annotation.Value;import org.springframework.http.HttpStatus;import org.springframework.stereotype.Service;import com.lumio.ai.infrastructure.AiUsageEntity;import com.lumio.ai.infrastructure.AiUsageRepository;import com.lumio.common.error.ApiException;import com.lumio.common.error.ErrorCodes;
+@Service public class AiUsageService{
+	private final AiUsageRepository usage;private final boolean enabled;private final int quota;private final String model;
+	public AiUsageService(AiUsageRepository usage,@Value("${lumio.ai.enabled:false}")boolean enabled,@Value("${lumio.ai.monthly-quota:20}")int quota,@Value("${lumio.ai.gemini-model:unknown}")String model){this.usage=usage;this.enabled=enabled;this.quota=Math.max(0,quota);this.model=model;}
+	public void requireGenerationAllowed(UUID user){if(!enabled)throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE.value(),ErrorCodes.UNEXPECTED_ERROR,"AI draft generation is disabled","Draft generation is disabled until the global switch and provider review settings are configured.");if(usage.countByUserIdAndCreatedAtAfter(user,Instant.now().minus(30,ChronoUnit.DAYS))>=quota)throw new ApiException(429,ErrorCodes.RATE_LIMITED,"AI usage limit reached","Try again after your monthly AI allowance renews.");}
+	public void record(UUID user,OutreachDraftProvider.Generation result){usage.save(new AiUsageEntity(UUID.randomUUID(),user,result.provider(),result.model(),"OUTREACH_DRAFT",result.promptVersion(),result.inputTokens(),result.outputTokens(),result.estimatedCost()));}
+	public void recordFailedAttempt(UUID user){usage.save(new AiUsageEntity(UUID.randomUUID(),user,"GEMINI",model,"OUTREACH_DRAFT","outreach-v1",0,0,BigDecimal.ZERO));}
+}

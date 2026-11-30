@@ -28,7 +28,7 @@ export function AppSidebar() {
 
       <div className="border-t border-sidebar-border p-4">
         <p className="text-xs leading-5 text-muted-foreground">
-          Foundation preview. Product modules are still being added.
+          Drafts are never sent automatically. Review each source before applying.
         </p>
       </div>
     </aside>

@@ -7,4 +7,5 @@ import com.lumio.jobs.domain.JobSourceType;
 public interface JobSourceRepository extends JpaRepository<JobSourceEntity, UUID> {
 	List<JobSourceEntity> findByEnabledTrueAndTermsReviewedTrue();
 	Optional<JobSourceEntity> findByProviderAndBoardId(JobSourceType provider, String boardId);
+	List<JobSourceEntity> findByProviderNotOrderByCreatedAtDesc(JobSourceType provider);
 }

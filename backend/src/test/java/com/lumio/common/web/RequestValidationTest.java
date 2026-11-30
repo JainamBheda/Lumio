@@ -40,7 +40,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest
+@WebMvcTest(controllers = RequestValidationTest.TestController.class)
 @AutoConfigureMockMvc(addFilters = false)
 @Import({ApiExceptionHandler.class, RequestValidationTest.TestController.class})
 class RequestValidationTest {

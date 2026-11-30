@@ -9,6 +9,7 @@ import {
   LayoutDashboardIcon,
   MailIcon,
   SettingsIcon,
+  ActivityIcon,
 } from "lucide-react";
 
 import { site, type AppSection } from "@/lib/site";
@@ -28,6 +29,8 @@ function SectionIcon({ href }: { href: AppSection["href"] }) {
       return <MailIcon aria-hidden="true" />;
     case "/settings":
       return <SettingsIcon aria-hidden="true" />;
+    case "/admin":
+      return <ActivityIcon aria-hidden="true" />;
     default:
       return null;
   }

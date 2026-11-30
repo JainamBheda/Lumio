@@ -1,0 +1,7 @@
+package com.lumio.metrics;
+import java.util.Map;import org.springframework.stereotype.Service;import org.springframework.transaction.annotation.Transactional;import com.lumio.applications.api.ApplicationAnalyticsService;import com.lumio.applications.api.ReminderAnalyticsService;import com.lumio.auth.api.AccountIdentityService;import com.lumio.feedback.api.FeedbackAnalyticsService;import com.lumio.jobs.api.SavedJobAnalyticsService;import com.lumio.outreach.api.OutreachAnalyticsService;
+@Service public class CandidateMetricsService{private final AccountIdentityService identity;private final ApplicationAnalyticsService applications;private final SavedJobAnalyticsService saved;private final ReminderAnalyticsService reminders;private final OutreachAnalyticsService drafts;private final FeedbackAnalyticsService feedback;
+	public CandidateMetricsService(AccountIdentityService i,ApplicationAnalyticsService a,SavedJobAnalyticsService s,ReminderAnalyticsService r,OutreachAnalyticsService d,FeedbackAnalyticsService f){identity=i;applications=a;saved=s;reminders=r;drafts=d;feedback=f;}
+	@Transactional(readOnly=true)public Metrics forUser(String email){var owner=identity.requireUserId(email);return new Metrics(saved.count(owner),applications.stages(owner),reminders.openCount(owner),drafts.count(owner),feedback.byUser(owner));}
+	public record Metrics(long savedJobs,Map<String,Long> applicationsByStage,long remindersOpen,long drafts,long feedbackSubmitted){}
+}

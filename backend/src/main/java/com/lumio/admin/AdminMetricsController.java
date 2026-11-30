@@ -1,0 +1,9 @@
+package com.lumio.admin;
+import com.lumio.common.security.AdminAuthorizationService;import com.lumio.ai.api.AiUsageAnalyticsService;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;import org.springframework.security.core.userdetails.UserDetails;import org.springframework.web.bind.annotation.*;import com.lumio.applications.api.ApplicationAnalyticsService;import com.lumio.auth.api.AccountAnalyticsService;import com.lumio.company.api.CompanyAnalyticsService;import com.lumio.feedback.api.FeedbackAnalyticsService;import com.lumio.jobs.api.JobAnalyticsService;
+@RestController @RequestMapping("/api/v1/admin/metrics")public class AdminMetricsController{
+	private final AdminAuthorizationService authorization;private final AccountAnalyticsService users;private final JobAnalyticsService jobs;private final ApplicationAnalyticsService applications;private final FeedbackAnalyticsService feedback;private final CompanyAnalyticsService contacts;private final AiUsageAnalyticsService aiUsage;
+	public AdminMetricsController(AdminAuthorizationService a,AccountAnalyticsService u,JobAnalyticsService j,ApplicationAnalyticsService apps,FeedbackAnalyticsService f,CompanyAnalyticsService c,AiUsageAnalyticsService aiUsage){authorization=a;users=u;jobs=j;applications=apps;feedback=f;contacts=c;this.aiUsage=aiUsage;}
+	@GetMapping public Aggregate metrics(@AuthenticationPrincipal UserDetails user){authorization.requireAdmin(user==null?null:user.getUsername());var ai=aiUsage.totals();return new Aggregate(users.total(),jobs.totalJobs(),jobs.totalSources(),applications.totalApplications(),feedback.total(),contacts.verifiedContactCount(),ai.calls(),ai.inputTokens(),ai.outputTokens(),ai.estimatedCost());}
+	public record Aggregate(long accounts,long jobs,long sources,long applications,long feedbackResponses,long verifiedContactRecords,long aiCalls,long aiInputTokens,long aiOutputTokens,java.math.BigDecimal aiEstimatedCost){}
+}

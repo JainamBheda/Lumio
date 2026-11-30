@@ -7,7 +7,7 @@ import com.lumio.common.error.ApiException;
 import tools.jackson.databind.json.JsonMapper;
 class GeminiDraftProviderTest {
 	@Test void requiresConfiguredCredentialsAndReviewedProviderTermsBeforeNetworkCalls(){
-		var provider=new GeminiDraftProvider("secret","gemini-test",false,true,new JsonMapper());
+		var provider=new GeminiDraftProvider("secret","gemini-test",false,true,java.math.BigDecimal.ZERO,java.math.BigDecimal.ZERO,new JsonMapper());
 		assertThatThrownBy(()->provider.generate("EMAIL","Candidate",List.of("Java"),"Engineer","Company","Description"))
 			.isInstanceOf(ApiException.class).hasMessageContaining("AI draft generation");
 	}

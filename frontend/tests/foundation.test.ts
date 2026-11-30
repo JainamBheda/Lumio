@@ -3,29 +3,21 @@ import test from "node:test";
 
 import { site } from "../lib/site.ts";
 
-test("foundation copy names Lumio and states that no product data is loaded", () => {
+test("product copy names Lumio and documents empty local state", () => {
   assert.equal(site.name, "Lumio");
   assert.match(site.emptyState, /No jobs, applications, or resume data/);
 });
 
-test("development notice explicitly excludes product data", () => {
-  assert.match(site.developmentNotice, /Development preview only/);
-  for (const term of [
-    "account",
-    "job",
-    "contact",
-    "resume",
-    "email",
-    "application",
-  ]) {
-    assert.match(site.developmentNotice, new RegExp(term));
-  }
+test("development notice explains permitted and user-submitted job sources", () => {
+  assert.match(site.developmentNotice, /Development preview/);
+  assert.match(site.developmentNotice, /permitted configured sources/);
+  assert.match(site.developmentNotice, /links you add yourself/);
 });
 
-test("workspace navigation covers the six foundation sections", () => {
+test("workspace navigation covers candidate and admin sections", () => {
   assert.deepEqual(
     site.appNav.map((item) => item.label),
-    ["Dashboard", "Jobs", "Resume", "Applications", "Outreach", "Settings"],
+    ["Dashboard", "Jobs", "Resume", "Applications", "Outreach", "Settings", "Admin"],
   );
 
   const paths = site.appNav.map((item) => item.href);

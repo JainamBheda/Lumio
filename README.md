@@ -2,7 +2,7 @@
 
 Privacy-conscious job discovery and application workspace for Indian students and fresh graduates.
 
-This repository includes identity (email/password and optional Google OpenID Connect sign-in), candidate profile onboarding, and private resume file management. Other product modules remain package placeholders only.
+This repository includes identity (email/password and optional Google OpenID Connect sign-in), candidate profile onboarding, private resume file management, permitted job discovery, application tracking, in-app reminders, verified contact provenance, and draft-only outreach.
 
 ## Layout
 
@@ -46,12 +46,16 @@ On Windows, use `mvnw.cmd`. The API listens on port 8080.
 - Identity: register, login, logout, session details, verification, and password reset under `/api/v1/auth`; Google OIDC sign-in starts at `/oauth2/authorization/google`
 - Candidate profile: `GET` and `PUT /api/v1/profile/me` save private onboarding details and progress
 - Resume: authenticated `GET`, `POST`, `PUT`, `DELETE /api/v1/resume/me` and `GET /api/v1/resume/me/download`; accepts validated PDF/DOCX files only
-- Jobs: authenticated search and detail under `/api/v1/jobs`; save and unsave jobs with `PUT` and `DELETE /api/v1/jobs/{id}/saved`
-- Applications: candidate-owned tracking under `/api/v1/applications`, with recorded stage history
+- Jobs: authenticated search and detail under `/api/v1/jobs`; save and unsave jobs with `PUT` and `DELETE /api/v1/jobs/{id}/saved`; manually import a public link at `POST /api/v1/jobs/imports` (Lumio does not fetch the supplied URL)
+- Job analysis: `GET /api/v1/jobs/{id}/analysis` returns conservative, versioned fields with evidence and confidence; unknown fields stay null
+- Applications: candidate-owned tracking under `/api/v1/applications` with stage history, and private in-app reminders under `/api/v1/reminders`
 - Resume readiness: `GET /api/v1/resume/me/readiness` returns a transparent completeness checklist, not a hiring prediction
-- Outreach: editable drafts under `/api/v1/outreach/drafts`; Gemini generation is disabled until its key and provider review flags are configured and the candidate consents per request. Lumio never sends drafts.
+- Contacts: only verified public hiring records with source URLs appear from `GET /api/v1/contacts?company=...`; no contact discovery or guessing is performed
+- Feedback and metrics: `POST /api/v1/feedback` records candidate match ratings; `/api/v1/metrics/me` returns account-only totals
+- Outreach: editable drafts under `/api/v1/outreach/drafts`; Gemini remains disabled until its global switch, key, and provider review flags are configured and the candidate consents per request. Lumio never sends drafts.
+- Admin: source health and aggregate beta metrics are available under `/api/v1/admin/**` only to emails in `LUMIO_ADMIN_EMAILS`; the workspace is at `/admin`
 
-Optional public job sources are configured with `LUMIO_JOB_SOURCES` as semicolon-separated `PROVIDER|board-id|company-name|terms-reviewed` entries. Only configure boards after reviewing their terms; only `true` entries sync. Greenhouse, Lever, and Ashby boards are supported. No job records or employers are seeded.
+Optional public job sources are configured with `LUMIO_JOB_SOURCES` as semicolon-separated `PROVIDER|board-id|company-name|terms-reviewed` entries. Only configure boards after reviewing their terms; only `true` entries sync. Greenhouse, Lever, and Ashby boards are supported. Candidates can add their own links, which remain private and are never scraped. No job records, contacts, or employers are seeded.
 
 Browser sessions use an HttpOnly `JSESSIONID` cookie (`SameSite=Lax`; `Secure` in prod). State-changing requests require an `X-CSRF-TOKEN` header; fetch the token from `GET /api/v1/auth/csrf`. Auth endpoints are rate limited by client address. See [docs/architecture/api.md](docs/architecture/api.md) for the full contract.
 
@@ -90,12 +94,17 @@ npm run dev
 ```
 
 The app serves a responsive marketing page at `http://localhost:3000`, a
-development-only workspace shell at `/dashboard`, `/jobs`, `/resume`,
-`/applications`, `/outreach`, and `/settings`, and real identity forms at
+development workspace at `/dashboard`, `/jobs`, `/resume`, `/applications`,
+`/outreach`, `/settings`, and `/admin`, and real identity forms at
 `/register`, `/login`, `/forgot-password`, `/reset-password`, and
 `/verify-email`. The resume page has private upload, replace, download, and delete flows. No sample candidate data is loaded. See
 [docs/architecture/frontend.md](docs/architecture/frontend.md) for the route map,
 design tokens, auth client behavior, and placeholder policy.
+
+The repository includes multi-stage Dockerfiles, CI verification, and beta
+deployment gates in [docs/deployment.md](docs/deployment.md). From `backend/`,
+Spring optionally imports the ignored root `.env` file. Keep Gemini review flags
+false until the relevant data and privacy reviews are complete.
 
 ## Versions
 

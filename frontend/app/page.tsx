@@ -35,7 +35,7 @@ const principles = [
   {
     title: "Source-aware roles",
     description:
-      "Future role data will keep provenance and freshness metadata instead of relying on invented listings.",
+      "Each configured listing shows its source and verification time. Candidate-added links stay private.",
     icon: LayoutDashboardIcon,
   },
   {
@@ -54,7 +54,7 @@ const principles = [
 
 const previewChecks = [
   "Responsive marketing and workspace layouts",
-  "Sidebar and mobile navigation for all six sections",
+  "Sidebar and mobile navigation for seven workspace sections",
   "Shared loading, empty, error, and not-found states",
   "Buttons, forms, cards, tables, and toasts",
 ] as const;
@@ -141,7 +141,7 @@ export default function Home() {
             <CardHeader>
               <CardTitle>What is ready today</CardTitle>
               <CardDescription>
-                This preview contains interface structure only.
+                Start with role discovery, private resume review, and application tracking.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -209,11 +209,10 @@ export default function Home() {
               id="workspace-heading"
               className="text-2xl font-semibold tracking-tight sm:text-3xl"
             >
-              Six sections, one consistent shell
+              Seven sections, one consistent shell
             </h2>
             <p className="text-sm leading-6 text-muted-foreground">
-              Each section is a placeholder until its backend module is ready.
-              The navigation, layout, and state patterns are shared.
+              Explore roles, manage your resume, track follow-ups, and review source health.
             </p>
           </div>
 

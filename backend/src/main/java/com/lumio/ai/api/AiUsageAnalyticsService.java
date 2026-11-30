@@ -1,0 +1,3 @@
+package com.lumio.ai.api;
+import java.math.BigDecimal;import org.springframework.stereotype.Service;import org.springframework.transaction.annotation.Transactional;import com.lumio.ai.infrastructure.AiUsageRepository;
+@Service public class AiUsageAnalyticsService{private final AiUsageRepository usage;public AiUsageAnalyticsService(AiUsageRepository u){usage=u;}@Transactional(readOnly=true)public Totals totals(){Object[] row=usage.totals();return new Totals(((Number)row[0]).longValue(),((Number)row[1]).longValue(),((Number)row[2]).longValue(),(BigDecimal)row[3]);}public record Totals(long calls,long inputTokens,long outputTokens,BigDecimal estimatedCost){}}

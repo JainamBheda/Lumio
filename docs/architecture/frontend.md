@@ -50,12 +50,14 @@ success states, and the topbar offers logout for an authenticated session.
   empty tables, loading skeletons, error panels, retry buttons, and not-found
   panels.
 
-## Placeholder policy
+## Data and placeholder policy
 
-Every remaining placeholder is labeled as a development preview. The app does
-not ship sample jobs, employers, contacts, salaries, achievements, application
-records, or outreach messages. Listings appear only after permitted boards are
-configured. Resume content is user supplied and account private.
+The app does not ship sample jobs, employers, contacts, salaries, achievements,
+application records, or outreach messages. Listings appear only after permitted
+boards are configured or a candidate adds a public URL. A candidate-added
+listing stays private to that account, and Lumio does not fetch the supplied URL.
+Resume content and reminders remain account private. Contact details appear
+only after an administrator records public-source evidence and verifies them.
 Settings controls demonstrate UI patterns only; the theme control is local and
 no preference is persisted.
 

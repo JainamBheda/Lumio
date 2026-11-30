@@ -15,8 +15,8 @@ public class JobCatalogService {
 	private final JobRepository jobs; private final CompanyDirectoryService companies; private final JobSourceRepository sources;
 	public JobCatalogService(JobRepository jobs, CompanyDirectoryService companies, JobSourceRepository sources) { this.jobs=jobs; this.companies=companies; this.sources=sources; }
 	@Transactional(readOnly=true)
-	public JobResponses.JobDetail get(UUID id) {
-		JobEntity job=jobs.findById(id).orElseThrow(JobCatalogService::notFound);
+	public JobResponses.JobDetail get(UUID id, UUID owner) {
+		JobEntity job=jobs.findVisibleById(id, owner).orElseThrow(JobCatalogService::notFound);
 		var source=sources.findById(job.sourceId()).orElseThrow(JobCatalogService::notFound);
 		var card=new JobResponses.JobCard(job.id(), job.title(), companies.name(job.companyId()), job.location(), job.workMode(), job.employmentType(),
 			source.provider().name(), job.sourceUrl(), job.applyUrl(), job.publishedAt(), job.firstSeenAt(), job.lastVerifiedAt(), job.status(), false,

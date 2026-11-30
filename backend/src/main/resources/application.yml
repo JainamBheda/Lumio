@@ -1,4 +1,6 @@
 spring:
+  config:
+    import: optional:file:../.env[.properties]
   application:
     name: lumio-backend
   datasource:
@@ -92,10 +94,15 @@ lumio:
     initial-delay-ms: ${LUMIO_JOB_SYNC_INITIAL_DELAY_MS:15000}
     sync-delay-ms: ${LUMIO_JOB_SYNC_DELAY_MS:21600000}
   ai:
+    enabled: ${LUMIO_AI_ENABLED:false}
+    monthly-quota: ${LUMIO_AI_MONTHLY_QUOTA:20}
     gemini-api-key: ${LUMIO_GEMINI_API_KEY:}
     gemini-model: ${LUMIO_GEMINI_MODEL:gemini-3.8-flash}
     data-terms-reviewed: ${LUMIO_GEMINI_DATA_TERMS_REVIEWED:false}
     privacy-reviewed: ${LUMIO_GEMINI_PRIVACY_REVIEWED:false}
+    input-cost-per-million: ${LUMIO_GEMINI_INPUT_COST_PER_MILLION:0}
+    output-cost-per-million: ${LUMIO_GEMINI_OUTPUT_COST_PER_MILLION:0}
+  admin-emails: ${LUMIO_ADMIN_EMAILS:}
 
 management:
   endpoints:

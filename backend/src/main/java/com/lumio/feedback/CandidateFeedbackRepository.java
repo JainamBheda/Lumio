@@ -1,0 +1,1 @@
+package com.lumio.feedback;import java.util.UUID;import org.springframework.data.jpa.repository.JpaRepository;public interface CandidateFeedbackRepository extends JpaRepository<CandidateFeedbackEntity,UUID>{long countByUserId(UUID userId);}

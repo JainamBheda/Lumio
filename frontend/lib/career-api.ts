@@ -7,10 +7,13 @@ export type Job = {
   eligibility: string; compatibilityScore: number; compatibilityExplanation: string; matchedSkills: string[]; missingSkills: string[];
 };
 export type JobDetail = { job: Job; description: string };
-export type AppStage = "SAVED" | "APPLIED" | "INTERVIEW" | "OFFER" | "REJECTED" | "WITHDRAWN";
+export type AppStage = "SAVED" | "PREPARING" | "APPLIED" | "ASSESSMENT" | "INTERVIEW" | "OFFER" | "REJECTED" | "WITHDRAWN" | "CLOSED_NO_RESPONSE";
 export type Application = { id: string; stage: AppStage; appliedAt: string | null; notes: string | null; createdAt: string; updatedAt: string; job: JobDetail; history: { id: string; fromStage: string | null; toStage: string; note: string | null; createdAt: string }[] };
 export type Draft = { id: string; jobId: string; draftType: string; content: string; createdAt: string; updatedAt: string };
 export type Readiness = { title: string; completenessPercent: number; explanation: string; checks: { name: string; weight: number; complete: boolean; status: string; guidance: string }[] };
+export type Reminder = { id: string; applicationId: string; dueAt: string; timezone: string; status: "OPEN" | "SNOOZED" | "COMPLETED"; snoozedUntil: string | null; completedAt: string | null; note: string | null; createdAt: string };
+export type JobAnalysis = { schemaVersion: string; roleFamily: {value:string;evidence:string;confidence:number}|null; seniority:{value:string;evidence:string;confidence:number}|null; experience:{minimumYears:number;maximumYears:number|null;evidence:string;confidence:number}|null; requiredSkills:{value:string;evidence:string;confidence:number}[]; preferredSkills:{value:string;evidence:string;confidence:number}[]; responsibilities:{value:string;evidence:string;confidence:number}[]; education:{value:string;evidence:string;confidence:number}|null; location:{value:string;evidence:string;confidence:number}|null; employmentType:{value:string;evidence:string;confidence:number}|null; salary:{value:string;evidence:string;confidence:number}|null };
+export type UserMetrics = { savedJobs: number; applicationsByStage: Record<string,number>; remindersOpen: number; drafts: number; feedbackSubmitted: number };
 
 async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
@@ -43,3 +46,21 @@ export const drafts = () => api<Draft[]>("/outreach/drafts");
 export const generateDraft = (jobId: string, draftType: string, consentToGemini: boolean) => api<Draft>("/outreach/drafts", { method: "POST", body: JSON.stringify({ jobId, draftType, consentToGemini }) });
 export const editDraft = (id: string, content: string) => api<Draft>(`/outreach/drafts/${id}`, { method: "PUT", body: JSON.stringify({ content }) });
 export const deleteDraft = (id: string) => api<void>(`/outreach/drafts/${id}`, { method: "DELETE" });
+export const importJob = (job: {url:string;title:string;company:string;location?:string;employmentType?:string;workMode?:string;description?:string}) => api<Job>("/jobs/imports",{method:"POST",body:JSON.stringify(job)});
+export const getJobAnalysis = (id:string) => api<JobAnalysis>(`/jobs/${id}/analysis`);
+export const reminders = () => api<Reminder[]>("/reminders");
+export const createReminder = (reminder:{applicationId:string;dueAt:string;timezone:string;note?:string}) => api<Reminder>("/reminders",{method:"POST",body:JSON.stringify(reminder)});
+export const completeReminder = (id:string) => api<Reminder>(`/reminders/${id}/complete`,{method:"POST"});
+export const snoozeReminder = (id:string,snoozedUntil:string) => api<Reminder>(`/reminders/${id}/snooze`,{method:"POST",body:JSON.stringify({snoozedUntil})});
+export const deleteReminder = (id:string) => api<void>(`/reminders/${id}`,{method:"DELETE"});
+export const submitFeedback = (feedback:{category:string;rating:number;comment?:string;jobId?:string}) => api<void>("/feedback",{method:"POST",body:JSON.stringify(feedback)});
+export const myMetrics = () => api<UserMetrics>("/metrics/me");
+export const companyContacts = (company:string) => api<PublicContact[]>(`/contacts?company=${encodeURIComponent(company)}`);
+export type PublicContact = {displayName:string|null;role:string|null;publicEmail:string|null;publicProfileUrl:string|null;sourceUrl:string;confidence:number;verifiedAt:string};
+export type SourceHealth = {id:string;company:string;provider:string;boardId:string;enabled:boolean;termsReviewed:boolean;lastSyncedAt:string|null;lastError:string|null};
+export type AdminMetrics = {accounts:number;jobs:number;sources:number;applications:number;feedbackResponses:number;verifiedContactRecords:number;aiCalls:number;aiInputTokens:number;aiOutputTokens:number;aiEstimatedCost:number};
+export const adminSources = () => api<SourceHealth[]>("/admin/job-sources");
+export const syncSource = (id:string) => api<SourceHealth>(`/admin/job-sources/${id}/sync`,{method:"POST"});
+export const disableSource = (id:string) => api<void>(`/admin/job-sources/${id}/disable`,{method:"POST"});
+export const adminMetrics = () => api<AdminMetrics>("/admin/metrics");
+export const createVerifiedContact = (contact:{company:string;displayName?:string;role?:string;publicEmail?:string;publicProfileUrl?:string;sourceUrl:string;confidence:number;verified:boolean}) => api<PublicContact>("/contacts/admin",{method:"POST",body:JSON.stringify(contact)});
