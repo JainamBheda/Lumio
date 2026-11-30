@@ -57,6 +57,7 @@ public class CandidateJobsService {
 		if(!safePublicUrl(request.url())) throw invalidImport();
 		String title=required(request.title(),200), companyName=required(request.company(),180);
 		String location=optional(request.location(),200), description=optional(request.description(),12000);
+		if(description==null) description="";
 		String type=enumValue(request.employmentType(),List.of("FULL_TIME","PART_TIME","CONTRACT","INTERNSHIP","OTHER","UNKNOWN"));
 		String mode=enumValue(request.workMode(),List.of("ONSITE","HYBRID","REMOTE","UNKNOWN"));
 		var company=companies.getOrCreate(companyName); UUID sourceId=UUID.randomUUID();
