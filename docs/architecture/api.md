@@ -82,6 +82,15 @@ The server derives the owner from the authenticated session and accepts only a p
 
 The metadata response contains the sanitized original filename, type, size, timestamps, storage provider, availability, and malware-scan status. Resume bytes never appear in API error responses or logs. Storage keys and public or presigned URLs are never returned. `NOT_CONFIGURED` explicitly means malware scanning is not active; it is not a clean scan result.
 
+`GET /api/v1/resume/me/readiness` returns a weighted completeness checklist based only on candidate-confirmed resume facts. Its percentage is an internal completeness heuristic, not an ATS score or hiring prediction.
+
+## Jobs, applications, and outreach
+
+- `GET /api/v1/jobs` supports `query`, `location`, `employmentType`, and `workMode` filters. `GET /api/v1/jobs/{id}` returns the listing and provenance. `GET /api/v1/jobs/saved`, `PUT /api/v1/jobs/{id}/saved`, and `DELETE /api/v1/jobs/{id}/saved` manage private saved jobs.
+- `GET` and `POST /api/v1/applications` list and create candidate-owned records. `PUT` and `DELETE /api/v1/applications/{id}` update an allowed stage or remove a record. Stage changes are retained in application history.
+- `GET` and `POST /api/v1/outreach/drafts` list drafts and request Gemini generation. `PUT` and `DELETE /api/v1/outreach/drafts/{id}` edit or remove drafts. Generation requires per-request consent, a Gemini key, and reviewed provider data and privacy terms. The API never sends a message.
+- `LUMIO_JOB_SOURCES` configures semicolon-separated `PROVIDER|board-id|company-name|terms-reviewed` entries for `GREENHOUSE`, `LEVER`, or `ASHBY`. Entries sync only when the last field is `true`; no companies or jobs are preloaded.
+
 ## Standard error response
 
 All handled failures return `application/problem+json` (RFC 9457) with the same fields:

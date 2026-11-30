@@ -1,5 +1,5 @@
 /**
- * Structured, evidence-grounded estimates.
+ * Structured estimates and draft-generation provider boundaries.
  *
  * <p>Organized into {@code api}, {@code domain}, and {@code infrastructure} packages.
  * This module depends on {@code com.lumio.common} only. Other modules must not import

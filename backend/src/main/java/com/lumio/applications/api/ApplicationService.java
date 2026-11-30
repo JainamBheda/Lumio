@@ -1,0 +1,34 @@
+package com.lumio.applications.api;
+import java.util.List; import java.util.UUID;
+import org.springframework.http.HttpStatus; import org.springframework.stereotype.Service; import org.springframework.transaction.annotation.Transactional;
+import com.lumio.applications.domain.ApplicationStage; import com.lumio.applications.infrastructure.*;
+import com.lumio.auth.api.AccountIdentityService; import com.lumio.common.error.ApiException; import com.lumio.common.error.ErrorCodes;
+import com.lumio.jobs.api.JobCatalogService;
+
+@Service
+public class ApplicationService {
+	private final ApplicationRepository applications; private final ApplicationEventRepository events; private final AccountIdentityService identity; private final JobCatalogService jobs;
+	public ApplicationService(ApplicationRepository a,ApplicationEventRepository e,AccountIdentityService i,JobCatalogService j){applications=a;events=e;identity=i;jobs=j;}
+	@Transactional public ApplicationResponses.Application create(String email,ApplicationRequests.CreateRequest request){
+		UUID owner=identity.requireUserId(email); if(request.jobId()==null)throw invalid(); var existing=applications.findByUserIdAndJobId(owner,request.jobId()); if(existing.isPresent())return response(existing.get());
+		jobs.get(request.jobId()); ApplicationStage stage=request.stage()==null?ApplicationStage.SAVED:request.stage();
+		var entity=new ApplicationEntity(UUID.randomUUID(),owner,request.jobId(),stage,clean(request.notes())); applications.save(entity);
+		events.save(new ApplicationEventEntity(UUID.randomUUID(),entity.id(),null,stage.name(),"Application created.")); return response(entity);
+	}
+	@Transactional(readOnly=true) public List<ApplicationResponses.Application> list(String email){UUID owner=identity.requireUserId(email);return applications.findByUserIdOrderByUpdatedAtDesc(owner).stream().map(this::response).toList();}
+	@Transactional public ApplicationResponses.Application update(String email,UUID id,ApplicationRequests.UpdateRequest request){
+		UUID owner=identity.requireUserId(email);var entity=applications.findByIdAndUserId(id,owner).orElseThrow(ApplicationService::notFound);
+		if(request.stage()==null)throw invalid();var before=entity.stage();if(before!=request.stage()&&!allowed(before,request.stage()))throw transition();
+		entity.change(request.stage(),clean(request.notes())); if(before!=request.stage())events.save(new ApplicationEventEntity(UUID.randomUUID(),id,before.name(),request.stage().name(),null));return response(entity);
+	}
+	@Transactional public void delete(String email,UUID id){UUID owner=identity.requireUserId(email);var entity=applications.findByIdAndUserId(id,owner).orElseThrow(ApplicationService::notFound);applications.delete(entity);}
+	private ApplicationResponses.Application response(ApplicationEntity a){
+		var history=events.findByApplicationIdOrderByCreatedAtAsc(a.id()).stream().map(e->new ApplicationResponses.Event(e.id(),e.fromStage(),e.toStage(),e.note(),e.createdAt())).toList();
+		return new ApplicationResponses.Application(a.id(),a.stage(),a.appliedAt(),a.notes(),a.createdAt(),a.updatedAt(),jobs.get(a.jobId()),history);
+	}
+	private static boolean allowed(ApplicationStage from,ApplicationStage to){return from.canTransitionTo(to);}
+	private static String clean(String n){return n==null?null:n.strip();}
+	private static ApiException invalid(){return new ApiException(400,ErrorCodes.VALIDATION_FAILED,"Invalid application","The application request is invalid.");}
+	private static ApiException transition(){return new ApiException(409,ErrorCodes.CONFLICT,"Invalid stage change","This application cannot move to the requested stage.");}
+	private static ApiException notFound(){return new ApiException(HttpStatus.NOT_FOUND.value(),ErrorCodes.NOT_FOUND,"Application not found","The requested application is unavailable.");}
+}

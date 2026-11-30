@@ -9,7 +9,7 @@ Lumio is a modular monolith.
 - Logs are structured JSON with per-request trace ids and PII redaction.
 - ArchUnit tests enforce module boundaries in CI.
 
-Email/password identity and optional Google OpenID Connect sign-in are implemented in the `auth` module. Other product modules remain package placeholders that reserve boundaries:
+Email/password identity and optional Google OpenID Connect sign-in are implemented in the `auth` module. Candidate profiles, private resumes, source-backed job discovery, deterministic matching, application tracking, and draft-only outreach are also implemented. Contact intelligence, reminders, and administration remain placeholders:
 
 `profile`, `resume`, `company`, `jobs`, `matching`, `contacts`, `outreach`, `applications`, `reminders`, `ai`, `admin`, `common`.
 

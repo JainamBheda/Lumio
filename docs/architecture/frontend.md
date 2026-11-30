@@ -2,7 +2,7 @@
 
 The frontend is a Next.js 16 App Router application using TypeScript, Tailwind
 CSS 4, and shadcn/ui primitives. It provides the responsive shell and real
-email/password identity forms, candidate onboarding, and private resume file management. Job and employer data is not loaded.
+email/password identity forms, candidate onboarding, private resume management, source-backed job discovery, application tracking, and draft-only outreach.
 
 ## Routes
 
@@ -10,10 +10,10 @@ email/password identity forms, candidate onboarding, and private resume file man
 | --- | --- |
 | `/` | Responsive marketing page |
 | `/dashboard` | Workspace overview placeholder |
-| `/jobs` | Planned role table and module boundaries |
+| `/jobs` | Search, filters, source provenance, freshness, and match details |
 | `/resume` | Private resume upload, replacement, download, and delete |
-| `/applications` | Planned application workflow placeholder |
-| `/outreach` | Draft-only outreach placeholder |
+| `/applications` | Candidate-owned application stages and history |
+| `/outreach` | Consent-gated Gemini drafts for manual review |
 | `/settings` | Form, button, and toast pattern preview |
 | `/register` | Create an account and request verification |
 | `/login` | Start a server-side session |
@@ -52,9 +52,10 @@ success states, and the topbar offers logout for an authenticated session.
 
 ## Placeholder policy
 
-Every placeholder is labeled as a development preview. The shell does not
-contain jobs, employers, contacts, salaries, achievements, application records,
-or outreach messages. Resume content is user supplied and account private.
+Every remaining placeholder is labeled as a development preview. The app does
+not ship sample jobs, employers, contacts, salaries, achievements, application
+records, or outreach messages. Listings appear only after permitted boards are
+configured. Resume content is user supplied and account private.
 Settings controls demonstrate UI patterns only; the theme control is local and
 no preference is persisted.
 

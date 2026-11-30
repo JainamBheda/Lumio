@@ -46,6 +46,12 @@ On Windows, use `mvnw.cmd`. The API listens on port 8080.
 - Identity: register, login, logout, session details, verification, and password reset under `/api/v1/auth`; Google OIDC sign-in starts at `/oauth2/authorization/google`
 - Candidate profile: `GET` and `PUT /api/v1/profile/me` save private onboarding details and progress
 - Resume: authenticated `GET`, `POST`, `PUT`, `DELETE /api/v1/resume/me` and `GET /api/v1/resume/me/download`; accepts validated PDF/DOCX files only
+- Jobs: authenticated search and detail under `/api/v1/jobs`; save and unsave jobs with `PUT` and `DELETE /api/v1/jobs/{id}/saved`
+- Applications: candidate-owned tracking under `/api/v1/applications`, with recorded stage history
+- Resume readiness: `GET /api/v1/resume/me/readiness` returns a transparent completeness checklist, not a hiring prediction
+- Outreach: editable drafts under `/api/v1/outreach/drafts`; Gemini generation is disabled until its key and provider review flags are configured and the candidate consents per request. Lumio never sends drafts.
+
+Optional public job sources are configured with `LUMIO_JOB_SOURCES` as semicolon-separated `PROVIDER|board-id|company-name|terms-reviewed` entries. Only configure boards after reviewing their terms; only `true` entries sync. Greenhouse, Lever, and Ashby boards are supported. No job records or employers are seeded.
 
 Browser sessions use an HttpOnly `JSESSIONID` cookie (`SameSite=Lax`; `Secure` in prod). State-changing requests require an `X-CSRF-TOKEN` header; fetch the token from `GET /api/v1/auth/csrf`. Auth endpoints are rate limited by client address. See [docs/architecture/api.md](docs/architecture/api.md) for the full contract.
 

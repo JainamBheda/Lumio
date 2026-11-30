@@ -87,6 +87,15 @@ lumio:
       s3-bucket: ${LUMIO_RESUME_S3_BUCKET:}
       s3-region: ${LUMIO_RESUME_S3_REGION:ap-south-1}
       s3-endpoint: ${LUMIO_RESUME_S3_ENDPOINT:}
+  jobs:
+    sources: ${LUMIO_JOB_SOURCES:}
+    initial-delay-ms: ${LUMIO_JOB_SYNC_INITIAL_DELAY_MS:15000}
+    sync-delay-ms: ${LUMIO_JOB_SYNC_DELAY_MS:21600000}
+  ai:
+    gemini-api-key: ${LUMIO_GEMINI_API_KEY:}
+    gemini-model: ${LUMIO_GEMINI_MODEL:gemini-3.8-flash}
+    data-terms-reviewed: ${LUMIO_GEMINI_DATA_TERMS_REVIEWED:false}
+    privacy-reviewed: ${LUMIO_GEMINI_PRIVACY_REVIEWED:false}
 
 management:
   endpoints:
@@ -109,7 +118,7 @@ management:
 info:
   app:
     name: Lumio
-    description: Authentication is available. Other product features are not implemented.
+    description: Candidate workspace for permitted job discovery and application tracking.
 
 springdoc:
   api-docs:

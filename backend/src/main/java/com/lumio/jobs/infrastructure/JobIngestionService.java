@@ -1,0 +1,105 @@
+package com.lumio.jobs.infrastructure;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.lumio.jobs.domain.JobListing;
+import com.lumio.jobs.domain.JobSourceType;
+import com.lumio.company.api.CompanyDirectoryService;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/** Syncs only explicitly configured and terms-reviewed public ATS boards. */
+@Service
+public class JobIngestionService {
+	private static final Logger log=LoggerFactory.getLogger(JobIngestionService.class);
+	private final String configuredSources;
+	private final CompanyDirectoryService companies; private final JobSourceRepository sources; private final JobRepository jobs;
+	private final ObjectMapper mapper; private final HttpClient http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
+	public JobIngestionService(@Value("${lumio.jobs.sources:}") String configuredSources, CompanyDirectoryService companies,
+			JobSourceRepository sources, JobRepository jobs, ObjectMapper mapper) {
+		this.configuredSources=configuredSources; this.companies=companies; this.sources=sources; this.jobs=jobs; this.mapper=mapper;
+	}
+	@Scheduled(fixedDelayString="${lumio.jobs.sync-delay-ms:21600000}", initialDelayString="${lumio.jobs.initial-delay-ms:15000}")
+	@Transactional public void scheduledSync() { syncConfigured(); }
+	public void syncConfigured() {
+		for (String item: configuredSources.split(";")) {
+			String[] fields=item.strip().split("\\|",4);
+			if (fields.length!=4 || !"true".equalsIgnoreCase(fields[3].strip())) continue;
+			try { configureAndSync(JobSourceType.valueOf(fields[0].strip().toUpperCase(Locale.ROOT)), fields[1].strip(), fields[2].strip()); }
+			catch (Exception exception) { log.warn("Job source configuration rejected (type={})", fields[0].strip()); }
+		}
+	}
+	@Transactional
+	public void configureAndSync(JobSourceType type, String boardId, String companyName) {
+		if (boardId.isBlank() || companyName.isBlank() || boardId.length()>180 || companyName.length()>200) return;
+		var company=companies.getOrCreate(companyName);
+		JobSourceEntity source=sources.findByProviderAndBoardId(type, boardId).orElseGet(() -> sources.save(new JobSourceEntity(UUID.randomUUID(), company.id(), type, boardId, true)));
+		try {
+			List<JobListing> listings=fetch(type, boardId); Instant now=Instant.now(); Set<String> seen=new HashSet<>();
+			for (JobListing listing:listings) {
+				if (listing.externalId()==null || listing.externalId().isBlank() || listing.title()==null || listing.title().isBlank() || !safeUrl(listing.applyUrl())) continue;
+				seen.add(listing.externalId());
+				JobEntity current=jobs.findBySourceIdAndExternalId(source.id(),listing.externalId()).orElse(null);
+				if (current==null) jobs.save(new JobEntity(UUID.randomUUID(), company.id(), source.id(), listing.externalId(), clean(listing.title(),240),
+					clean(listing.location(),240), clean(listing.workMode(),24), clean(listing.employmentType(),32), clean(listing.description(),100000),
+					listing.applyUrl(), safeUrl(listing.sourceUrl())?listing.sourceUrl():listing.applyUrl(), listing.publishedAt(), now));
+				else current.refresh(clean(listing.title(),240),clean(listing.location(),240),clean(listing.workMode(),24),clean(listing.employmentType(),32),
+					clean(listing.description(),100000),listing.applyUrl(),safeUrl(listing.sourceUrl())?listing.sourceUrl():listing.applyUrl(),listing.publishedAt(),now);
+			}
+			for (JobEntity job:jobs.findByCompanyId(company.id())) if (job.sourceId().equals(source.id()) && "ACTIVE".equals(job.status()) && !seen.contains(job.externalId())) job.close();
+			source.synced(now);
+		} catch (Exception exception) {
+			source.failed(exception.getClass().getSimpleName());
+			log.warn("Configured job source sync failed (provider={}, failure={})", type, exception.getClass().getSimpleName());
+		}
+	}
+	private List<JobListing> fetch(JobSourceType type,String board) throws Exception {
+		String base=switch(type) {
+			case GREENHOUSE -> "https://boards-api.greenhouse.io/v1/boards/"+segment(board)+"/jobs?content=true";
+			case LEVER -> "https://api.lever.co/v0/postings/"+segment(board)+"?mode=json";
+			case ASHBY -> "https://api.ashbyhq.com/posting-api/job-board/"+segment(board)+"?includeCompensation=false";
+		};
+		HttpRequest request=HttpRequest.newBuilder(URI.create(base)).timeout(Duration.ofSeconds(20)).header("Accept","application/json").header("User-Agent","LumioJobDiscovery/1.0").GET().build();
+		HttpResponse<String> response=http.send(request,HttpResponse.BodyHandlers.ofString());
+		if(response.statusCode()<200 || response.statusCode()>=300) throw new IllegalStateException("HTTP_"+response.statusCode());
+		JsonNode root=mapper.readTree(response.body()); JsonNode rows=type==JobSourceType.GREENHOUSE?root.path("jobs"):type==JobSourceType.ASHBY?root.path("jobs"):root;
+		List<JobListing> result=new ArrayList<>(); if(!rows.isArray()) return result;
+		for(JsonNode row:rows) {
+			String id=text(row,"id"); String title=text(row,type==JobSourceType.LEVER?"text":"title");
+			String loc=type==JobSourceType.GREENHOUSE?row.path("location").path("name").asString(""):type==JobSourceType.LEVER?row.path("categories").path("location").asString(""):text(row,"location");
+			String url=text(row,type==JobSourceType.GREENHOUSE?"absolute_url":type==JobSourceType.LEVER?"hostedUrl":"jobUrl");
+			String description=type==JobSourceType.GREENHOUSE?html(text(row,"content")):type==JobSourceType.LEVER?text(row,"descriptionPlain"):html(text(row,"descriptionHtml"));
+			String employment=type==JobSourceType.GREENHOUSE?row.path("metadata").path("employment_type").asString(""):type==JobSourceType.LEVER?row.path("categories").path("commitment").asString(""):text(row,"employmentType");
+			String work=type==JobSourceType.ASHBY?text(row,"workplaceType"):"UNKNOWN";
+			String published=type==JobSourceType.GREENHOUSE?text(row,"updated_at"):type==JobSourceType.LEVER?row.path("createdAt").isNumber()?Instant.ofEpochMilli(row.path("createdAt").asLong()).toString():"":text(row,"publishedAt");
+			Instant at=null; try { if(!published.isBlank()) at=Instant.parse(published); } catch(Exception ignored) { }
+			result.add(new JobListing(id,title,loc,normalizeWork(work),normalizeEmployment(employment),description,url,url,at));
+		}
+		return result;
+	}
+	private static String text(JsonNode node,String name) { JsonNode value=node.path(name); return value.isMissingNode()||value.isNull()?"":value.asString(""); }
+	private static String html(String value) { return value.replaceAll("(?is)<(script|style)[^>]*>.*?</\\1>"," ").replaceAll("(?s)<[^>]*>"," ").replace("&nbsp;"," ").replace("&amp;","&").replace("&lt;","<").replace("&gt;",">").replaceAll("\\s+"," ").strip(); }
+	private static String normalizeWork(String value) { String v=value.toUpperCase(Locale.ROOT); return v.contains("REMOTE")?"REMOTE":v.contains("HYBRID")?"HYBRID":v.contains("ONSITE")||v.contains("ON_SITE")?"ONSITE":"UNKNOWN"; }
+	private static String normalizeEmployment(String value) { String v=value.toUpperCase(Locale.ROOT); return v.contains("INTERN")?"INTERNSHIP":v.contains("FULL")?"FULL_TIME":v.contains("CONTRACT")?"CONTRACT":v.contains("PART")?"PART_TIME":v.isBlank()?"UNKNOWN":"OTHER"; }
+	private static String segment(String value) { return java.net.URLEncoder.encode(value,java.nio.charset.StandardCharsets.UTF_8); }
+	private static boolean safeUrl(String value) { return value!=null && (value.startsWith("https://")||value.startsWith("http://")) && value.length()<2048; }
+	private static String clean(String value,int limit) { if(value==null)return ""; String s=value.strip(); return s.length()>limit?s.substring(0,limit):s; }
+}

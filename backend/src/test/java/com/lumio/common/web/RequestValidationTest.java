@@ -24,6 +24,10 @@ import com.lumio.common.error.ErrorCodes;
 import com.lumio.profile.api.CandidateProfileService;
 import com.lumio.resume.api.ResumeManagementService;
 import com.lumio.resume.api.ResumeStructuredExtractionService;
+import com.lumio.jobs.api.CandidateJobsService;
+import com.lumio.applications.api.ApplicationService;
+import com.lumio.outreach.api.OutreachDraftService;
+import com.lumio.resume.api.ResumeReadinessService;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -70,6 +74,18 @@ class RequestValidationTest {
 
 	@MockitoBean
 	private ResumeStructuredExtractionService resumeStructuredExtractionService;
+
+	@MockitoBean
+	private CandidateJobsService candidateJobsService;
+
+	@MockitoBean
+	private ApplicationService applicationService;
+
+	@MockitoBean
+	private OutreachDraftService outreachDraftService;
+
+	@MockitoBean
+	private ResumeReadinessService resumeReadinessService;
 
 	@MockitoBean
 	private ProblemResponseWriter problemResponseWriter;

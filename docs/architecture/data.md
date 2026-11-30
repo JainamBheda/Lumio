@@ -39,7 +39,7 @@ Override `LUMIO_DB_URL`, `LUMIO_DB_USERNAME`, and `LUMIO_DB_PASSWORD` outside lo
 - `resume_storage_cleanup` records file deletions and retries failures with backoff. A database trigger also queues objects when a user/resume row is deleted.
 - All object keys are server-generated; constraints limit file types, sizes, and key shape.
 
-Job, employer, contact, application, reminder, outreach, matching, and AI data tables have not been added yet.
+V9 adds company and source-board configuration, normalized jobs, private saved jobs, candidate-owned applications and stage history, and editable outreach drafts. Job data is populated only from explicitly configured, terms-reviewed Greenhouse, Lever, or Ashby boards. Draft records capture the time of the candidate's per-request Gemini consent. Contact, reminder, and analytics tables remain out of scope.
 
 ## Creating a migration
 

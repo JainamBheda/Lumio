@@ -1,44 +1,17 @@
-import type { Metadata } from "next";
-
-import { SectionPlaceholder } from "@/components/app/section-placeholder";
-
-export const metadata: Metadata = {
-  title: "Outreach",
-};
-
-export default function OutreachPage() {
-  return (
-    <SectionPlaceholder
-      title="Outreach"
-      description="Outreach will stay draft-only. Lumio will not send email or LinkedIn messages, and no contact data is loaded here."
-      planned={[
-        {
-          title: "Draft-only by design",
-          description:
-            "The candidate reviews and sends every message from their own account.",
-        },
-        {
-          title: "No contact automation",
-          description:
-            "The foundation excludes scraping, login automation, CAPTCHA bypass, and protected profile crawling.",
-        },
-        {
-          title: "Evidence-aware drafts",
-          description:
-            "Future suggestions will be grounded in user or source evidence and clearly labeled.",
-        },
-        {
-          title: "No people data",
-          description:
-            "No sample contacts, names, email addresses, or messages are present.",
-        },
-      ]}
-      table={{
-        title: "Planned draft table",
-        description:
-          "Column labels only. There are no contacts or messages in the foundation preview.",
-        columns: ["Draft", "Context", "Status", "Review"],
-      }}
-    />
-  );
+"use client";
+import { useCallback,useEffect,useState } from "react";
+import { drafts,searchJobs,generateDraft,editDraft,deleteDraft,type Draft,type Job } from "@/lib/career-api";
+import { PageHeader } from "@/components/common/page-header"; import { LoadingPanel } from "@/components/common/loading-panel"; import { ErrorState } from "@/components/common/error-state";
+import { Button } from "@/components/ui/button"; import { Card,CardContent,CardDescription,CardHeader,CardTitle } from "@/components/ui/card"; import { Textarea } from "@/components/ui/textarea";
+export default function OutreachPage(){
+ const [items,setItems]=useState<Draft[]>([]);const [jobs,setJobs]=useState<Job[]>([]);const [jobId,setJobId]=useState("");const [draftType,setDraftType]=useState("EMAIL");const [consent,setConsent]=useState(false);const [loading,setLoading]=useState(true);const [pending,setPending]=useState(false);const [error,setError]=useState("");
+ const load=useCallback(async()=>{setLoading(true);try{const [saved,available]=await Promise.all([drafts(),searchJobs()]);setItems(saved);setJobs(available);setError("");}catch(e){setError(e instanceof Error?e.message:"Couldn't load drafts.");}finally{setLoading(false);}},[]);useEffect(()=>{const timer=setTimeout(()=>void load(),0);return()=>clearTimeout(timer);},[load]);
+ async function generate(){if(!jobId||!consent)return;setPending(true);try{const draft=await generateDraft(jobId,draftType,consent);setItems(curr=>[draft,...curr]);setError("");}catch(e){setError(e instanceof Error?e.message:"Draft generation is unavailable.");}finally{setPending(false);}}
+ async function save(draft:Draft,content:string){setPending(true);try{const updated=await editDraft(draft.id,content);setItems(curr=>curr.map(d=>d.id===updated.id?updated:d));setError("");}catch(e){setError(e instanceof Error?e.message:"Couldn't save draft.");}finally{setPending(false);}}
+ async function remove(draft:Draft){setPending(true);try{await deleteDraft(draft.id);setItems(curr=>curr.filter(d=>d.id!==draft.id));}catch(e){setError(e instanceof Error?e.message:"Couldn't delete draft.");}finally{setPending(false);}}
+ return <div className="space-y-6"><PageHeader eyebrow="Draft only" title="Outreach studio" description="Create and edit a message for a role. Lumio will never send it; you review and send it yourself."/>
+ {error?<ErrorState title="Outreach could not be completed" description={error} retry={<Button variant="outline" onClick={()=>void load()}>Refresh</Button>}/>:null}
+ <Card><CardHeader><CardTitle>Generate a draft</CardTitle><CardDescription>Gemini receives only your name, confirmed skills, and the selected public job details after you consent.</CardDescription></CardHeader><CardContent className="space-y-4"><div className="grid gap-3 sm:grid-cols-2"><label className="grid gap-1 text-sm">Job<select className="h-9 rounded-lg border border-input bg-background px-3" value={jobId} onChange={e=>setJobId(e.target.value)}><option value="">Choose a job</option>{jobs.map(job=><option key={job.id} value={job.id}>{job.title} · {job.company}</option>)}</select></label><label className="grid gap-1 text-sm">Draft type<select className="h-9 rounded-lg border border-input bg-background px-3" value={draftType} onChange={e=>setDraftType(e.target.value)}><option value="EMAIL">Email</option><option value="COVER_LETTER">Cover letter</option><option value="REFERRAL_REQUEST">Referral request</option></select></label></div><label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} className="mt-1"/><span>I consent to sending my name, confirmed skills, and this job’s public details to Gemini for this draft request.</span></label><Button disabled={pending||!consent||!jobId} onClick={()=>void generate()}>{pending?"Working…":"Generate draft"}</Button>{!jobs.length&&!loading?<p className="text-sm text-muted-foreground">No available jobs yet. Configure permitted boards before creating job-specific drafts.</p>:null}</CardContent></Card>
+ {loading?<LoadingPanel/>:items.length===0?<Card><CardHeader><CardTitle>No drafts yet</CardTitle><CardDescription>Your saved drafts will appear here for review and editing.</CardDescription></CardHeader></Card>:<section className="grid gap-4">{items.map(draft=><DraftCard key={draft.id} draft={draft} pending={pending} onSave={save} onDelete={remove}/>)}</section>}</div>;
 }
+function DraftCard({draft,pending,onSave,onDelete}:{draft:Draft;pending:boolean;onSave:(d:Draft,c:string)=>void;onDelete:(d:Draft)=>void}){const [content,setContent]=useState(draft.content);return <Card><CardHeader><CardTitle>{draft.draftType.replaceAll("_"," ")}</CardTitle><CardDescription>Created {new Date(draft.createdAt).toLocaleString()} · Review all details before sending.</CardDescription></CardHeader><CardContent className="space-y-3"><Textarea aria-label="Edit outreach draft" value={content} onChange={e=>setContent(e.target.value)} maxLength={8000} rows={8}/><div className="flex flex-wrap gap-2"><Button disabled={pending||content===draft.content} onClick={()=>onSave(draft,content)}>Save edits</Button><Button variant="destructive" disabled={pending} onClick={()=>onDelete(draft)}>Delete</Button></div></CardContent></Card>;}

@@ -1,11 +1,14 @@
 import type { ReactNode } from "react";
+import { Suspense } from "react";
 
 import { AppSidebar } from "@/components/app/app-sidebar";
 import { AppTopbar } from "@/components/app/app-topbar";
 import { ProfileOnboardingGate } from "@/components/app/profile-onboarding-gate";
+import { LoadingPanel } from "@/components/common/loading-panel";
 
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (
+    <Suspense fallback={<LoadingPanel />}>
     <ProfileOnboardingGate>
       <div className="flex min-h-dvh bg-muted/20">
         <AppSidebar />
@@ -17,5 +20,6 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         </div>
       </div>
     </ProfileOnboardingGate>
+    </Suspense>
   );
 }

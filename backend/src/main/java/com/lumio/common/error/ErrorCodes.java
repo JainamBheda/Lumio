@@ -13,6 +13,7 @@ public final class ErrorCodes {
 	public static final String TYPE_MISMATCH = "TYPE_MISMATCH";
 	public static final String METHOD_NOT_ALLOWED = "METHOD_NOT_ALLOWED";
 	public static final String NOT_FOUND = "NOT_FOUND";
+	public static final String RESOURCE_NOT_FOUND = NOT_FOUND;
 	public static final String UNAUTHORIZED = "UNAUTHORIZED";
 	public static final String FORBIDDEN = "FORBIDDEN";
 	public static final String CONFLICT = "CONFLICT";

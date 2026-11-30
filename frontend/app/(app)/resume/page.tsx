@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 
 import { ResumeManager } from "@/components/resume/resume-manager";
+import { ResumeReadiness } from "@/components/resume/resume-readiness";
 
 export const metadata: Metadata = {
   title: "Resume",
 };
 
 export default function ResumePage() {
-  return <ResumeManager />;
+  return <div className="space-y-6"><ResumeManager /><ResumeReadiness /></div>;
 }

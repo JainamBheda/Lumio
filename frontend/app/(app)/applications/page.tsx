@@ -1,44 +1,15 @@
-import type { Metadata } from "next";
-
-import { SectionPlaceholder } from "@/components/app/section-placeholder";
-
-export const metadata: Metadata = {
-  title: "Applications",
-};
-
-export default function ApplicationsPage() {
-  return (
-    <SectionPlaceholder
-      title="Applications"
-      description="Application tracking will be owned by the candidate and connected to source-backed roles. This preview contains no application records."
-      planned={[
-        {
-          title: "Candidate ownership",
-          description:
-            "Every read and write will be scoped to the signed-in account.",
-        },
-        {
-          title: "Clear stages",
-          description:
-            "Stages will describe workflow state without implying a response from an employer.",
-        },
-        {
-          title: "Reminder boundary",
-          description:
-            "Reminders will help candidates follow up; they will not send messages automatically.",
-        },
-        {
-          title: "No status claims",
-          description:
-            "No sample submission, interview, offer, or rejection is represented here.",
-        },
-      ]}
-      table={{
-        title: "Planned application table",
-        description:
-          "Column labels only. There are no applications in the foundation preview.",
-        columns: ["Role", "Stage", "Submitted", "Next step", "Owner"],
-      }}
-    />
-  );
+"use client";
+import { useCallback,useEffect,useState } from "react";
+import Link from "next/link";
+import { applications,updateApplication,deleteApplication,type Application,type AppStage } from "@/lib/career-api";
+import { PageHeader } from "@/components/common/page-header"; import { LoadingPanel } from "@/components/common/loading-panel"; import { ErrorState } from "@/components/common/error-state";
+import { Button } from "@/components/ui/button"; import { Card,CardContent,CardDescription,CardHeader,CardTitle } from "@/components/ui/card";
+const stages:AppStage[]=["SAVED","APPLIED","INTERVIEW","OFFER","REJECTED","WITHDRAWN"];
+export default function ApplicationsPage(){
+ const [items,setItems]=useState<Application[]>([]);const [loading,setLoading]=useState(true);const [error,setError]=useState("");const [pending,setPending]=useState<string>();
+ const load=useCallback(async()=>{setLoading(true);try{setItems(await applications());setError("");}catch(e){setError(e instanceof Error?e.message:"Couldn't load applications.");}finally{setLoading(false);}},[]);useEffect(()=>{const timer=setTimeout(()=>void load(),0);return()=>clearTimeout(timer);},[load]);
+ async function change(item:Application,stage:AppStage){setPending(item.id);try{const saved=await updateApplication(item.id,stage);setItems(curr=>curr.map(v=>v.id===item.id?saved:v));setError("");}catch(e){setError(e instanceof Error?e.message:"Couldn't update stage.");}finally{setPending(undefined);}}
+ async function remove(item:Application){setPending(item.id);try{await deleteApplication(item.id);setItems(curr=>curr.filter(v=>v.id!==item.id));}catch(e){setError(e instanceof Error?e.message:"Couldn't remove application.");}finally{setPending(undefined);}}
+ return <div className="space-y-6"><PageHeader eyebrow="Your progress" title="Applications" description="Track the stages you control. Each change is recorded in your application history." actions={<Button asChild variant="outline"><Link href="/jobs">Find jobs</Link></Button>}/>
+ {error?<ErrorState title="Application update failed" description={error} retry={<Button variant="outline" onClick={()=>void load()}>Refresh</Button>}/>:null}{loading?<LoadingPanel/>:items.length===0?<Card><CardHeader><CardTitle>No applications tracked</CardTitle><CardDescription>Open a job and choose Track application to add it here.</CardDescription></CardHeader><CardContent><Button asChild><Link href="/jobs">Browse jobs</Link></Button></CardContent></Card>:<section className="grid gap-4">{items.map(item=><Card key={item.id}><CardHeader><CardTitle><Link className="hover:underline" href={`/jobs/${item.job.job.id}`}>{item.job.job.title}</Link></CardTitle><CardDescription>{item.job.job.company}{item.appliedAt?` · Applied ${new Date(item.appliedAt).toLocaleDateString()}`:""}</CardDescription></CardHeader><CardContent className="space-y-4"><div className="flex flex-wrap items-end gap-3"><label className="grid gap-1 text-sm">Stage<select aria-label={`Stage for ${item.job.job.title}`} disabled={pending===item.id} className="h-9 rounded-lg border border-input bg-background px-3" value={item.stage} onChange={e=>void change(item,e.target.value as AppStage)}>{stages.map(s=><option key={s} value={s}>{s.replaceAll("_"," ")}</option>)}</select></label><Button variant="destructive" disabled={pending===item.id} onClick={()=>void remove(item)}>Remove</Button></div><details className="text-sm"><summary className="cursor-pointer font-medium">Stage history ({item.history.length})</summary><ul className="mt-2 space-y-2">{item.history.map(event=><li key={event.id} className="text-muted-foreground">{event.toStage.replaceAll("_"," ")} · {new Date(event.createdAt).toLocaleString()}{event.note?` · ${event.note}`:""}</li>)}</ul></details></CardContent></Card>)}</section>}</div>;
 }
