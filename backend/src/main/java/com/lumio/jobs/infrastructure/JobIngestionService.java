@@ -21,6 +21,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.lumio.jobs.domain.JobListing;
+import com.lumio.jobs.domain.JobNormalizationService;
+import com.lumio.jobs.domain.JobNormalizationService.NormalizedJob;
 import com.lumio.jobs.domain.JobSourceType;
 import com.lumio.company.api.CompanyDirectoryService;
 import tools.jackson.databind.JsonNode;
@@ -32,10 +34,14 @@ public class JobIngestionService {
 	private static final Logger log=LoggerFactory.getLogger(JobIngestionService.class);
 	private final String configuredSources;
 	private final CompanyDirectoryService companies; private final JobSourceRepository sources; private final JobRepository jobs;
+	private final JobSourceReferenceRepository references; private final JobNormalizationService normalization;
+	private final JobDeduplicationService deduplication;
 	private final ObjectMapper mapper; private final HttpClient http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
 	public JobIngestionService(@Value("${lumio.jobs.sources:}") String configuredSources, CompanyDirectoryService companies,
-			JobSourceRepository sources, JobRepository jobs, ObjectMapper mapper) {
-		this.configuredSources=configuredSources; this.companies=companies; this.sources=sources; this.jobs=jobs; this.mapper=mapper;
+			JobSourceRepository sources, JobRepository jobs, JobSourceReferenceRepository references,
+			JobNormalizationService normalization, JobDeduplicationService deduplication, ObjectMapper mapper) {
+		this.configuredSources=configuredSources; this.companies=companies; this.sources=sources; this.jobs=jobs;
+		this.references=references; this.normalization=normalization; this.deduplication=deduplication; this.mapper=mapper;
 	}
 	@Scheduled(fixedDelayString="${lumio.jobs.sync-delay-ms:21600000}", initialDelayString="${lumio.jobs.initial-delay-ms:15000}")
 	@Transactional public void scheduledSync() { syncConfigured(); }
@@ -57,15 +63,40 @@ public class JobIngestionService {
 			List<JobListing> listings=fetch(type, boardId); Instant now=Instant.now(); Set<String> seen=new HashSet<>();
 			for (JobListing listing:listings) {
 				if (listing.externalId()==null || listing.externalId().isBlank() || listing.title()==null || listing.title().isBlank() || !safeUrl(listing.applyUrl())) continue;
-				seen.add(listing.externalId());
-				JobEntity current=jobs.findBySourceIdAndExternalId(source.id(),listing.externalId()).orElse(null);
-				if (current==null) jobs.save(new JobEntity(UUID.randomUUID(), company.id(), source.id(), listing.externalId(), clean(listing.title(),240),
-					clean(listing.location(),240), clean(listing.workMode(),24), clean(listing.employmentType(),32), clean(listing.description(),100000),
-					listing.applyUrl(), safeUrl(listing.sourceUrl())?listing.sourceUrl():listing.applyUrl(), listing.publishedAt(), now));
-				else current.refresh(clean(listing.title(),240),clean(listing.location(),240),clean(listing.workMode(),24),clean(listing.employmentType(),32),
-					clean(listing.description(),100000),listing.applyUrl(),safeUrl(listing.sourceUrl())?listing.sourceUrl():listing.applyUrl(),listing.publishedAt(),now);
+				String externalId=clean(listing.externalId(),240); seen.add(externalId);
+				String title=clean(listing.title(),240), location=clean(listing.location(),240);
+				String description=normalization.normalizeDescription(clean(listing.description(),100000));
+				String originalUrl=safeUrl(listing.sourceUrl())?listing.sourceUrl():listing.applyUrl();
+				NormalizedJob normalized=normalization.normalize(title,companyName,location,description,listing.applyUrl());
+				JobDeduplicationService.Decision decision=deduplication.decide(source.id(),externalId,normalized);
+				log.info("Job deduplication decision (provider={}, action={}, evidence={})",type,decision.action(),decision.evidence());
+				JobEntity canonical;
+				if (decision.action()==JobDeduplicationService.Action.CREATE || decision.action()==JobDeduplicationService.Action.NEEDS_REVIEW) {
+					String dedupStatus=decision.action()==JobDeduplicationService.Action.NEEDS_REVIEW?"NEEDS_REVIEW":"CONFIRMED";
+					canonical=jobs.save(new JobEntity(UUID.randomUUID(),company.id(),source.id(),externalId,title,location,
+						clean(listing.workMode(),24),clean(listing.employmentType(),32),description,listing.applyUrl(),originalUrl,
+						listing.publishedAt(),now,normalized,dedupStatus));
+					if (decision.action()==JobDeduplicationService.Action.NEEDS_REVIEW)
+						log.info("Job listing stored for review (provider={}, reason={})",type,decision.evidence());
+				} else {
+					canonical=jobs.findById(decision.canonicalJobId()).orElseThrow();
+					if (canonical.sourceId().equals(source.id()) && canonical.externalId().equals(externalId))
+						canonical.refresh(title,location,clean(listing.workMode(),24),clean(listing.employmentType(),32),description,
+							listing.applyUrl(),originalUrl,listing.publishedAt(),now,normalized);
+					else canonical.markVerified(now);
+				}
+				JobSourceReferenceEntity reference=references.findBySourceIdAndExternalId(source.id(),externalId).orElse(null);
+				if(reference==null) references.save(new JobSourceReferenceEntity(UUID.randomUUID(),canonical.id(),source.id(),externalId,
+					originalUrl,normalized.canonicalUrl(),listing.publishedAt(),now));
+				else reference.refresh(normalized.canonicalUrl(),listing.publishedAt(),now);
 			}
-			for (JobEntity job:jobs.findByCompanyId(company.id())) if (job.sourceId().equals(source.id()) && "ACTIVE".equals(job.status()) && !seen.contains(job.externalId())) job.close();
+			for (JobSourceReferenceEntity reference:references.findBySourceIdAndStatus(source.id(),"ACTIVE")) {
+				if (!seen.contains(reference.externalId())) {
+					reference.close();
+					if (references.countByJobIdAndStatus(reference.jobId(),"ACTIVE")==0)
+						jobs.findById(reference.jobId()).ifPresent(JobEntity::close);
+				}
+			}
 			source.synced(now);
 		} catch (Exception exception) {
 			source.failed(exception.getClass().getSimpleName());
@@ -98,7 +129,7 @@ public class JobIngestionService {
 		return result;
 	}
 	private static String text(JsonNode node,String name) { JsonNode value=node.path(name); return value.isMissingNode()||value.isNull()?"":value.asString(""); }
-	private static String html(String value) { return value.replaceAll("(?is)<(script|style)[^>]*>.*?</\\1>"," ").replaceAll("(?s)<[^>]*>"," ").replace("&nbsp;"," ").replace("&amp;","&").replace("&lt;","<").replace("&gt;",">").replaceAll("\\s+"," ").strip(); }
+	private String html(String value) { return normalization.normalizeDescription(value); }
 	private static String normalizeWork(String value) { String v=value.toUpperCase(Locale.ROOT); return v.contains("REMOTE")?"REMOTE":v.contains("HYBRID")?"HYBRID":v.contains("ONSITE")||v.contains("ON_SITE")?"ONSITE":"UNKNOWN"; }
 	private static String normalizeEmployment(String value) { String v=value.toUpperCase(Locale.ROOT); return v.contains("INTERN")?"INTERNSHIP":v.contains("FULL")?"FULL_TIME":v.contains("CONTRACT")?"CONTRACT":v.contains("PART")?"PART_TIME":v.isBlank()?"UNKNOWN":"OTHER"; }
 	private static String segment(String value) { return java.net.URLEncoder.encode(value,java.nio.charset.StandardCharsets.UTF_8); }

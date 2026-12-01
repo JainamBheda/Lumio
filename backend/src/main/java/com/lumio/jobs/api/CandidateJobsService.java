@@ -16,21 +16,25 @@ import com.lumio.company.api.CompanyDirectoryService;
 import com.lumio.profile.api.CandidateProfileService;
 import com.lumio.matching.api.MatchService;
 import com.lumio.jobs.analysis.JobDescriptionAnalysisService;
+import com.lumio.jobs.domain.JobNormalizationService;
 import tools.jackson.databind.JsonNode;
 
 @Service
 public class CandidateJobsService {
 	private final JobRepository jobs; private final CompanyDirectoryService companies; private final JobSourceRepository sources;
+	private final JobSourceReferenceRepository sourceReferences;
 	private final SavedJobRepository saved; private final AccountIdentityService identity; private final CandidateProfileService profiles;
 	private final MatchService matching;
 	private final JobDescriptionAnalysisService analysis;
+	private final JobNormalizationService normalization;
 	public CandidateJobsService(JobRepository jobs,CompanyDirectoryService companies,JobSourceRepository sources,SavedJobRepository saved,
-			AccountIdentityService identity,CandidateProfileService profiles,MatchService matching,JobDescriptionAnalysisService analysis) { this.jobs=jobs;this.companies=companies;this.sources=sources;this.saved=saved;this.identity=identity;this.profiles=profiles;this.matching=matching;this.analysis=analysis; }
+			AccountIdentityService identity,CandidateProfileService profiles,MatchService matching,JobDescriptionAnalysisService analysis,
+			JobNormalizationService normalization, JobSourceReferenceRepository sourceReferences) { this.jobs=jobs;this.companies=companies;this.sources=sources;this.saved=saved;this.identity=identity;this.profiles=profiles;this.matching=matching;this.analysis=analysis;this.normalization=normalization;this.sourceReferences=sourceReferences; }
 	@Transactional(readOnly=true)
 	public List<JobResponses.JobCard> search(String email,String query,String location,String employmentType,String workMode) {
 		UUID owner=identity.requireUserId(email); var profile=profiles.get(email); JsonNode facts=profiles.getVerifiedResumeFacts(email);
-		return deduplicate(jobs.findVisibleByStatusOrderByLastVerifiedAtDesc("ACTIVE", owner).stream().filter(job->matches(job,query,location,employmentType,workMode)).toList())
-			.stream().map(job->card(job,owner,profile,facts)).toList();
+		return jobs.findVisibleByStatusOrderByLastVerifiedAtDesc("ACTIVE", owner).stream().filter(job->matches(job,query,location,employmentType,workMode))
+			.map(job->card(job,owner,profile,facts)).toList();
 	}
 	@Transactional(readOnly=true)
 	public JobResponses.JobDetail detail(String email,UUID id) {
@@ -47,7 +51,7 @@ public class CandidateJobsService {
 	@Transactional(readOnly=true)
 	public List<JobResponses.JobCard> saved(String email) {
 		UUID owner=identity.requireUserId(email); var profile=profiles.get(email); JsonNode facts=profiles.getVerifiedResumeFacts(email);
-		var active=deduplicate(jobs.findVisibleByStatusOrderByLastVerifiedAtDesc("ACTIVE",owner)).stream().collect(java.util.stream.Collectors.toMap(JobEntity::id,j->j));
+		var active=jobs.findVisibleByStatusOrderByLastVerifiedAtDesc("ACTIVE",owner).stream().collect(java.util.stream.Collectors.toMap(JobEntity::id,j->j));
 		return saved.findByIdUserIdOrderByCreatedAtDesc(owner).stream().map(s->active.get(s.jobId()))
 			.filter(java.util.Objects::nonNull).map(j->card(j,owner,profile,facts)).toList();
 	}
@@ -64,8 +68,12 @@ public class CandidateJobsService {
 		String sourceBoard=owner+"-"+UUID.randomUUID();
 		JobSourceEntity source=sources.save(new JobSourceEntity(sourceId,company.id(),owner,sourceBoard));
 		java.time.Instant now=java.time.Instant.now();
+		var normalized=normalization.normalize(title,companyName,location,description,request.url());
+		String externalId="user-"+UUID.randomUUID();
 		JobEntity job=jobs.save(new JobEntity(UUID.randomUUID(),company.id(),source.id(),owner,
-			"user-"+UUID.randomUUID(),title,location,mode,type,description,request.url().strip(),request.url().strip(),null,now));
+			externalId,title,location,mode,type,description,request.url().strip(),request.url().strip(),null,now,normalized,"CONFIRMED"));
+		sourceReferences.save(new JobSourceReferenceEntity(UUID.randomUUID(),job.id(),source.id(),externalId,
+			request.url().strip(),normalized.canonicalUrl(),null,now));
 		return card(job,owner,profiles.get(email),profiles.getVerifiedResumeFacts(email));
 	}
 	private static String required(String value,int max){if(value==null||value.isBlank()||value.strip().length()>max)throw invalidImport();return value.strip();}
@@ -95,10 +103,6 @@ public class CandidateJobsService {
 		if(type!=null&&!type.isBlank()&&!type.equalsIgnoreCase(j.employmentType()))return false;
 		return mode==null||mode.isBlank()||mode.equalsIgnoreCase(j.workMode());
 	}
-	private List<JobEntity> deduplicate(List<JobEntity> source){var unique=new java.util.LinkedHashMap<String,JobEntity>();
-		for(JobEntity job:source){String company=companies.name(job.companyId()).toLowerCase(Locale.ROOT);
-			String key=(job.ownerUserId()==null?"public":job.ownerUserId().toString())+"|"+company+"|"+job.title().toLowerCase(Locale.ROOT).replaceAll("\\s+"," ").strip()+"|"+(job.location()==null?"":job.location().toLowerCase(Locale.ROOT).replaceAll("\\s+"," ").strip());unique.putIfAbsent(key,job);}
-		return List.copyOf(unique.values());}
 	private static ApiException notFound(){return new ApiException(HttpStatus.NOT_FOUND.value(),ErrorCodes.NOT_FOUND,"Job not found","The requested job is unavailable.");}
 	private static ApiException invalidImport(){return new ApiException(400,ErrorCodes.VALIDATION_FAILED,"Invalid job details","Enter a valid public job URL and review the required listing details.");}
 	public record JobImportRequest(String url,String title,String company,String location,String employmentType,String workMode,String description) { }

@@ -53,7 +53,7 @@ class IdentitySchemaMigrationIT {
 				SELECT version FROM flyway_schema_history
 				WHERE success = true
 				ORDER BY installed_rank
-				""")).contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10");
+				""")).contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
 	}
 
 	@Test
@@ -64,7 +64,7 @@ class IdentitySchemaMigrationIT {
 				WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
 				ORDER BY table_name
 				""")).containsExactly("ai_usage", "application_events", "application_reminders", "applications", "auth_tokens", "candidate_feedback", "candidate_profiles", "companies",
-					"external_identities", "flyway_schema_history", "job_sources", "jobs", "oidc_link_requests", "outreach_drafts",
+					"external_identities", "flyway_schema_history", "job_source_references", "job_sources", "jobs", "oidc_link_requests", "outreach_drafts",
 					"public_hiring_contacts", "resume_extractions", "resume_storage_cleanup", "resume_upload_intents", "resumes", "saved_jobs", "users");
 	}
 
@@ -72,6 +72,9 @@ class IdentitySchemaMigrationIT {
 	void careerWorkspaceTablesKeepSourceAndCandidateOwnershipMetadata() throws SQLException {
 		assertThat(columns("jobs").keySet()).contains("source_id", "external_id", "apply_url", "source_url", "owner_user_id", "first_seen_at", "last_verified_at", "status");
 		assertThat(indexNames("jobs")).contains("jobs_source_id_external_id_key", "idx_jobs_active_title", "idx_jobs_freshness");
+		assertThat(columns("jobs").keySet()).contains("normalized_title", "normalized_company", "normalized_location", "normalized_description", "canonical_url", "content_fingerprint", "deduplication_status");
+		assertThat(columns("job_source_references").keySet()).contains("job_id", "source_id", "external_id", "original_url", "canonical_url", "first_seen_at", "last_verified_at", "status");
+		assertThat(indexNames("job_source_references")).contains("job_source_references_source_id_external_id_key", "idx_job_source_refs_job", "idx_job_source_refs_canonical_url");
 		assertThat(columns("applications").keySet()).contains("user_id", "job_id", "stage", "applied_at", "notes");
 		assertThat(primaryKeyColumns("saved_jobs")).containsExactly("user_id", "job_id");
 		assertThat(columns("outreach_drafts").keySet()).contains("user_id", "job_id", "content", "ai_consent_at", "ai_model", "prompt_version");
