@@ -1,0 +1,14 @@
+package com.lumio.jobs.api;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+/** Public operational boundary used by admin adapters. */
+public interface IngestionOperations {
+	UUID trigger(UUID sourceId);
+	UUID retry(UUID runId);
+	List<RunSummary> list(UUID sourceId,String status,Instant from,Instant to,int page,int size);
+	RunSummary get(UUID id);
+	public record RunSummary(UUID id,UUID sourceId,String sourceName,String triggerType,String status,Instant startedAt,Instant completedAt,Long durationMs,int discovered,int processed,int created,int updated,int skipped,int failed,int retryCount,int maxRetries,String errorSummary) {}
+}

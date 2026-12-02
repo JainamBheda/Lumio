@@ -22,6 +22,7 @@ public class JobSourceEntity {
 	@Column(nullable=false) private boolean enabled;
 	@Column(name="last_synced_at") private Instant lastSyncedAt;
 	@Column(name="last_error", length=300) private String lastError;
+	@Column(name="ingestion_interval_seconds", nullable=false) private int ingestionIntervalSeconds=21600;
 	@CreationTimestamp @Column(name="created_at",nullable=false,updatable=false) private Instant createdAt;
 	protected JobSourceEntity() { }
 	public JobSourceEntity(UUID id, UUID companyId, JobSourceType provider, String boardId, boolean termsReviewed) {
@@ -38,4 +39,6 @@ public class JobSourceEntity {
 	public Instant lastSyncedAt() { return lastSyncedAt; } public String lastError() { return lastError; }
 	public Instant createdAt() { return createdAt; }
 	public void disable() { enabled=false; }
+	public void enable() { enabled=true; }
+	public int ingestionIntervalSeconds() { return ingestionIntervalSeconds; }
 }

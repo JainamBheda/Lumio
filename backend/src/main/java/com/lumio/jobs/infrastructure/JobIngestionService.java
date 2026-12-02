@@ -43,8 +43,7 @@ public class JobIngestionService {
 		this.configuredSources=configuredSources; this.companies=companies; this.sources=sources; this.jobs=jobs;
 		this.references=references; this.normalization=normalization; this.deduplication=deduplication; this.mapper=mapper;
 	}
-	@Scheduled(fixedDelayString="${lumio.jobs.sync-delay-ms:21600000}", initialDelayString="${lumio.jobs.initial-delay-ms:15000}")
-	@Transactional public void scheduledSync() { syncConfigured(); }
+	public void scheduledSync() { syncConfigured(); }
 	public void syncConfigured() {
 		for (String item: configuredSources.split(";")) {
 			String[] fields=item.strip().split("\\|",4);
@@ -53,16 +52,23 @@ public class JobIngestionService {
 			catch (Exception exception) { log.warn("Job source configuration rejected (type={})", fields[0].strip()); }
 		}
 	}
-	@Transactional public void syncSource(UUID id){JobSourceEntity source=sources.findById(id).orElseThrow();if(!source.enabled()||!source.termsReviewed()||source.provider()==JobSourceType.USER_SUBMITTED)return;configureAndSync(source.provider(),source.boardId(),companies.name(source.companyId()));}
+	@Transactional public SyncResult syncSource(UUID id){JobSourceEntity source=sources.findById(id).orElseThrow();if(!source.enabled()||!source.termsReviewed()||source.provider()==JobSourceType.USER_SUBMITTED)return SyncResult.empty(false,null);return configureAndSync(source.provider(),source.boardId(),companies.name(source.companyId()));}
+	@Transactional public void registerSource(JobSourceType type,String boardId,String companyName) {
+		if(boardId.isBlank()||companyName.isBlank()||boardId.length()>180||companyName.length()>200)return;
+		var company=companies.getOrCreate(companyName);
+		sources.findByProviderAndBoardId(type,boardId).orElseGet(()->sources.save(new JobSourceEntity(UUID.randomUUID(),company.id(),type,boardId,true)));
+	}
 	@Transactional
-	public void configureAndSync(JobSourceType type, String boardId, String companyName) {
-		if (boardId.isBlank() || companyName.isBlank() || boardId.length()>180 || companyName.length()>200) return;
+	public SyncResult configureAndSync(JobSourceType type, String boardId, String companyName) {
+		if (boardId.isBlank() || companyName.isBlank() || boardId.length()>180 || companyName.length()>200) return SyncResult.empty(true,"Invalid source configuration");
 		var company=companies.getOrCreate(companyName);
 		JobSourceEntity source=sources.findByProviderAndBoardId(type, boardId).orElseGet(() -> sources.save(new JobSourceEntity(UUID.randomUUID(), company.id(), type, boardId, true)));
+		int[] counts=new int[5];
 		try {
-			List<JobListing> listings=fetch(type, boardId); Instant now=Instant.now(); Set<String> seen=new HashSet<>();
+			List<JobListing> listings=fetch(type, boardId); counts[0]=listings.size(); Instant now=Instant.now(); Set<String> seen=new HashSet<>();
 			for (JobListing listing:listings) {
-				if (listing.externalId()==null || listing.externalId().isBlank() || listing.title()==null || listing.title().isBlank() || !safeUrl(listing.applyUrl())) continue;
+				if (listing.externalId()==null || listing.externalId().isBlank() || listing.title()==null || listing.title().isBlank() || !safeUrl(listing.applyUrl())) { counts[4]++; continue; }
+				counts[1]++;
 				String externalId=clean(listing.externalId(),240); seen.add(externalId);
 				String title=clean(listing.title(),240), location=clean(listing.location(),240);
 				String description=normalization.normalizeDescription(clean(listing.description(),100000));
@@ -72,6 +78,7 @@ public class JobIngestionService {
 				log.info("Job deduplication decision (provider={}, action={}, evidence={})",type,decision.action(),decision.evidence());
 				JobEntity canonical;
 				if (decision.action()==JobDeduplicationService.Action.CREATE || decision.action()==JobDeduplicationService.Action.NEEDS_REVIEW) {
+					counts[2]++;
 					String dedupStatus=decision.action()==JobDeduplicationService.Action.NEEDS_REVIEW?"NEEDS_REVIEW":"CONFIRMED";
 					canonical=jobs.save(new JobEntity(UUID.randomUUID(),company.id(),source.id(),externalId,title,location,
 						clean(listing.workMode(),24),clean(listing.employmentType(),32),description,listing.applyUrl(),originalUrl,
@@ -81,9 +88,10 @@ public class JobIngestionService {
 				} else {
 					canonical=jobs.findById(decision.canonicalJobId()).orElseThrow();
 					if (canonical.sourceId().equals(source.id()) && canonical.externalId().equals(externalId))
-						canonical.refresh(title,location,clean(listing.workMode(),24),clean(listing.employmentType(),32),description,
+						{ canonical.refresh(title,location,clean(listing.workMode(),24),clean(listing.employmentType(),32),description,
 							listing.applyUrl(),originalUrl,listing.publishedAt(),now,normalized);
-					else canonical.markVerified(now);
+						counts[3]++; }
+					else { canonical.markVerified(now); counts[4]++; }
 				}
 				JobSourceReferenceEntity reference=references.findBySourceIdAndExternalId(source.id(),externalId).orElse(null);
 				if(reference==null) references.save(new JobSourceReferenceEntity(UUID.randomUUID(),canonical.id(),source.id(),externalId,
@@ -98,10 +106,15 @@ public class JobIngestionService {
 				}
 			}
 			source.synced(now);
+			return new SyncResult(counts[0],counts[1],counts[2],counts[3],counts[4],0,false,null);
 		} catch (Exception exception) {
-			source.failed(exception.getClass().getSimpleName());
+			source.failed(exception.getMessage()==null?exception.getClass().getSimpleName():exception.getMessage());
 			log.warn("Configured job source sync failed (provider={}, failure={})", type, exception.getClass().getSimpleName());
+			return new SyncResult(counts[0],counts[1],counts[2],counts[3],counts[4],1,true,source.lastError());
 		}
+	}
+	public record SyncResult(int discovered,int processed,int created,int updated,int skipped,int failed,boolean hasFailure,String error) {
+		static SyncResult empty(boolean failed,String error) { return new SyncResult(0,0,0,0,0,failed?1:0,failed,error); }
 	}
 	private List<JobListing> fetch(JobSourceType type,String board) throws Exception {
 		String base=switch(type) {

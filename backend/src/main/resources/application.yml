@@ -92,7 +92,10 @@ lumio:
   jobs:
     sources: ${LUMIO_JOB_SOURCES:}
     initial-delay-ms: ${LUMIO_JOB_SYNC_INITIAL_DELAY_MS:15000}
-    sync-delay-ms: ${LUMIO_JOB_SYNC_DELAY_MS:21600000}
+    sync-delay-ms: ${LUMIO_JOB_SYNC_DELAY_MS:60000}
+    retry-poll-ms: ${LUMIO_JOB_RETRY_POLL_MS:30000}
+    max-retries: ${LUMIO_JOB_MAX_RETRIES:3}
+    lock-seconds: ${LUMIO_JOB_LOCK_SECONDS:21600}
   ai:
     enabled: ${LUMIO_AI_ENABLED:false}
     monthly-quota: ${LUMIO_AI_MONTHLY_QUOTA:20}
@@ -108,7 +111,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,metrics
   endpoint:
     health:
       show-details: never

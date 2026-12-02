@@ -53,7 +53,7 @@ class IdentitySchemaMigrationIT {
 				SELECT version FROM flyway_schema_history
 				WHERE success = true
 				ORDER BY installed_rank
-				""")).contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
+				""")).contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12");
 	}
 
 	@Test
@@ -64,7 +64,7 @@ class IdentitySchemaMigrationIT {
 				WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
 				ORDER BY table_name
 				""")).containsExactly("ai_usage", "application_events", "application_reminders", "applications", "auth_tokens", "candidate_feedback", "candidate_profiles", "companies",
-					"external_identities", "flyway_schema_history", "job_source_references", "job_sources", "jobs", "oidc_link_requests", "outreach_drafts",
+					"external_identities", "flyway_schema_history", "ingestion_runs", "ingestion_source_locks", "job_source_references", "job_sources", "jobs", "oidc_link_requests", "outreach_drafts",
 					"public_hiring_contacts", "resume_extractions", "resume_storage_cleanup", "resume_upload_intents", "resumes", "saved_jobs", "users");
 	}
 
