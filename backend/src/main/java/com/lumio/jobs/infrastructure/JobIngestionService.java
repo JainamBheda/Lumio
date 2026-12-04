@@ -76,7 +76,7 @@ public class JobIngestionService {
 				counts[1]++;
 				String externalId=clean(listing.externalId(),240); seen.add(externalId);
 				String title=clean(listing.title(),240), location=clean(listing.location(),240);
-				String description=normalization.normalizeDescription(clean(listing.description(),100000));
+				String description=normalization.readableDescription(clean(listing.description(),100000));
 				String originalUrl=safeUrl(listing.sourceUrl())?listing.sourceUrl():listing.applyUrl();
 				NormalizedJob normalized=normalization.normalize(title,companyName,location,description,listing.applyUrl());
 				JobDeduplicationService.Decision decision=deduplication.decide(source.id(),externalId,normalized);
@@ -149,7 +149,7 @@ public class JobIngestionService {
 		return result;
 	}
 	private static String text(JsonNode node,String name) { JsonNode value=node.path(name); return value.isMissingNode()||value.isNull()?"":value.asString(""); }
-	private String html(String value) { return normalization.normalizeDescription(value); }
+	private String html(String value) { return normalization.readableDescription(value); }
 	private static String normalizeWork(String value) { String v=value.toUpperCase(Locale.ROOT); return v.contains("REMOTE")?"REMOTE":v.contains("HYBRID")?"HYBRID":v.contains("ONSITE")||v.contains("ON_SITE")?"ONSITE":"UNKNOWN"; }
 	private static String normalizeEmployment(String value) { String v=value.toUpperCase(Locale.ROOT); return v.contains("INTERN")?"INTERNSHIP":v.contains("FULL")?"FULL_TIME":v.contains("CONTRACT")?"CONTRACT":v.contains("PART")?"PART_TIME":v.isBlank()?"UNKNOWN":"OTHER"; }
 	private static String segment(String value) { return java.net.URLEncoder.encode(value,java.nio.charset.StandardCharsets.UTF_8); }

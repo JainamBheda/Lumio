@@ -4,7 +4,11 @@ export type Job = {
   id: string; title: string; company: string; location: string | null; workMode: string;
   employmentType: string; source: string; sourceUrl: string; applyUrl: string;
   publishedAt: string | null; firstSeenAt: string; lastVerifiedAt: string; status: string; saved: boolean;
-  eligibility: string; compatibilityScore: number; compatibilityExplanation: string; matchedSkills: string[]; missingSkills: string[];
+  eligibility: string; compatibilityScore: number | null; compatibilityExplanation: string; matchedSkills: string[]; missingSkills: string[];
+  eligibilityChecks: { rule: string; result: string; stated: boolean; reason: string; evidence: string | null }[];
+  preferenceChecks: { preference: string; result: string; reason: string }[];
+  scoreBreakdown: { name: string; weight: number; percent: number }[]; missingData: string[];
+  skillEvidence: { skill: string; jobEvidence: string; candidateEvidence: string | null }[]; scoreVersion: string;
 };
 export type JobDetail = { job: Job; description: string };
 export type AppStage = "SAVED" | "PREPARING" | "APPLIED" | "ASSESSMENT" | "INTERVIEW" | "OFFER" | "REJECTED" | "WITHDRAWN" | "CLOSED_NO_RESPONSE";
@@ -12,7 +16,7 @@ export type Application = { id: string; stage: AppStage; appliedAt: string | nul
 export type Draft = { id: string; jobId: string; draftType: string; content: string; createdAt: string; updatedAt: string };
 export type Readiness = { title: string; completenessPercent: number; explanation: string; checks: { name: string; weight: number; complete: boolean; status: string; guidance: string }[] };
 export type Reminder = { id: string; applicationId: string; dueAt: string; timezone: string; status: "OPEN" | "SNOOZED" | "COMPLETED"; snoozedUntil: string | null; completedAt: string | null; note: string | null; createdAt: string };
-export type JobAnalysis = { schemaVersion: string; roleFamily: {value:string;evidence:string;confidence:number}|null; seniority:{value:string;evidence:string;confidence:number}|null; experience:{minimumYears:number;maximumYears:number|null;evidence:string;confidence:number}|null; requiredSkills:{value:string;evidence:string;confidence:number}[]; preferredSkills:{value:string;evidence:string;confidence:number}[]; responsibilities:{value:string;evidence:string;confidence:number}[]; education:{value:string;evidence:string;confidence:number}|null; location:{value:string;evidence:string;confidence:number}|null; employmentType:{value:string;evidence:string;confidence:number}|null; salary:{value:string;evidence:string;confidence:number}|null };
+export type JobAnalysis = { schemaVersion: string; roleFamily: {value:string;evidence:string;confidence:number}|null; seniority:{value:string;evidence:string;confidence:number}|null; experience:{minimumYears:number;maximumYears:number|null;evidence:string;confidence:number}|null; requiredSkills:{value:string;evidence:string;confidence:number}[]; preferredSkills:{value:string;evidence:string;confidence:number}[]; mentionedSkills:{value:string;evidence:string;confidence:number}[]; responsibilities:{value:string;evidence:string;confidence:number}[]; education:{value:string;evidence:string;confidence:number}|null; location:{value:string;evidence:string;confidence:number}|null; employmentType:{value:string;evidence:string;confidence:number}|null; salary:{value:string;evidence:string;confidence:number}|null };
 export type UserMetrics = { savedJobs: number; applicationsByStage: Record<string,number>; remindersOpen: number; drafts: number; feedbackSubmitted: number };
 
 async function api<T>(path: string, init: RequestInit = {}): Promise<T> {

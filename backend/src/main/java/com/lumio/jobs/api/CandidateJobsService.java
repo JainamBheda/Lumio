@@ -11,6 +11,8 @@ import org.springframework.transaction.annotation.Transactional;
 import com.lumio.auth.api.AccountIdentityService;
 import com.lumio.common.error.ApiException;
 import com.lumio.common.error.ErrorCodes;
+import com.lumio.common.matching.CandidateFacts;
+import com.lumio.profile.api.CandidateProfileResponses.ProfileResponse;
 import com.lumio.jobs.infrastructure.*;
 import com.lumio.company.api.CompanyDirectoryService;
 import com.lumio.profile.api.CandidateProfileService;
@@ -85,18 +87,40 @@ public class CandidateJobsService {
 		if(normalized.matches("[0-9.]+")||normalized.contains(":")){java.net.InetAddress address=java.net.InetAddress.getByName(normalized);return !address.isAnyLocalAddress()&&!address.isLoopbackAddress()&&!address.isLinkLocalAddress()&&!address.isSiteLocalAddress();}
 		return true;
 	}catch(Exception ignored){return false;}}
-	private JobResponses.JobCard card(JobEntity job,UUID owner,com.lumio.profile.api.CandidateProfileResponses.ProfileResponse p,JsonNode facts) {
-		String company=companies.name(job.companyId());
-		String source=sources.findById(job.sourceId()).map(s->s.provider().name()).orElse("Unknown source");
-		List<String> skills=candidateSkills(facts);var extracted=analysis.analyze(job.title(),job.location(),job.employmentType(),job.description());Integer minYears=extracted.experience()==null?null:extracted.experience().minimumYears();var fit=matching.evaluate(new MatchService.MatchRequest(job.title(),job.description(),job.employmentType(),job.workMode(),p.targetRoles(),p.employmentTypes(),p.preferredWorkModes(),skills,p.experienceBand(),p.graduationYear(),minYears));
-		return new JobResponses.JobCard(job.id(),job.title(),company,job.location(),job.workMode(),job.employmentType(),source,job.sourceUrl(),job.applyUrl(),job.publishedAt(),job.firstSeenAt(),job.lastVerifiedAt(),job.status(),saved.existsByIdUserIdAndIdJobId(owner,job.id()),fit.eligibility(),fit.compatibilityScore(),fit.scoreExplanation(),fit.matchedSkills(),fit.missingSkills());
+	private JobResponses.JobCard card(JobEntity job, UUID owner, ProfileResponse profile, JsonNode facts) {
+		String company = companies.name(job.companyId());
+		String source = sources.findById(job.sourceId()).map(s -> s.provider().name()).orElse("Unknown source");
+		var requirements = analysis.analyze(job.title(), job.location(), job.employmentType(), job.description())
+				.requirements(job.title(), job.location(), job.workMode(), job.employmentType(), job.description());
+		var fit = matching.evaluate(requirements, candidateFacts(profile, facts));
+		return new JobResponses.JobCard(job.id(), job.title(), company, job.location(), job.workMode(),
+				job.employmentType(), source, job.sourceUrl(), job.applyUrl(), job.publishedAt(), job.firstSeenAt(),
+				job.lastVerifiedAt(), job.status(), saved.existsByIdUserIdAndIdJobId(owner, job.id()), fit.eligibility(),
+				fit.score(), fit.explanation(), fit.matchedSkills(), fit.missingSkills(), fit.eligibilityChecks(),
+				fit.preferenceChecks(), fit.scoreBreakdown(), fit.missingData(), fit.skillEvidence(), fit.scoreVersion());
 	}
-	private static List<String> candidateSkills(JsonNode facts) {
-		List<String> values=new ArrayList<>(); JsonNode root=facts.path("data");
-		JsonNode skills=root.path("skills"); if(skills.isArray())skills.forEach(n->{if(n.isTextual()&&!n.asString().isBlank())values.add(n.asString().strip());});
-		JsonNode exp=root.path("experience"); if(exp.isArray())exp.forEach(e->{JsonNode tech=e.path("technologies");if(tech.isArray())tech.forEach(n->{if(n.isTextual()&&!n.asString().isBlank())values.add(n.asString().strip());});});
-		return values.stream().distinct().limit(100).toList();
+
+	/** Only the profile the candidate typed and the resume facts they confirmed take part in matching. */
+	private static CandidateFacts candidateFacts(ProfileResponse profile, JsonNode facts) {
+		JsonNode data = facts.path("data");
+		List<String> applied = new ArrayList<>();
+		data.path("experience").forEach(entry -> addText(applied, entry.path("technologies")));
+		data.path("projects").forEach(entry -> addText(applied, entry.path("technologies")));
+		List<String> listed = new ArrayList<>();
+		addText(listed, data.path("skills"));
+		boolean hasExperience = !data.path("experience").isEmpty() || !data.path("projects").isEmpty();
+		return new CandidateFacts(profile.graduationYear(), profile.degree(), profile.fieldOfStudy(),
+				profile.experienceBand(), profile.location(), profile.targetRoles(), profile.employmentTypes(),
+				profile.preferredWorkModes(), listed.stream().distinct().limit(100).toList(),
+				applied.stream().distinct().limit(100).toList(), hasExperience);
 	}
+
+	private static void addText(List<String> into, JsonNode array) {
+		array.forEach(node -> {
+			if (node.isTextual() && !node.asString().isBlank()) into.add(node.asString().strip());
+		});
+	}
+
 	private static boolean matches(JobEntity j,String q,String loc,String type,String mode) {
 		if(q!=null&&!q.isBlank()){String needle=q.toLowerCase(Locale.ROOT); if(!j.title().toLowerCase(Locale.ROOT).contains(needle)&&!j.description().toLowerCase(Locale.ROOT).contains(needle))return false;}
 		if(loc!=null&&!loc.isBlank()&&(j.location()==null||!j.location().toLowerCase(Locale.ROOT).contains(loc.toLowerCase(Locale.ROOT))))return false;

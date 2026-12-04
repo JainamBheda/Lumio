@@ -18,9 +18,11 @@ public class JobCatalogService {
 	public JobResponses.JobDetail get(UUID id, UUID owner) {
 		JobEntity job=jobs.findVisibleById(id, owner).orElseThrow(JobCatalogService::notFound);
 		var source=sources.findById(job.sourceId()).orElseThrow(JobCatalogService::notFound);
+		var none=com.lumio.common.matching.MatchAssessment.unavailable("match-v2");
 		var card=new JobResponses.JobCard(job.id(), job.title(), companies.name(job.companyId()), job.location(), job.workMode(), job.employmentType(),
 			source.provider().name(), job.sourceUrl(), job.applyUrl(), job.publishedAt(), job.firstSeenAt(), job.lastVerifiedAt(), job.status(), false,
-			"INSUFFICIENT_DATA", 0, "No candidate-specific match estimate is available.", java.util.List.of(), java.util.List.of());
+			none.eligibility(), none.score(), none.explanation(), none.matchedSkills(), none.missingSkills(),
+			none.eligibilityChecks(), none.preferenceChecks(), none.scoreBreakdown(), none.missingData(), none.skillEvidence(), none.scoreVersion());
 		return new JobResponses.JobDetail(card, job.description());
 	}
 	private static ApiException notFound() { return new ApiException(HttpStatus.NOT_FOUND.value(), ErrorCodes.RESOURCE_NOT_FOUND, "Job not found", "The requested job is unavailable."); }

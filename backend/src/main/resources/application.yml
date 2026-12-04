@@ -105,6 +105,15 @@ lumio:
     privacy-reviewed: ${LUMIO_GEMINI_PRIVACY_REVIEWED:false}
     input-cost-per-million: ${LUMIO_GEMINI_INPUT_COST_PER_MILLION:0}
     output-cost-per-million: ${LUMIO_GEMINI_OUTPUT_COST_PER_MILLION:0}
+  matching:
+    # Relative weights of the compatibility estimate. Dimensions without data are left out.
+    weights:
+      skills: ${LUMIO_MATCH_WEIGHT_SKILLS:35}
+      experience: ${LUMIO_MATCH_WEIGHT_EXPERIENCE:20}
+      education: ${LUMIO_MATCH_WEIGHT_EDUCATION:15}
+      role: ${LUMIO_MATCH_WEIGHT_ROLE:15}
+      location: ${LUMIO_MATCH_WEIGHT_LOCATION:10}
+      other: ${LUMIO_MATCH_WEIGHT_OTHER:5}
   admin-emails: ${LUMIO_ADMIN_EMAILS:}
 
 management:

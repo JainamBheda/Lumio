@@ -56,6 +56,28 @@ public class JobNormalizationService {
 		return SPACE.matcher(Normalizer.normalize(cleaned, Normalizer.Form.NFKC)).replaceAll(" ").strip();
 	}
 
+	/**
+	 * Plain text for display and analysis. Unlike {@link #normalizeDescription},
+	 * which feeds identity fingerprints, this keeps paragraphs and list items.
+	 */
+	public String readableDescription(String value) {
+		if (value == null || value.isBlank()) return "";
+		// Some providers send markup with its angle brackets escaped.
+		String text = unescape(value);
+		text = SCRIPT_STYLE.matcher(text).replaceAll(" ");
+		text = text.replaceAll("(?i)<li[^>]*>", "\n• ").replaceAll("(?i)</?(p|div|br|ul|ol|h[1-6]|tr|section)\\b[^>]*>", "\n");
+		text = unescape(TAG.matcher(text).replaceAll(" "));
+		text = Normalizer.normalize(text, Normalizer.Form.NFKC).replace("\r", "\n");
+		return text.lines().map(line -> line.replaceAll("[\\p{Z}\\t]+", " ").strip())
+			.filter(line -> !line.isEmpty() && !line.equals("•"))
+			.collect(java.util.stream.Collectors.joining("\n"));
+	}
+
+	private static String unescape(String value) {
+		return value.replace("&nbsp;", " ").replace("&#160;", " ").replace("&lt;", "<").replace("&gt;", ">")
+			.replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&");
+	}
+
 	/** Returns null for malformed or non-HTTP URLs, preserving callers' validation decision. */
 	public String normalizeUrl(String value) {
 		if (value == null || value.isBlank()) return null;
