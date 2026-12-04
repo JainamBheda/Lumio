@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Suspense } from "react";
 
+import { AccountData } from "@/components/app/account-data";
 import { ReminderSettings } from "@/components/app/reminder-settings";
 import { GoogleLinkCard } from "@/components/auth/google-link-card";
 import { OidcStatusFromSearchParams } from "@/components/auth/oidc-status-from-search-params";
@@ -43,6 +44,7 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
       </Card>
       <GoogleLinkCard />
       <ReminderSettings />
+      <AccountData />
     </div>
   );
 }

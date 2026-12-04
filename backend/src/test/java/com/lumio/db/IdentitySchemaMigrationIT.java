@@ -53,7 +53,7 @@ class IdentitySchemaMigrationIT {
 				SELECT version FROM flyway_schema_history
 				WHERE success = true
 				ORDER BY installed_rank
-				""")).contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14");
+				""")).contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15");
 	}
 
 	@Test
@@ -63,8 +63,8 @@ class IdentitySchemaMigrationIT {
 				FROM information_schema.tables
 				WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
 				ORDER BY table_name
-				""")).containsExactly("ai_usage", "application_events", "application_reminders", "applications", "auth_tokens", "candidate_feedback", "candidate_profiles", "companies",
-					"external_identities", "flyway_schema_history", "ingestion_runs", "ingestion_source_locks", "job_skills", "job_source_audit", "job_source_references", "job_sources", "job_status_history", "jobs", "oidc_link_requests", "outreach_drafts",
+				""")).containsExactly("ai_usage", "application_events", "application_reminders", "applications", "auth_tokens", "candidate_feedback", "candidate_profiles", "companies", "contact_reports",
+					"external_identities", "flyway_schema_history", "ingestion_runs", "ingestion_source_locks", "job_reports", "job_skills", "job_source_audit", "job_source_references", "job_sources", "job_status_history", "jobs", "oidc_link_requests", "outreach_drafts", "product_events",
 					"public_hiring_contacts", "readiness_dismissals", "readiness_rubrics", "reminder_notifications", "reminder_preferences", "resume_extractions", "resume_storage_cleanup", "resume_upload_intents", "resumes", "saved_jobs", "users");
 	}
 

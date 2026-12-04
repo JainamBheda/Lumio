@@ -8,12 +8,13 @@ import com.lumio.jobs.api.JobCatalogService;
 @Service
 public class ApplicationService {
 	private final ApplicationRepository applications; private final ApplicationEventRepository events; private final AccountIdentityService identity; private final JobCatalogService jobs;
-	public ApplicationService(ApplicationRepository a,ApplicationEventRepository e,AccountIdentityService i,JobCatalogService j){applications=a;events=e;identity=i;jobs=j;}
+	private final com.lumio.common.analytics.ProductEvents analytics;
+	public ApplicationService(ApplicationRepository a,ApplicationEventRepository e,AccountIdentityService i,JobCatalogService j,com.lumio.common.analytics.ProductEvents analytics){applications=a;events=e;identity=i;jobs=j;this.analytics=analytics;}
 	@Transactional public ApplicationResponses.Application create(String email,ApplicationRequests.CreateRequest request){
 		UUID owner=identity.requireUserId(email); if(request.jobId()==null)throw invalid(); var existing=applications.findByUserIdAndJobId(owner,request.jobId()); if(existing.isPresent())return response(existing.get());
 		jobs.get(request.jobId(),owner); ApplicationStage stage=request.stage()==null?ApplicationStage.SAVED:request.stage();
 		var entity=new ApplicationEntity(UUID.randomUUID(),owner,request.jobId(),stage,clean(request.notes())); applications.save(entity);
-		events.save(new ApplicationEventEntity(UUID.randomUUID(),entity.id(),null,stage.name(),"Application created.")); return response(entity);
+		events.save(new ApplicationEventEntity(UUID.randomUUID(),entity.id(),null,stage.name(),"Application created.")); analytics.record(owner,com.lumio.common.analytics.ProductEvents.Name.APPLICATION_CREATED); return response(entity);
 	}
 	@Transactional(readOnly=true) public List<ApplicationResponses.Application> list(String email){UUID owner=identity.requireUserId(email);return applications.findByUserIdOrderByUpdatedAtDesc(owner).stream().map(this::response).toList();}
 	@Transactional public ApplicationResponses.Application update(String email,UUID id,ApplicationRequests.UpdateRequest request){

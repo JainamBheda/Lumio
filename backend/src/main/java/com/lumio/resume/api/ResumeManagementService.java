@@ -37,11 +37,13 @@ public class ResumeManagementService {
 	private final ResumeStorageCleanupService cleanup;
 	private final ResumeTextExtractionService extraction;
 	private final ResumeStructuredExtractionService structuredExtraction;
+	private final com.lumio.common.analytics.ProductEvents events;
 
 	public ResumeManagementService(AccountIdentityService identity, ResumeMetadataService metadata,
 			ResumeFileValidator validator, ResumeUploadRateLimiter rateLimiter, ResumeStorageRegistry storage,
 			ResumeStorageCleanupService cleanup, ResumeTextExtractionService extraction,
-			ResumeStructuredExtractionService structuredExtraction) {
+			ResumeStructuredExtractionService structuredExtraction, com.lumio.common.analytics.ProductEvents events) {
+		this.events = events;
 		this.identity = identity;
 		this.metadata = metadata;
 		this.validator = validator;
@@ -87,7 +89,10 @@ public class ResumeManagementService {
 			cleanup.processDue();
 			extraction.process(ownerId, UUID.fromString(response.id()), objectKey, file.extension(), file.content());
 			structuredExtraction.startForOwner(ownerId, metadata.getEntity(ownerId));
-			return metadata.get(ownerId);
+			ResumeResponse stored = metadata.get(ownerId);
+			events.record(ownerId, "COMPLETED".equals(stored.extractionStatus())
+					? com.lumio.common.analytics.ProductEvents.Name.RESUME_PARSED : com.lumio.common.analytics.ProductEvents.Name.RESUME_PARSE_FAILED);
+			return stored;
 		} catch (ApiException exception) {
 			throw exception;
 		} catch (Exception exception) {

@@ -145,7 +145,7 @@ function ApplicationCard({ item, reminders: list, busy, run }: {
         <div className="flex flex-wrap items-end gap-2">
           <label className="grid gap-1">
             Stage
-            <select disabled={busy || item.allowedStages.length === 0} className="h-9 rounded-lg border border-input bg-background px-3" value={item.stage} onChange={(e) => act(() => updateApplication(item.id, e.target.value as AppStage))}>
+            <select aria-label={`Stage for ${job.title}`} disabled={busy || item.allowedStages.length === 0} className="h-9 rounded-lg border border-input bg-background px-3" value={item.stage} onChange={(e) => act(() => updateApplication(item.id, e.target.value as AppStage))}>
               {[item.stage, ...item.allowedStages].map((stage) => <option key={stage} value={stage}>{stageName(stage)}</option>)}
             </select>
           </label>

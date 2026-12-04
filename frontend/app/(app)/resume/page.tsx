@@ -8,5 +8,5 @@ export const metadata: Metadata = {
 };
 
 export default function ResumePage() {
-  return <div className="space-y-6"><ResumeManager /><ResumeReadiness /></div>;
+  return <div className="space-y-6"><ResumeManager /><div className="mx-auto w-full max-w-4xl"><ResumeReadiness /></div></div>;
 }

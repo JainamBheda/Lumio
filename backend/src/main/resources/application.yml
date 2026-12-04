@@ -97,14 +97,22 @@ lumio:
     max-retries: ${LUMIO_JOB_MAX_RETRIES:3}
     lock-seconds: ${LUMIO_JOB_LOCK_SECONDS:21600}
   ai:
+    # AI stays off until the switch, a key and both review flags for the chosen provider are set.
     enabled: ${LUMIO_AI_ENABLED:false}
+    provider: ${LUMIO_AI_PROVIDER:groq}
     monthly-quota: ${LUMIO_AI_MONTHLY_QUOTA:20}
+    monthly-global-limit: ${LUMIO_AI_MONTHLY_GLOBAL_LIMIT:500}
+    monthly-budget-usd: ${LUMIO_AI_MONTHLY_BUDGET_USD:5}
+    input-cost-per-million: ${LUMIO_AI_INPUT_COST_PER_MILLION:0}
+    output-cost-per-million: ${LUMIO_AI_OUTPUT_COST_PER_MILLION:0}
+    groq-api-key: ${LUMIO_GROQ_API_KEY:}
+    groq-model: ${LUMIO_GROQ_MODEL:openai/gpt-oss-120b}
+    groq-data-terms-reviewed: ${LUMIO_GROQ_DATA_TERMS_REVIEWED:false}
+    groq-privacy-reviewed: ${LUMIO_GROQ_PRIVACY_REVIEWED:false}
     gemini-api-key: ${LUMIO_GEMINI_API_KEY:}
     gemini-model: ${LUMIO_GEMINI_MODEL:gemini-3.8-flash}
     data-terms-reviewed: ${LUMIO_GEMINI_DATA_TERMS_REVIEWED:false}
     privacy-reviewed: ${LUMIO_GEMINI_PRIVACY_REVIEWED:false}
-    input-cost-per-million: ${LUMIO_GEMINI_INPUT_COST_PER_MILLION:0}
-    output-cost-per-million: ${LUMIO_GEMINI_OUTPUT_COST_PER_MILLION:0}
   matching:
     # Relative weights of the compatibility estimate. Dimensions without data are left out.
     weights:
@@ -120,7 +128,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health,info
   endpoint:
     health:
       show-details: never

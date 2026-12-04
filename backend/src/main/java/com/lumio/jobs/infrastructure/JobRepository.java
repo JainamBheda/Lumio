@@ -14,5 +14,6 @@ public interface JobRepository extends JpaRepository<JobEntity, UUID> {
 	@Query("select j from JobEntity j where j.id = :id and j.deduplicationStatus = 'CONFIRMED' and (j.ownerUserId is null or j.ownerUserId = :owner)")
 	Optional<JobEntity> findVisibleById(@Param("id") UUID id, @Param("owner") UUID owner);
 	List<JobEntity> findByCompanyId(UUID companyId);
+	long countByOwnerUserId(UUID ownerUserId);
 	List<JobEntity> findByDeduplicationStatusAndStatusAndOwnerUserIdIsNullOrderByFirstSeenAtDesc(String deduplicationStatus, String status);
 }

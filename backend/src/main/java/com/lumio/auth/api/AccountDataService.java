@@ -1,0 +1,114 @@
+package com.lumio.auth.api;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.lumio.auth.domain.EmailAddress;
+import com.lumio.auth.infrastructure.UserAccountRepository;
+import com.lumio.common.error.ApiException;
+import com.lumio.common.error.ErrorCodes;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * Export and deletion of everything held about one account. This reads other
+ * modules' tables directly so that both stay complete in one place: a new table
+ * holding candidate data must be added here.
+ */
+@Service
+public class AccountDataService {
+
+	/** Section name to a query with one parameter, the account id. */
+	private static final Map<String, String> SECTIONS = new LinkedHashMap<>();
+
+	static {
+		SECTIONS.put("account", "SELECT id, email, email_verified_at, created_at FROM users WHERE id=?");
+		SECTIONS.put("externalIdentities", "SELECT provider, created_at FROM external_identities WHERE user_id=?");
+		SECTIONS.put("profile", "SELECT * FROM candidate_profiles WHERE user_id=?");
+		SECTIONS.put("resume", "SELECT original_filename, mime_type, file_size, extraction_status, extracted_text, created_at, updated_at FROM resumes WHERE user_id=?");
+		SECTIONS.put("resumeReviews", "SELECT extraction_status, review_status, extracted_data, review_data, confirmed_data, confirmed_at FROM resume_extractions WHERE owner_id=?");
+		SECTIONS.put("savedJobs", "SELECT s.job_id, j.title, j.source_url, s.created_at FROM saved_jobs s JOIN jobs j ON j.id=s.job_id WHERE s.user_id=?");
+		SECTIONS.put("importedJobs", "SELECT title, location, description, source_url, first_seen_at FROM jobs WHERE owner_user_id=?");
+		SECTIONS.put("applications", "SELECT a.id, j.title, j.source_url, a.stage, a.applied_at, a.notes, a.created_at FROM applications a JOIN jobs j ON j.id=a.job_id WHERE a.user_id=?");
+		SECTIONS.put("applicationHistory", "SELECT e.application_id, e.from_stage, e.to_stage, e.note, e.created_at FROM application_events e JOIN applications a ON a.id=e.application_id WHERE a.user_id=?");
+		SECTIONS.put("reminders", "SELECT application_id, due_at, timezone, status, note, created_at FROM application_reminders WHERE user_id=?");
+		SECTIONS.put("reminderPreferences", "SELECT in_app_enabled, updated_at FROM reminder_preferences WHERE user_id=?");
+		SECTIONS.put("drafts", "SELECT draft_type, subject, content, generator, ai_model, ai_consent_at, created_at FROM outreach_drafts WHERE user_id=?");
+		SECTIONS.put("aiUsage", "SELECT provider, model, feature, status, input_tokens, output_tokens, created_at FROM ai_usage WHERE user_id=?");
+		SECTIONS.put("feedback", "SELECT category, rating, comment, created_at FROM candidate_feedback WHERE user_id=?");
+		SECTIONS.put("jobReports", "SELECT job_id, reason, note, created_at FROM job_reports WHERE user_id=?");
+		SECTIONS.put("contactReports", "SELECT reason, note, created_at FROM contact_reports WHERE user_id=?");
+		SECTIONS.put("dismissedSuggestions", "SELECT item_key, created_at FROM readiness_dismissals WHERE user_id=?");
+		SECTIONS.put("usageEvents", "SELECT name, created_at FROM product_events WHERE user_id=?");
+	}
+
+	private final JdbcTemplate jdbc;
+	private final ObjectMapper mapper;
+	private final UserAccountRepository users;
+	private final PasswordEncoder passwords;
+	private final AuthSessionService sessions;
+
+	public AccountDataService(JdbcTemplate jdbc, ObjectMapper mapper, UserAccountRepository users,
+			PasswordEncoder passwords, AuthSessionService sessions) {
+		this.jdbc = jdbc;
+		this.mapper = mapper;
+		this.users = users;
+		this.passwords = passwords;
+		this.sessions = sessions;
+	}
+
+	@Transactional(readOnly = true)
+	public Map<String, JsonNode> export(String email) {
+		UUID id = account(email).id();
+		Map<String, JsonNode> result = new LinkedHashMap<>();
+		SECTIONS.forEach((name, query) -> {
+			String json = jdbc.queryForObject(
+					"SELECT coalesce(jsonb_agg(to_jsonb(t)), '[]'::jsonb)::text FROM (" + query + ") t", String.class, id);
+			result.put(name, mapper.readTree(json));
+		});
+		return result;
+	}
+
+	/**
+	 * Deletes the account and its data. A password account confirms with the
+	 * password; a Google-only account confirms by typing its email address.
+	 */
+	@Transactional
+	public void delete(String email, String confirmation) {
+		var user = account(email);
+		boolean confirmed = confirmation != null && (user.passwordHash() == null
+				? EmailAddress.normalize(confirmation).equals(user.email())
+				: passwords.matches(confirmation, user.passwordHash()));
+		if (!confirmed) {
+			throw new ApiException(400, ErrorCodes.PASSWORD_MISMATCH, "Not confirmed",
+					"That confirmation does not match this account.");
+		}
+		UUID id = user.id();
+		// Files are removed by the existing storage cleanup queue.
+		jdbc.update("INSERT INTO resume_storage_cleanup(storage_provider, object_key) SELECT storage_provider, object_key "
+				+ "FROM resume_upload_intents WHERE user_id=? ON CONFLICT (object_key) DO NOTHING", id);
+		jdbc.update("DELETE FROM resume_upload_intents WHERE user_id=?", id);
+		// Rows that point at this account's private listings must go before the listings.
+		jdbc.update("DELETE FROM applications WHERE user_id=?", id);
+		jdbc.update("DELETE FROM outreach_drafts WHERE user_id=?", id);
+		jdbc.update("DELETE FROM jobs WHERE owner_user_id=?", id);
+		jdbc.update("DELETE FROM job_sources WHERE owner_user_id=?", id);
+		jdbc.update("UPDATE job_reports SET note=NULL WHERE user_id=?", id);
+		jdbc.update("UPDATE contact_reports SET note=NULL WHERE user_id=?", id);
+		jdbc.update("UPDATE job_source_audit SET actor='deleted account' WHERE actor=?", user.email());
+		jdbc.update("DELETE FROM users WHERE id=?", id);
+		sessions.revokeAll(user.email());
+	}
+
+	private com.lumio.auth.infrastructure.UserAccountEntity account(String email) {
+		return users.findByEmail(email == null ? "" : email)
+				.orElseThrow(() -> new ApiException(401, ErrorCodes.UNAUTHORIZED, "Unauthorized", "Authentication is required."));
+	}
+}

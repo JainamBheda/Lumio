@@ -43,11 +43,12 @@ async function fail(response: Response): Promise<ResumeApiError> {
 }
 async function request(path = "", method = "GET", body?: unknown): Promise<ResumeExtraction> {
   const headers: Record<string, string> = {};
-  if (body !== undefined) {
+  // Every state-changing request needs the token, whether or not it carries a body.
+  if (method !== "GET") {
     try { headers["X-CSRF-TOKEN"] = await getCsrfToken(); }
     catch { throw new ResumeApiError("Your session expired. Sign in again and retry.", 401, "UNAUTHORIZED"); }
-    headers["Content-Type"] = "application/json";
   }
+  if (body !== undefined) headers["Content-Type"] = "application/json";
   const response = await fetch(`${endpoint}${path}`, {
     method, credentials: "include", cache: "no-store", headers,
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),

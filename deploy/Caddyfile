@@ -1,0 +1,12 @@
+{$APP_HOST} {
+	encode gzip
+	reverse_proxy frontend:3000
+}
+
+{$API_HOST} {
+	encode gzip
+	# Operator documentation and process endpoints are not published.
+	@private path /actuator* /api/v1/docs* /api/v1/openapi*
+	respond @private 404
+	reverse_proxy backend:8080
+}

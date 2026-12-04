@@ -342,8 +342,11 @@ class AuthFlowIntegrationIT {
 		}
 
 		mockMvc.perform(postWithCsrf("/api/v1/auth/login",
-				credentials("unknown@example.com", PASSWORD), csrf))
+				credentials("unknown@example.com", PASSWORD), csrf)
+				.header("Origin", "http://localhost:3000"))
 				.andExpect(status().isTooManyRequests())
+				// Without this header a browser reports a network failure instead of the limit.
+				.andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:3000"))
 				.andExpect(header().string("Retry-After", org.hamcrest.Matchers.matchesPattern("\\d+")))
 				.andExpect(jsonPath("$.code").value(ErrorCodes.RATE_LIMITED));
 	}

@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -23,6 +24,7 @@ import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.filter.CorsFilter;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import com.lumio.auth.api.AuthProperties;
@@ -85,6 +87,14 @@ public class SecurityConfig {
 		return source;
 	}
 
+	/** The limiter runs inside the security chain only, not a second time as a servlet filter. */
+	@Bean
+	public FilterRegistrationBean<AuthRateLimitFilter> rateLimitRegistration(AuthRateLimitFilter filter) {
+		FilterRegistrationBean<AuthRateLimitFilter> registration = new FilterRegistrationBean<>(filter);
+		registration.setEnabled(false);
+		return registration;
+	}
+
 	@Bean
 	public SecurityFilterChain securityFilterChain(HttpSecurity http,
 			SecurityContextRepository securityContextRepository,
@@ -93,8 +103,11 @@ public class SecurityConfig {
 			RestAuthenticationEntryPoint authenticationEntryPoint,
 			RestAccessDeniedHandler accessDeniedHandler,
 			GoogleOidcAuthenticationHandler googleOidcHandler,
-			AuthSessionService sessions) throws Exception {
+			AuthSessionService sessions,
+			AuthRateLimitFilter rateLimit) throws Exception {
 		http
+				// After CORS, so a browser on another origin can read a "too many requests" reply.
+				.addFilterAfter(rateLimit, CorsFilter.class)
 				.addFilterAfter(new SessionRevocationFilter(sessions), SecurityContextHolderFilter.class)
 				.csrf(csrf -> csrf.csrfTokenRepository(csrfTokenRepository))
 				.cors(cors -> cors.configurationSource(corsConfigurationSource))

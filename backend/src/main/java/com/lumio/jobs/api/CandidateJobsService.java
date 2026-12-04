@@ -48,6 +48,7 @@ import tools.jackson.databind.JsonNode;
 public class CandidateJobsService {
 
 	public static final int MAX_PAGE_SIZE = 50;
+	static final int MAX_IMPORTS = 200;
 	/** Match-based sorting and filtering read at most this many listings. */
 	static final int MATCH_LIMIT = 3_000;
 
@@ -184,6 +185,10 @@ public class CandidateJobsService {
 	public JobResponses.JobCard importJob(String email, JobImportRequest request) {
 		UUID owner = identity.requireUserId(email);
 		if (!safePublicUrl(request.url())) throw invalidImport();
+		if (jobs.countByOwnerUserId(owner) >= MAX_IMPORTS) {
+			throw new ApiException(429, ErrorCodes.RATE_LIMITED, "Too many imported jobs",
+					"You have reached the limit of imported jobs.");
+		}
 		String title = required(request.title(), 200);
 		String companyName = required(request.company(), 180);
 		String location = optional(request.location(), 200);

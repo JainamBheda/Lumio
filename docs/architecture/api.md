@@ -96,16 +96,17 @@ The metadata response contains the sanitized original filename, type, size, time
 - Applications include `allowedStages` and `canUndo`; `POST /api/v1/applications/{id}/undo` records a new event that reverses the latest change.
 - `GET /api/v1/reminders/notifications` lists due in-app notices, `POST .../{id}/read` dismisses one, and `GET`/`PUT /api/v1/reminders/preferences` turns them off or on. A candidate may hold 100 open reminders and create 30 an hour. Nothing is emailed.
 - `GET /api/v1/auth/me` includes `admin`.
+- Outreach: `GET /api/v1/outreach/options` says whether AI is available, which provider would receive data and how many AI drafts remain. `POST /api/v1/outreach/drafts` takes `{ jobId, draftType, useAi, consent }` with types `EMAIL`, `COVER_LETTER`, `REFERRAL_REQUEST`, `LINKEDIN_NOTE`, `FOLLOW_UP`; without AI, or when AI fails or returns unsupported claims, a template is returned with a `notice`. `POST .../drafts/{id}/regenerate` creates the next version.
+- Contacts: `GET /api/v1/contacts?company=` shows records with confidence of at least 0.6 verified within a year. `POST /api/v1/contacts/{id}/reports`; operators use `/api/v1/contacts/admin` and `/admin/reports`. Removal deletes the record.
+- `POST /api/v1/jobs/{id}/reports` reports a listing; operators resolve under `/api/v1/admin/job-reports`.
+- `GET /api/v1/account/export` and `POST /api/v1/account/delete` with `{ confirmation }` (password, or email for Google-only accounts).
 - `GET` and `POST /api/v1/applications` list and create candidate-owned records. `PUT` and `DELETE /api/v1/applications/{id}` update an allowed stage or remove a record. Stage changes are retained in application history.
 - `/api/v1/reminders` supports candidate-owned in-app reminder creation, listing, snoozing, completion, and deletion. Email notifications are not sent.
-- `GET` and `POST /api/v1/outreach/drafts` list drafts and request Gemini generation. `PUT` and `DELETE /api/v1/outreach/drafts/{id}` edit or remove drafts. Generation requires per-request consent, a Gemini key, and reviewed provider data and privacy terms. The API never sends a message.
-- `GET /api/v1/contacts?company=...` returns verified public records with source URLs. `POST /api/v1/contacts/admin` records contact details only for allowlisted operators after explicit verification.
 - `POST /api/v1/feedback` accepts a candidate-owned match rating. `GET /api/v1/metrics/me` returns only the signed-in candidate's workspace totals.
 - `GET /api/v1/admin/job-sources/needs-review` lists public listings held back as possible duplicates; `POST .../needs-review/{jobId}/approve` shows one to candidates. Candidate-submitted listings never take part in provider deduplication.
 - Source management under `/api/v1/admin/job-sources`: `GET` (health), `POST` (create), `PUT /{id}`, `POST /import-registry`, `POST /{id}/verify` (one fetch, nothing stored), `POST /{id}/review` (`APPROVED` needs a note of at least 20 characters), `POST /{id}/sync`, `POST /{id}/enable`, `POST /{id}/disable`, `GET /{id}/audit`. Only approved, enabled sources are ingested. See [job-sources.md](../job-sources.md).
 - `/api/v1/admin/job-sources` and `/api/v1/admin/metrics` require `LUMIO_ADMIN_EMAILS`. Source operations never include candidate-submitted listings.
 - `LUMIO_JOB_SOURCES` configures semicolon-separated `PROVIDER|board-id|company-name|terms-reviewed` entries for `GREENHOUSE`, `LEVER`, or `ASHBY`. Entries sync only when the last field is `true`; no companies or jobs are preloaded.
-- AI generation requires `LUMIO_AI_ENABLED=true`, provider review flags, and per-request consent. `LUMIO_AI_MONTHLY_QUOTA` limits successful generation requests per candidate over a rolling 30-day period. Configure token rates to estimate cost; the default estimate is zero.
 
 ## Standard error response
 

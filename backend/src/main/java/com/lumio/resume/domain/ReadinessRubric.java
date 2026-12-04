@@ -116,7 +116,7 @@ public final class ReadinessRubric {
 		}
 		List<String> weak = bullets.stream().filter(bullet -> !specific(bullet)).toList();
 		int strong = bullets.size() - weak.size();
-		if (strong > 0) notes.positive(strong + " points start with what you did and give some detail.");
+		if (strong > 0) notes.positive(strong + (strong == 1 ? " point starts" : " points start") + " with what you did and gives enough detail.");
 		weak.stream().limit(3).forEach(bullet -> notes.deduct(
 				"Start with an action and say what you built or changed and how. Add a result only if it is true.", bullet));
 		return notes.dimension("Experience and project detail", EVIDENCE, 100 * strong / bullets.size());
