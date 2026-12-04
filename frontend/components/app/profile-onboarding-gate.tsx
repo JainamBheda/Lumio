@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { onboardingRedirect } from "@/lib/profile-onboarding";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,18 +36,22 @@ export function ProfileOnboardingGate({ children }: { children: ReactNode }) {
     return () => { active = false; };
   }, [attempt, router]);
   useEffect(() => {
-    const refresh = () => setAttempt((value) => value + 1);
+    const refresh = (event: Event) => {
+      // Apply completion immediately so navigation after saving is not bounced back.
+      const saved = (event as CustomEvent<{ complete?: boolean } | null>).detail?.complete;
+      if (typeof saved === "boolean") setComplete(saved);
+      setAttempt((value) => value + 1);
+    };
     window.addEventListener("lumio:profile-updated", refresh);
     return () => window.removeEventListener("lumio:profile-updated", refresh);
   }, []);
   useEffect(() => {
     if (status !== "ready") return;
-    if (!complete && pathname !== "/onboarding") router.replace("/onboarding");
-    if (complete && pathname === "/onboarding") router.replace("/dashboard");
+    const target = onboardingRedirect(complete, pathname);
+    if (target) router.replace(target);
   }, [complete, pathname, router, status]);
 
-  const allowed = status === "ready" &&
-    ((complete && pathname !== "/onboarding") || (!complete && pathname === "/onboarding"));
+  const allowed = status === "ready" && onboardingRedirect(complete, pathname) === null;
   if (allowed) return children;
   if (status === "error") {
     return (

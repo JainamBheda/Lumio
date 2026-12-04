@@ -53,10 +53,10 @@ const principles = [
 ] as const;
 
 const previewChecks = [
-  "Responsive marketing and workspace layouts",
-  "Sidebar and mobile navigation for seven workspace sections",
-  "Shared loading, empty, error, and not-found states",
-  "Buttons, forms, cards, tables, and toasts",
+  "Search jobs by location, batch, experience and eligibility",
+  "See why you qualify, with the line from the listing",
+  "Check your resume and fix what was read wrongly",
+  "Track applications and set follow-up reminders",
 ] as const;
 
 export default function Home() {
@@ -78,7 +78,7 @@ export default function Home() {
               href="#principles"
               className="text-sm text-muted-foreground transition-colors hover:text-foreground"
             >
-              Foundation
+              Principles
             </Link>
             <Link
               href="#workspace"
@@ -132,16 +132,13 @@ export default function Home() {
                 <Link href="#foundation">{site.marketing.secondaryCta}</Link>
               </Button>
             </div>
-            <p className="max-w-xl text-xs leading-5 text-muted-foreground">
-              {site.developmentNotice}
-            </p>
           </div>
 
           <Card id="foundation" className="scroll-mt-24 shadow-sm">
             <CardHeader>
-              <CardTitle>What is ready today</CardTitle>
+              <CardTitle>What you can do</CardTitle>
               <CardDescription>
-                Start with role discovery, private resume review, and application tracking.
+                Free for students and fresh graduates.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -209,7 +206,7 @@ export default function Home() {
               id="workspace-heading"
               className="text-2xl font-semibold tracking-tight sm:text-3xl"
             >
-              Seven sections, one consistent shell
+              Everything in one place
             </h2>
             <p className="text-sm leading-6 text-muted-foreground">
               Explore roles, manage your resume, track follow-ups, and review source health.
@@ -217,7 +214,7 @@ export default function Home() {
           </div>
 
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {site.appNav.map((item) => (
+            {site.appNav.filter((item) => item.href !== "/admin").map((item) => (
               <li key={item.href}>
                 <Link
                   href={item.href}
@@ -240,7 +237,7 @@ export default function Home() {
             {site.name}. {site.marketing.footerNote}
           </p>
           <Link href="/dashboard" className="transition-colors hover:text-foreground">
-            Workspace preview
+            Open workspace
           </Link>
         </div>
       </footer>

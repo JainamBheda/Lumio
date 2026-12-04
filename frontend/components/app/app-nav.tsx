@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { getSession } from "@/lib/auth-api";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -48,11 +50,17 @@ export function AppNav({
   className?: string;
 }) {
   const pathname = usePathname();
+  const [admin, setAdmin] = useState(false);
+  useEffect(() => {
+    getSession().then((session) => setAdmin(session.admin === true)).catch(() => setAdmin(false));
+  }, []);
+  // Hiding the link is a convenience; the API enforces access.
+  const sections = site.appNav.filter((item) => item.href !== "/admin" || admin);
 
   return (
     <nav aria-label="Application sections" className={cn("w-full", className)}>
       <ul className="space-y-1">
-        {site.appNav.map((item) => {
+        {sections.map((item) => {
           const active = isActiveSection(pathname, item.href);
 
           return (

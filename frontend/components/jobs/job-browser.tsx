@@ -1,28 +1,185 @@
 "use client";
+
 import Link from "next/link";
-import type { FormEvent } from "react";
-import { useCallback, useEffect, useState } from "react";
-import { BookmarkIcon, SearchIcon } from "lucide-react";
-import { searchJobs, saveJob, unsaveJob, importJob, type Job } from "@/lib/career-api";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { BookmarkIcon } from "lucide-react";
+
+import { ErrorState } from "@/components/common/error-state";
+import { LoadingPanel } from "@/components/common/loading-panel";
+import { PageHeader } from "@/components/common/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { PageHeader } from "@/components/common/page-header";
-import { LoadingPanel } from "@/components/common/loading-panel";
-import { ErrorState } from "@/components/common/error-state";
+import { importJob, saveJob, searchJobs, unsaveJob, type Job, type JobFilters, type JobPage } from "@/lib/career-api";
+import { activeFilterCount, freshness, pageCount } from "@/lib/job-search";
+import { eligibilityLabel, scoreLabel } from "@/lib/match-labels";
+
+const PAGE_SIZE = 20;
+const initialFilters: JobFilters = { query: "", location: "", employmentType: "", workMode: "", source: "", postedWithinDays: "", experienceMax: "", graduationYear: "", eligibility: "" };
+const selectClass = "h-9 w-full rounded-lg border border-input bg-background px-3 text-sm";
+
+function Select({ label, value, options, onChange }: { label: string; value: string; options: [string, string][]; onChange: (value: string) => void }) {
+  return (
+    <label className="grid gap-1 text-xs text-muted-foreground">
+      {label}
+      <select className={`${selectClass} text-foreground`} value={value} onChange={(event) => onChange(event.target.value)}>
+        {options.map(([option, text]) => <option key={option} value={option}>{text}</option>)}
+      </select>
+    </label>
+  );
+}
 
 export function JobBrowser() {
-  const [items,setItems]=useState<Job[]>([]); const [query,setQuery]=useState(""); const [location,setLocation]=useState(""); const [employmentType,setEmploymentType]=useState(""); const [workMode,setWorkMode]=useState("");
-  const [loading,setLoading]=useState(true); const [error,setError]=useState(""); const [pending,setPending]=useState<string|undefined>();
-  const [importValues,setImportValues]=useState({url:"",title:"",company:"",location:"",description:""});const [importMessage,setImportMessage]=useState("");
-  const load=useCallback(async()=>{setLoading(true);setError("");try{setItems(await searchJobs({query,location,employmentType,workMode}));}catch(e){setError(e instanceof Error?e.message:"Couldn't load jobs.");}finally{setLoading(false);}},[query,location,employmentType,workMode]);
-  useEffect(()=>{const timer=setTimeout(()=>void load(),200);return()=>clearTimeout(timer);},[load]);
-  async function toggle(job:Job){setPending(job.id);try{if(job.saved)await unsaveJob(job.id);else await saveJob(job.id);setItems(curr=>curr.map(item=>item.id===job.id?{...item,saved:!item.saved}:item));}catch(e){setError(e instanceof Error?e.message:"Couldn't update saved job.");}finally{setPending(undefined);}}
-  async function submitImport(event:FormEvent<HTMLFormElement>){event.preventDefault();setPending("import");setImportMessage("");try{await importJob(importValues);setImportValues({url:"",title:"",company:"",location:"",description:""});setImportMessage("Job added to your private workspace. Lumio did not fetch the source page.");await load();}catch(e){setImportMessage(e instanceof Error?e.message:"Couldn't import this listing.");}finally{setPending(undefined);}}
-  return <div className="space-y-6"><PageHeader eyebrow="Job discovery" title="Jobs" description="Explore roles from configured public job boards. Each listing keeps its source and freshness details." actions={<Button asChild variant="outline"><Link href="/jobs/saved">Saved jobs</Link></Button>}/>
-    <Card><CardContent className="grid gap-3 pt-6 sm:grid-cols-2 lg:grid-cols-5"><label className="sr-only" htmlFor="job-query">Search roles</label><div className="relative"><SearchIcon className="absolute left-3 top-2.5 size-4 text-muted-foreground"/><Input id="job-query" className="pl-9" placeholder="Role, skill, or keyword" value={query} onChange={e=>setQuery(e.target.value)}/></div><label className="sr-only" htmlFor="job-location">Location</label><Input id="job-location" placeholder="City or location" value={location} onChange={e=>setLocation(e.target.value)}/><label className="sr-only" htmlFor="job-type">Employment type</label><select id="job-type" className="h-9 rounded-lg border border-input bg-background px-3 text-sm" value={employmentType} onChange={e=>setEmploymentType(e.target.value)}><option value="">Any employment type</option>{[["FULL_TIME","Full time"],["PART_TIME","Part time"],["CONTRACT","Contract"],["INTERNSHIP","Internship"],["OTHER","Other"]].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select><label className="sr-only" htmlFor="job-mode">Work mode</label><select id="job-mode" className="h-9 rounded-lg border border-input bg-background px-3 text-sm" value={workMode} onChange={e=>setWorkMode(e.target.value)}><option value="">Any work mode</option>{[["ONSITE","On-site"],["HYBRID","Hybrid"],["REMOTE","Remote"],["UNKNOWN","Unspecified"]].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select><Button variant="outline" onClick={()=>void load()}>Search</Button></CardContent></Card>
-    <Card><CardHeader><CardTitle>Add a job link</CardTitle><CardDescription>Bring a public listing into your private workspace. Enter the details yourself; Lumio stores the link without fetching the page.</CardDescription></CardHeader><CardContent><form onSubmit={submitImport} className="grid gap-3 sm:grid-cols-2"><Input required type="url" maxLength={2048} aria-label="Public job listing URL" placeholder="https://company.example/jobs/role" value={importValues.url} onChange={e=>setImportValues(v=>({...v,url:e.target.value}))}/><Input required maxLength={200} aria-label="Job title" placeholder="Job title" value={importValues.title} onChange={e=>setImportValues(v=>({...v,title:e.target.value}))}/><Input required maxLength={180} aria-label="Company name" placeholder="Company" value={importValues.company} onChange={e=>setImportValues(v=>({...v,company:e.target.value}))}/><Input maxLength={200} aria-label="Job location" placeholder="Location" value={importValues.location} onChange={e=>setImportValues(v=>({...v,location:e.target.value}))}/><textarea className="min-h-20 rounded-lg border border-input bg-background p-3 text-sm sm:col-span-2" maxLength={12000} aria-label="Job description" placeholder="Optional description copied from the public listing" value={importValues.description} onChange={e=>setImportValues(v=>({...v,description:e.target.value}))}/><div className="flex flex-wrap items-center gap-3 sm:col-span-2"><Button type="submit" disabled={pending==="import"}>{pending==="import"?"Adding…":"Add job"}</Button>{importMessage?<p role="status" className="text-sm text-muted-foreground">{importMessage}</p>:null}</div></form></CardContent></Card>
-    {error?<ErrorState title="Jobs could not be loaded" description={error} retry={<Button variant="outline" onClick={()=>void load()}>Try again</Button>}/>:null}
-    {loading?<LoadingPanel/>:items.length===0?<Card><CardHeader><CardTitle>No jobs available yet</CardTitle><CardDescription>No configured source boards have returned matching listings. Check back after permitted boards are configured and synced.</CardDescription></CardHeader></Card>:<section className="grid gap-4">{items.map(job=><Card key={job.id}><CardHeader><div className="flex flex-wrap items-start justify-between gap-3"><div><CardTitle><Link className="hover:underline" href={`/jobs/${job.id}`}>{job.title}</Link></CardTitle><CardDescription className="mt-1">{job.company}{job.location?` · ${job.location}`:""} · {job.employmentType.replaceAll("_"," ")}</CardDescription></div><Button variant={job.saved?"secondary":"outline"} disabled={pending===job.id} onClick={()=>void toggle(job)} aria-label={`${job.saved?"Remove saved":"Save"} ${job.title}`}><BookmarkIcon aria-hidden="true"/>{job.saved?"Saved":"Save"}</Button></div></CardHeader><CardContent className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm"><span>{job.eligibility.replaceAll("_"," ")}</span><span>Compatibility estimate: {job.compatibilityScore}%</span><span>Source: {job.source}</span><span>Verified {new Date(job.lastVerifiedAt).toLocaleDateString()}</span><a className="text-primary underline" href={job.sourceUrl} target="_blank" rel="noreferrer">Original listing</a></CardContent></Card>)}</section>}
-  </div>;
+  const [filters, setFilters] = useState<JobFilters>(initialFilters);
+  const [sort, setSort] = useState("BEST_MATCH");
+  const [page, setPage] = useState(0);
+  const [result, setResult] = useState<JobPage | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState("");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      setResult(await searchJobs({ ...filters, sort, page, size: PAGE_SIZE }));
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : "Couldn't load jobs.");
+    } finally {
+      setLoading(false);
+    }
+  }, [filters, sort, page]);
+  // A short delay so that typing does not send a request for every key.
+  useEffect(() => {
+    const timer = setTimeout(() => void load(), 300);
+    return () => clearTimeout(timer);
+  }, [load]);
+
+  function change(key: keyof JobFilters, value: string) {
+    setFilters((current) => ({ ...current, [key]: value }));
+    setPage(0);
+  }
+
+  async function toggle(job: Job) {
+    setPending(job.id);
+    try {
+      await (job.saved ? unsaveJob(job.id) : saveJob(job.id));
+      setResult((current) => current && { ...current, items: current.items.map((item) => item.id === job.id ? { ...item, saved: !item.saved } : item) });
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : "Couldn't update saved job.");
+    } finally {
+      setPending("");
+    }
+  }
+
+  const filtered = activeFilterCount(filters);
+  const pages = result ? pageCount(result.total, result.size) : 1;
+
+  return (
+    <div className="space-y-5">
+      <PageHeader eyebrow="Job discovery" title="Jobs" description="Every listing keeps its source and when it was last checked. You apply on the employer's own page." actions={<Button asChild variant="outline"><Link href="/jobs/saved">Saved jobs</Link></Button>} />
+
+      <section aria-label="Search and filters" className="space-y-3">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Input aria-label="Search roles, skills or companies" placeholder="Role, skill or company" value={filters.query} onChange={(event) => change("query", event.target.value)} />
+          <Input aria-label="Location" placeholder="City or location" value={filters.location} onChange={(event) => change("location", event.target.value)} />
+        </div>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <Select label="Eligibility" value={filters.eligibility ?? ""} onChange={(v) => change("eligibility", v)} options={[["", "Any"], ["ELIGIBLE", "Eligible"], ["POTENTIALLY_ELIGIBLE", "Potentially eligible"], ["NOT_ELIGIBLE", "Not eligible"], ["INSUFFICIENT_DATA", "Not enough information"]]} />
+          <Select label="Employment type" value={filters.employmentType ?? ""} onChange={(v) => change("employmentType", v)} options={[["", "Any"], ["FULL_TIME", "Full time"], ["INTERNSHIP", "Internship"], ["PART_TIME", "Part time"], ["CONTRACT", "Contract"], ["UNKNOWN", "Not stated"]]} />
+          <Select label="Work mode" value={filters.workMode ?? ""} onChange={(v) => change("workMode", v)} options={[["", "Any"], ["ONSITE", "On-site"], ["HYBRID", "Hybrid"], ["REMOTE", "Remote"], ["UNKNOWN", "Not stated"]]} />
+          <Select label="Experience asked" value={filters.experienceMax ?? ""} onChange={(v) => change("experienceMax", v)} options={[["", "Any"], ["0", "None or not stated"], ["1", "Up to 1 year"], ["3", "Up to 3 years"], ["5", "Up to 5 years"]]} />
+          <Select label="Your batch" value={filters.graduationYear ?? ""} onChange={(v) => change("graduationYear", v)} options={[["", "Any"], ["2025", "2025"], ["2026", "2026"], ["2027", "2027"], ["2028", "2028"]]} />
+          <Select label="Posted" value={filters.postedWithinDays ?? ""} onChange={(v) => change("postedWithinDays", v)} options={[["", "Any time"], ["1", "Past day"], ["7", "Past week"], ["30", "Past month"]]} />
+          <Select label="Source" value={filters.source ?? ""} onChange={(v) => change("source", v)} options={[["", "Any"], ["GREENHOUSE", "Greenhouse"], ["LEVER", "Lever"], ["ASHBY", "Ashby"], ["USER_SUBMITTED", "Added by you"]]} />
+          <Select label="Sort by" value={sort} onChange={(v) => { setSort(v); setPage(0); }} options={[["BEST_MATCH", "Best match"], ["NEWEST", "Newest"], ["VERIFIED", "Recently checked"], ["TITLE", "Title"]]} />
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+          <p role="status">{result && !loading ? `${result.total} ${result.total === 1 ? "job" : "jobs"}` : "Searching…"}{result?.truncated ? " (match order covers the newest 3,000)" : ""}</p>
+          {filtered ? <Button size="sm" variant="ghost" onClick={() => { setFilters(initialFilters); setPage(0); }}>Clear {filtered} {filtered === 1 ? "filter" : "filters"}</Button> : null}
+        </div>
+      </section>
+
+      {error ? <ErrorState title="Jobs could not be loaded" description={error} retry={<Button variant="outline" onClick={() => void load()}>Try again</Button>} /> : null}
+      {loading ? <LoadingPanel /> : result && result.items.length === 0 ? (
+        <Card><CardHeader>
+          <CardTitle>{filtered ? "No jobs match these filters" : "No jobs yet"}</CardTitle>
+          <CardDescription>{filtered ? "Remove a filter or search for something broader." : "We have no listings to show yet. You can add a job link you found elsewhere below."}</CardDescription>
+        </CardHeader></Card>
+      ) : (
+        <ul className="divide-y rounded-xl border bg-card">
+          {result?.items.map((job) => {
+            const state = freshness(job);
+            return (
+              <li key={job.id} className="flex gap-3 p-4">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <h2 className="font-medium"><Link className="hover:underline" href={`/jobs/${job.id}`}>{job.title}</Link></h2>
+                  <p className="text-sm text-muted-foreground">{[job.company, job.location, job.employmentType === "UNKNOWN" ? "" : job.employmentType.replaceAll("_", " ").toLowerCase()].filter(Boolean).join(" · ")}</p>
+                  <p className="text-sm"><span className="font-medium">{eligibilityLabel(job.eligibility)}</span> · {scoreLabel(job.compatibilityScore)}</p>
+                  <p className={`text-xs ${state.reliable ? "text-muted-foreground" : "text-amber-700 dark:text-amber-300"}`}>{state.label} · {job.source === "USER_SUBMITTED" ? "your link" : job.source.toLowerCase()} · <a className="underline" href={job.sourceUrl} target="_blank" rel="noreferrer">original listing</a></p>
+                </div>
+                <Button size="sm" variant={job.saved ? "secondary" : "outline"} disabled={pending === job.id} onClick={() => void toggle(job)} aria-pressed={job.saved} aria-label={`${job.saved ? "Remove saved" : "Save"} ${job.title}`}>
+                  <BookmarkIcon aria-hidden="true" /><span className="hidden sm:inline">{job.saved ? "Saved" : "Save"}</span>
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {result && pages > 1 ? (
+        <nav aria-label="Result pages" className="flex items-center justify-center gap-3 text-sm">
+          <Button size="sm" variant="outline" disabled={page === 0 || loading} onClick={() => setPage(page - 1)}>Previous</Button>
+          <span>Page {page + 1} of {pages}</span>
+          <Button size="sm" variant="outline" disabled={page + 1 >= pages || loading} onClick={() => setPage(page + 1)}>Next</Button>
+        </nav>
+      ) : null}
+
+      <ImportJob onAdded={() => void load()} />
+    </div>
+  );
+}
+
+const emptyImport = { url: "", title: "", company: "", location: "", description: "" };
+
+function ImportJob({ onAdded }: { onAdded: () => void }) {
+  const [values, setValues] = useState(emptyImport);
+  const [message, setMessage] = useState("");
+  const [pending, setPending] = useState(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPending(true);
+    setMessage("");
+    try {
+      await importJob(values);
+      setValues(emptyImport);
+      setMessage("Added to your private workspace. Lumio did not fetch the page.");
+      onAdded();
+    } catch (problem) {
+      setMessage(problem instanceof Error ? problem.message : "Couldn't import this listing.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <Card><CardContent className="pt-6">
+      <details>
+        <summary className="cursor-pointer font-medium">Add a job you found elsewhere</summary>
+        <p className="mt-2 text-sm text-muted-foreground">Enter the details yourself. Only you can see it.</p>
+        <form onSubmit={submit} className="mt-3 grid gap-3 sm:grid-cols-2">
+          <Input required type="url" maxLength={2048} aria-label="Public job listing URL" placeholder="https://company.example/jobs/role" value={values.url} onChange={(e) => setValues({ ...values, url: e.target.value })} />
+          <Input required maxLength={200} aria-label="Job title" placeholder="Job title" value={values.title} onChange={(e) => setValues({ ...values, title: e.target.value })} />
+          <Input required maxLength={180} aria-label="Company name" placeholder="Company" value={values.company} onChange={(e) => setValues({ ...values, company: e.target.value })} />
+          <Input maxLength={200} aria-label="Job location" placeholder="Location" value={values.location} onChange={(e) => setValues({ ...values, location: e.target.value })} />
+          <textarea className="min-h-20 rounded-lg border border-input bg-background p-3 text-sm sm:col-span-2" maxLength={12000} aria-label="Job description" placeholder="Optional description copied from the listing" value={values.description} onChange={(e) => setValues({ ...values, description: e.target.value })} />
+          <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+            <Button type="submit" disabled={pending}>{pending ? "Adding…" : "Add job"}</Button>
+            {message ? <p role="status" className="text-sm text-muted-foreground">{message}</p> : null}
+          </div>
+        </form>
+      </details>
+    </CardContent></Card>
+  );
 }

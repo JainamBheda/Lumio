@@ -122,7 +122,9 @@ class ResumeApiIntegrationIT {
 				.andExpect(jsonPath("$.fileExtension").value("pdf"))
 				.andExpect(jsonPath("$.extractionStatus").value("MANUAL_REVIEW"))
 				.andExpect(jsonPath("$.extractedText").doesNotExist());
-		mockMvc.perform(get("/api/v1/resume/me/download").with(user(OWNER)))
+		var download = mockMvc.perform(get("/api/v1/resume/me/download").with(user(OWNER))).andReturn();
+		download.getAsyncResult();
+		mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch(download))
 				.andExpect(status().isOk())
 				.andExpect(header().string("Cache-Control", "private, no-store"))
 				.andExpect(header().string("X-Content-Type-Options", "nosniff"))

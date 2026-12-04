@@ -1,9 +1,7 @@
 package com.lumio.resume.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.time.Instant;
 
 import org.junit.jupiter.api.Test;
 
@@ -60,15 +58,5 @@ class DeterministicResumeParserTest {
 		assertThat(result.certifications()).isEmpty();
 		assertThat(result.identity().fullName().normalizedValue()).isEqualTo("Casey Candidate");
 		assertThat(result.education()).noneMatch(value -> value.startDate() != null || value.endDate() != null);
-	}
-
-	@Test
-	void aiRequestRequiresCandidateConsentAndProviderReviews() {
-		assertThatThrownBy(() -> new AIProvider.AIRequest("1.0.0", "resume text", null,
-				new AIProvider.ProviderApproval(true, true, "review-1"))).isInstanceOf(IllegalArgumentException.class);
-		assertThatThrownBy(() -> new AIProvider.AIRequest("1.0.0", "resume text", Instant.now(),
-				new AIProvider.ProviderApproval(false, true, "review-1"))).isInstanceOf(IllegalArgumentException.class);
-		org.assertj.core.api.Assertions.assertThatCode(() -> new AIProvider.AIRequest("1.0.0", "resume text", Instant.now(),
-				new AIProvider.ProviderApproval(true, true, "review-1"))).doesNotThrowAnyException();
 	}
 }

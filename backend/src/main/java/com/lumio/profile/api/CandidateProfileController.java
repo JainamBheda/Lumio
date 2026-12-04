@@ -22,7 +22,15 @@ import jakarta.validation.Valid;
 public final class CandidateProfileController {
 	private final CandidateProfileService service;
 
-	public CandidateProfileController(CandidateProfileService service) { this.service = service; }
+	private final com.lumio.common.analytics.ProductEvents events;
+	private final com.lumio.auth.api.AccountIdentityService identity;
+
+	public CandidateProfileController(CandidateProfileService service, com.lumio.common.analytics.ProductEvents events,
+			com.lumio.auth.api.AccountIdentityService identity) {
+		this.service = service;
+		this.events = events;
+		this.identity = identity;
+	}
 
 	@GetMapping
 	@Operation(summary = "Get the current user's profile and onboarding progress")
@@ -34,7 +42,13 @@ public final class CandidateProfileController {
 	@Operation(summary = "Save the current user's profile and onboarding progress")
 	public ProfileResponse save(@AuthenticationPrincipal UserDetails principal,
 			@Valid @RequestBody SaveProfileRequest request) {
-		return service.save(principal == null ? null : principal.getUsername(), request);
+		String email = principal == null ? null : principal.getUsername();
+		boolean wasComplete = service.get(email).complete();
+		ProfileResponse saved = service.save(email, request);
+		if (!wasComplete && saved.complete()) {
+			events.record(identity.requireUserId(email), com.lumio.common.analytics.ProductEvents.Name.ONBOARDING_COMPLETED);
+		}
+		return saved;
 	}
 
 	@GetMapping("/resume-facts")

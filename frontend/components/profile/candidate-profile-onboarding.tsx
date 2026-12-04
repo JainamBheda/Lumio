@@ -19,6 +19,7 @@ export function CandidateProfileOnboarding() {
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -39,7 +40,8 @@ export function CandidateProfileOnboarding() {
           preferredWorkModes: saved.preferredWorkModes,
           savedStep: saved.savedStep,
         });
-        setStep(saved.savedStep);
+        setEditing(saved.complete);
+        setStep(saved.complete ? 0 : saved.savedStep);
       })
       .catch((reason: unknown) => {
         if (active) setError(reason instanceof Error ? reason.message : "We couldn't load your saved progress.");
@@ -63,8 +65,9 @@ export function CandidateProfileOnboarding() {
     setError(null);
     try {
       const saved = await saveCandidateProfile({ ...profile, savedStep: nextStep });
-      window.dispatchEvent(new Event("lumio:profile-updated"));
-      if (!finish || !saved.complete) setStep(nextStep);
+      window.dispatchEvent(new CustomEvent("lumio:profile-updated", { detail: { complete: saved.complete } }));
+      if (finish && saved.complete) router.push("/dashboard");
+      else setStep(nextStep);
       setProfile((current) => ({ ...current, savedStep: nextStep }));
     } catch (reason: unknown) {
       if (reason instanceof ProfileApiError && Object.keys(reason.fieldErrors).length) {
@@ -108,8 +111,8 @@ export function CandidateProfileOnboarding() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <header className="space-y-2">
-        <p className="text-sm font-medium text-brand">Candidate onboarding</p>
-        <h1 className="font-heading text-2xl font-semibold">Build your candidate profile</h1>
+        <p className="text-sm font-medium text-brand">{editing ? "Your profile" : "Candidate onboarding"}</p>
+        <h1 className="font-heading text-2xl font-semibold">{editing ? "Edit your candidate profile" : "Build your candidate profile"}</h1>
         <p className="text-sm text-muted-foreground">Your profile helps organize relevant roles. You can update it later.</p>
       </header>
 
@@ -155,7 +158,7 @@ export function CandidateProfileOnboarding() {
           ) : null}
           <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
             <Button type="button" variant="outline" disabled={pending || step === 0} onClick={() => setStep((current) => current - 1)}>Back</Button>
-            <div className="flex gap-2"><Button type="button" variant="outline" disabled={pending} onClick={() => void save(step)}>Save progress</Button><Button type="button" disabled={pending} onClick={() => void continueStep()}>{pending ? "Saving…" : step === 2 ? "Finish profile" : "Continue"}</Button></div>
+            <div className="flex gap-2"><Button type="button" variant="outline" disabled={pending} onClick={() => void save(step)}>Save progress</Button><Button type="button" disabled={pending} onClick={() => void continueStep()}>{pending ? "Saving…" : step === 2 ? (editing ? "Save changes" : "Finish profile") : "Continue"}</Button></div>
           </div>
         </CardContent>
       </Card>

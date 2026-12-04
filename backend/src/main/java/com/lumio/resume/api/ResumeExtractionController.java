@@ -44,6 +44,12 @@ public final class ResumeExtractionController {
 		return service.saveReview(principal == null ? null : principal.getUsername(), request.reviewData());
 	}
 
+	@PostMapping("/reopen")
+	@Operation(summary = "Reopen a confirmed review for corrections")
+	public ResumeExtraction reopen(@AuthenticationPrincipal UserDetails principal) {
+		return service.reopen(principal == null ? null : principal.getUsername());
+	}
+
 	@PostMapping("/confirm")
 	@Operation(summary = "Confirm reviewed data and promote it into candidate profile facts")
 	public ResumeExtraction confirm(@AuthenticationPrincipal UserDetails principal) {

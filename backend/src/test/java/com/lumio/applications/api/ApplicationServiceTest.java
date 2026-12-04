@@ -10,7 +10,7 @@ class ApplicationServiceTest {
 	@Test void anotherCandidateCannotUpdateOrDeleteAnApplication(){
 		var applications=mock(ApplicationRepository.class);var events=mock(ApplicationEventRepository.class);var identity=mock(AccountIdentityService.class);var jobs=mock(JobCatalogService.class);
 		UUID otherOwner=UUID.randomUUID(),applicationId=UUID.randomUUID();when(identity.requireUserId("other@example.com")).thenReturn(otherOwner);
-		when(applications.findByIdAndUserId(applicationId,otherOwner)).thenReturn(Optional.empty());var service=new ApplicationService(applications,events,identity,jobs);
+		when(applications.findByIdAndUserId(applicationId,otherOwner)).thenReturn(Optional.empty());var service=new ApplicationService(applications,events,identity,jobs,mock(com.lumio.common.analytics.ProductEvents.class));
 		assertThatThrownBy(()->service.update("other@example.com",applicationId,new ApplicationRequests.UpdateRequest(com.lumio.applications.domain.ApplicationStage.APPLIED,null))).isInstanceOf(ApiException.class);
 		assertThatThrownBy(()->service.delete("other@example.com",applicationId)).isInstanceOf(ApiException.class);
 		verify(applications,never()).delete(any());verify(events,never()).save(any());

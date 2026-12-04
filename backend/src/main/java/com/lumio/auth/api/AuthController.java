@@ -14,7 +14,7 @@ import com.lumio.auth.api.AuthRequests.CredentialsRequest;
 import com.lumio.auth.api.AuthRequests.EmailRequest;
 import com.lumio.auth.api.AuthRequests.PasswordRequest;
 import com.lumio.auth.api.AuthRequests.PasswordResetRequest;
-import com.lumio.auth.api.AuthRequests.TokenRequest;
+import com.lumio.auth.api.AuthRequests.VerifyEmailRequest;
 import com.lumio.auth.api.AuthResponses.MessageResponse;
 import com.lumio.auth.api.AuthResponses.SessionDetails;
 import com.lumio.auth.api.AuthResponses.SessionResponse;
@@ -38,7 +38,11 @@ public final class AuthController {
 	private final AuthSessionService sessions;
 	private final GoogleOidcLinkService googleLinks;
 
-	public AuthController(AuthService service, AuthSessionService sessions, GoogleOidcLinkService googleLinks) {
+	private final com.lumio.common.security.AdminAuthorizationService admins;
+
+	public AuthController(AuthService service, AuthSessionService sessions, GoogleOidcLinkService googleLinks,
+			com.lumio.common.security.AdminAuthorizationService admins) {
+		this.admins = admins;
 		this.service = service;
 		this.sessions = sessions;
 		this.googleLinks = googleLinks;
@@ -81,7 +85,7 @@ public final class AuthController {
 		if (principal == null) {
 			throw new ApiException(401, ErrorCodes.UNAUTHORIZED, "Unauthorized", "Authentication is required.");
 		}
-		return new SessionDetails(true, principal.getUsername());
+		return new SessionDetails(true, principal.getUsername(), admins.isAdmin(principal.getUsername()));
 	}
 
 	@PostMapping("/verify-email/request")
@@ -93,11 +97,13 @@ public final class AuthController {
 	}
 
 	@PostMapping("/verify-email")
-	@Operation(summary = "Consume an email verification token")
+	@Operation(summary = "Verify an email address",
+			description = "Needs the emailed token and the account password, so a link alone cannot "
+					+ "activate a password that someone else chose.")
 	@ApiResponse(responseCode = "200", description = "Email verified")
 	@ApiResponse(responseCode = "400", description = "Invalid or expired token")
-	public SessionResponse verifyEmail(@Valid @RequestBody TokenRequest request) {
-		service.verifyEmail(request.token());
+	public SessionResponse verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
+		service.verifyEmail(request.token(), request.password());
 		return new SessionResponse("verified");
 	}
 

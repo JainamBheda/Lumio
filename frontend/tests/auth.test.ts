@@ -1,3 +1,4 @@
+import { clearCsrfTokenCache, login } from "../lib/auth-api.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -80,4 +81,22 @@ test("problem mapping never echoes a submitted password value", () => {
 
   assert.ok(!result.message.includes(password));
   assert.ok(!Object.values(result.fieldErrors).some((message) => message?.includes(password)));
+});
+
+test("an unverified sign-in is reported once, without a CSRF retry", async () => {
+  const originalFetch = globalThis.fetch;
+  let logins = 0;
+  try {
+    clearCsrfTokenCache();
+    globalThis.fetch = (async (input: URL | RequestInfo) => {
+      if (String(input).endsWith("/auth/csrf")) return Response.json({ token: "csrf" });
+      logins += 1;
+      return Response.json({ code: "EMAIL_NOT_VERIFIED" }, { status: 403 });
+    }) as typeof fetch;
+    await assert.rejects(login("student@example.com", "StudentPass123"), /Verify your email/);
+    assert.equal(logins, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+    clearCsrfTokenCache();
+  }
 });

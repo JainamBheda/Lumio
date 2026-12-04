@@ -36,10 +36,13 @@ public class AuthService {
 	private final PasswordEncoder passwordEncoder;
 	private final AuthProperties properties;
 	private final Clock clock;
+	private final AuthSessionService sessions;
 
 	public AuthService(UserAccountRepository userRepository, AuthTokenService tokenService,
 			AuthRequestValidator validator, AuthenticationManager authenticationManager,
-			PasswordEncoder passwordEncoder, AuthProperties properties, Clock clock) {
+			PasswordEncoder passwordEncoder, AuthProperties properties, Clock clock,
+			AuthSessionService sessions) {
+		this.sessions = sessions;
 		this.userRepository = userRepository;
 		this.tokenService = tokenService;
 		this.validator = validator;
@@ -77,13 +80,20 @@ public class AuthService {
 			validator.validatePassword(password);
 		}
 		String email = EmailAddress.normalize(submittedEmail);
+		Authentication authentication;
 		try {
-			return authenticationManager.authenticate(
+			authentication = authenticationManager.authenticate(
 					new UsernamePasswordAuthenticationToken(email, password));
 		}
 		catch (AuthenticationException exception) {
 			throw invalidCredentials();
 		}
+		// Checked only after the password matched, so this reveals nothing to a guesser.
+		if (userRepository.findByEmail(email).map(user -> user.emailVerifiedAt() == null).orElse(true)) {
+			throw new ApiException(403, ErrorCodes.EMAIL_NOT_VERIFIED, "Email not verified",
+					"Verify your email address before signing in.");
+		}
+		return authentication;
 	}
 
 	@Transactional
@@ -94,8 +104,17 @@ public class AuthService {
 	}
 
 	@Transactional
-	public void verifyEmail(String rawToken) {
+	public void verifyEmail(String rawToken, String password) {
 		validator.validateToken(rawToken);
+		// Check the password before consuming, so a typo does not burn the link.
+		UUID ownerId = tokenService.peek(rawToken, TokenType.EMAIL_VERIFICATION)
+				.orElseThrow(() -> invalidToken());
+		String storedHash = userRepository.findById(ownerId).map(UserAccountEntity::passwordHash)
+				.orElseThrow(() -> invalidToken());
+		if (storedHash == null || password == null || !passwordEncoder.matches(password, storedHash)) {
+			throw new ApiException(400, ErrorCodes.PASSWORD_MISMATCH, "Password does not match",
+					"That password does not match this account.");
+		}
 		UUID userId = tokenService.consume(rawToken, TokenType.EMAIL_VERIFICATION)
 				.orElseThrow(() -> invalidToken());
 		UserAccountEntity user = userRepository.findById(userId).orElseThrow(() -> invalidToken());
@@ -124,6 +143,9 @@ public class AuthService {
 			user.setEmailVerifiedAt(clock.instant());
 		}
 		userRepository.saveAndFlush(user);
+		tokenService.revokeAll(userId, TokenType.PASSWORD_RESET);
+		tokenService.revokeAll(userId, TokenType.EMAIL_VERIFICATION);
+		sessions.revokeAll(user.email());
 	}
 
 	private void issueVerificationIfNeeded(UserAccountEntity user) {

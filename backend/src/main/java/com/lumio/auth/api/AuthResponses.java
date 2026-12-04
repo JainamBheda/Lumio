@@ -12,7 +12,7 @@ public final class AuthResponses {
 	public record SessionResponse(String status) {
 	}
 
-	public record SessionDetails(boolean authenticated, String email) {
+	public record SessionDetails(boolean authenticated, String email, boolean admin) {
 	}
 
 	public record CsrfResponse(String token) {

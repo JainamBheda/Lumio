@@ -1,0 +1,94 @@
+# Job sources
+
+The machine-readable registry is `backend/src/main/resources/job-source-registry.json`. It holds the company, platform, board identifier, careers URL, API endpoint, last successful verification, status and policy review status of every source considered. This page summarises it as of 2026-12-04.
+
+**No source is approved.** `VERIFIED` means only that the public API answered and a posting page was reachable. It says nothing about permission.
+
+## Using a source
+
+1. On `/admin`, choose **Import verified registry**. Sources arrive pending review and are never ingested in that state.
+2. Read the applicable terms, then approve each source with a note saying what you read and what it allows.
+3. Choose **Sync now**, or wait for the scheduler.
+
+Imported sources keep only listings whose location is in India. Boards set through `LUMIO_JOB_SOURCES` with `true` count as approved by the operator and keep every location.
+
+## Verified boards
+
+| Company | Platform | Board | Postings | In India | Note |
+| --- | --- | --- | ---: | ---: | --- |
+| [Drivetrain](https://jobs.lever.co/drivetrain) | Lever | `drivetrain` | 37 | 24 |  |
+| [Safe Security](https://jobs.lever.co/safe) | Lever | `safe` | 16 | 14 |  |
+| [Entrata](https://jobs.lever.co/entrata) | Lever | `entrata` | 30 | 11 |  |
+| [Coupa](https://jobs.lever.co/coupa) | Lever | `coupa` | 39 | 11 |  |
+| [Meesho](https://jobs.lever.co/meesho) | Lever | `meesho` | 61 | 60 |  |
+| [Paytm](https://jobs.lever.co/paytm) | Lever | `paytm` | 187 | 156 |  |
+| [Mindtickle](https://jobs.lever.co/mindtickle) | Lever | `mindtickle` | 17 | 16 |  |
+| [Zeta](https://jobs.lever.co/zeta) | Lever | `zeta` | 37 | 33 |  |
+| [Acceldata](https://jobs.lever.co/acceldata) | Lever | `acceldata` | 42 | 17 |  |
+| [Groww](https://job-boards.eu.greenhouse.io/groww) | Greenhouse | `groww` | 9 | 9 |  |
+| [Druva](https://job-boards.greenhouse.io/druva) | Greenhouse | `druva` | 15 | 4 | API verified. A sample posting page on the company site returned HTTP 403 to the automated check; confirm it opens in a browser before approving. |
+| [Rubrik](https://job-boards.greenhouse.io/rubrik) | Greenhouse | `rubrik` | 227 | 37 | API verified. A sample posting page on the company site returned HTTP 403 to the automated check; confirm it opens in a browser before approving. |
+| [Sumo Logic](https://job-boards.greenhouse.io/sumologic) | Greenhouse | `sumologic` | 28 | 12 |  |
+| [MongoDB](https://job-boards.greenhouse.io/mongodb) | Greenhouse | `mongodb` | 428 | 75 |  |
+| [Sarvam](https://jobs.ashbyhq.com/sarvam) | Ashby | `sarvam` | 47 | 47 |  |
+| [SigNoz](https://jobs.ashbyhq.com/signoz) | Ashby | `signoz` | 15 | 14 |  |
+| [Composio](https://jobs.ashbyhq.com/composio) | Ashby | `composio` | 31 | 4 |  |
+| [Plane](https://jobs.ashbyhq.com/plane) | Ashby | `plane` | 35 | 12 |  |
+
+Counts are from the verification request and change daily. India counts there use a short city list and can differ slightly from ingestion.
+
+Ownership was checked by the name the board declares (Greenhouse board record or hosted page title). No company website was checked for a link back to its board.
+
+## Pending
+
+| Company | Platform | Board tried | Why |
+| --- | --- | --- | --- |
+| Resilinc | Lever | `resilinc` | API returns postings, but the board page and a sample posting page returned HTTP 404, so candidates could not apply. |
+| Level AI | Lever | `levelai` | API returns postings, but the board page and a sample posting page returned HTTP 404, so candidates could not apply. |
+| Postman | Greenhouse | `postman` | Guessed identifier returned HTTP 404. The correct board, if any, is unknown. |
+| PhonePe | Greenhouse | `phonepe` | Guessed identifier returned HTTP 404. The correct board, if any, is unknown. |
+| Glean | Greenhouse | `glean` | Guessed identifier returned HTTP 404. The correct board, if any, is unknown. |
+| Atomicwork | Ashby | `atomicwork` | Guessed identifier returned HTTP 404. The correct board, if any, is unknown. |
+| Portkey | Ashby | `portkey` | Guessed identifier returned HTTP 404. The correct board, if any, is unknown. |
+| Uniphore | Ashby | `uniphore` | Guessed identifier returned HTTP 404. The correct board, if any, is unknown. |
+
+## Policy review record
+
+Read on 2026-12-04. This is an engineering record, not legal advice.
+
+| Document | What it says that matters here |
+| --- | --- |
+| [Greenhouse Job Board API](https://docs.greenhouse.io/job-board.html) | GET endpoints need no authentication. Requests "may be rate limited"; no figure is given. Permitted use by third parties is not stated. |
+| [Greenhouse legal index](https://www.greenhouse.com/legal) | Lists the documents only. **The Master Subscription Agreement itself was not read.** |
+| [Lever Postings API](https://github.com/lever/postings-api) | Describes the API as a way to "create a job site" and notes published postings "may be scraped by third parties". Neither sentence grants a right to republish. |
+| [Lever terms of service](https://www.lever.co/terms-of-service/) | Binds Lever customers. Restricts access by Lever's direct competitors. Customers own their data. Nothing on third-party aggregation. |
+| [Ashby public posting API](https://developers.ashbyhq.com/docs/public-job-posting-api) | Documents fields only. No usage terms or rate limits. |
+| [Ashby terms](https://www.ashbyhq.com/terms) | Binds Ashby customers. Nothing on third-party use of postings. |
+| robots.txt | `api.lever.co` allows all with a one second crawl delay. `boards-api.greenhouse.io` disallows only `/embed/`. `api.ashbyhq.com/robots.txt` returned 401. |
+
+**Not reviewed:** any individual company's careers or website terms, and the copyright position on storing and displaying job descriptions.
+
+Practical conclusion: none of the documents read gives Lumio permission to republish postings, and none read forbids it. The employer owns the content. Before approving a source, decide whether you need written permission, and get legal advice before a public launch.
+
+## API behaviour and limits
+
+- Requests to one host are spaced at least one second apart (`lumio.jobs.min-request-interval-ms`), time out after 30 seconds, and retry twice on 429, 5xx and connection errors. Responses over 40 MB are rejected.
+- Lever is read in pages of 100 with `skip` and `limit`. Greenhouse and Ashby return the whole board in one response.
+- A listing closes only when a successful response no longer contains it. Failed, malformed or partial responses close nothing.
+- Greenhouse: employment type exists only if a board defines a custom field, so it is usually unknown. Work mode is read from the location text. `first_published` is used as the posting date. EU-hosted boards (Groww) answered on the same API host.
+- Lever: requirements often sit in `lists`, which are included. `commitment` is free text; unrecognised values stay unknown. Boards hosted on Lever's EU service are not supported.
+- Ashby: unlisted postings are skipped. Pay is stored only when the employer chose to show it.
+- No salary, experience or skill is taken from a field the provider did not send. Requirements are extracted from text by the rules in `JobDescriptionAnalysisService`.
+- `requests_per_minute` is recorded per source but the enforced limit is the shared per-host spacing above.
+- Lumio never submits applications. Apply links open the employer's own page.
+
+## Fixtures and live check
+
+`backend/src/test/resources/fixtures` holds a few real postings with email addresses and phone numbers removed. They are third-party content kept for testing in a private repository; replace them before making it public.
+
+To check every verified board through the real adapters without storing anything:
+
+```bash
+cd backend
+./mvnw test -Dtest=LiveSourceCheckTest -Dlumio.live=true
+```

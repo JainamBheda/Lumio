@@ -9,6 +9,7 @@ const CSRF_COOKIE_NAME = "XSRF-TOKEN";
 export type Session = {
   authenticated: true;
   email: string;
+  admin?: boolean;
 };
 
 export type MessageResponse = {
@@ -236,6 +237,7 @@ async function post<T>(
   } catch (error) {
     const isCsrfFailure =
       error instanceof AuthApiError &&
+      error.code !== "EMAIL_NOT_VERIFIED" &&
       (error.status === 403 ||
         error.code === "CSRF_MISMATCH" ||
         error.code === "INVALID_CSRF" ||
@@ -273,8 +275,9 @@ export function requestVerification(email: string): Promise<MessageResponse> {
 
 export function verifyEmail(
   token: string,
+  password: string,
 ): Promise<StatusResponse<"verified">> {
-  return post<StatusResponse<"verified">>("/verify-email", { token });
+  return post<StatusResponse<"verified">>("/verify-email", { token, password });
 }
 
 export function requestPasswordReset(email: string): Promise<MessageResponse> {

@@ -6,15 +6,15 @@ export const site = {
   developmentNotice:
     "Development preview. Job listings appear only from permitted configured sources or links you add yourself.",
   marketing: {
-    eyebrow: "Foundation preview",
+    eyebrow: "For students and fresh graduates",
     title: "A focused workspace for your first job search.",
     description:
       "Keep permitted job listings, your resume, outreach drafts, and application progress organized in one private workspace.",
     primaryCta: "Open workspace",
-    secondaryCta: "See what is ready",
+    secondaryCta: "See what you can do",
     principlesTitle: "Built around clear boundaries",
     principlesDescription:
-      "The foundation separates product capabilities into independent modules so each part can be added deliberately.",
+      "Lumio shows where information came from and leaves every decision to you.",
     footerNote: "Listings retain their source attribution. Drafts stay under your control.",
   },
   appNav: [

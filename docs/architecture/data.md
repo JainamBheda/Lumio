@@ -70,6 +70,14 @@ cd backend
 
 Override the connection for another environment with `-Dflyway.url`, `-Dflyway.user`, and `-Dflyway.password`, preferably supplied by CI secrets rather than shell history. Activate the production profile with `SPRING_PROFILES_ACTIVE=prod` so the explicit schema-safety settings are applied. Never run `flyway:clean` against a deployed database.
 
+V13 adds source policy review, verification and region settings to `job_sources`; `website` and `industry` to `companies`; `compensation` to `jobs`; and the `job_source_audit`, `job_status_history` (written by a trigger) and `job_skills` tables. Existing reviewed sources are marked approved.
+
+V14 adds a generated full-text column and requirement columns to `jobs` (filled at ingestion and backfilled at startup when the analyser version changes), `readiness_rubrics`, `readiness_dismissals`, `reminder_preferences` and `reminder_notifications`.
+
+### Search timing
+
+Measured on 2026-12-04 on a developer laptop with a Dockerised PostgreSQL and 5,000 synthetic listings, single call each, including application warm-up: newest 2.1 s (first request of the run), text plus location 0.8 s, best match 1.8 s and then 1.3 s with analysis cached. These are not production figures and several exceed the 0.7 s p95 goal; measure warm, repeated calls before beta. Indexing 5,000 listings in the startup backfill took several minutes. Re-run with `./mvnw verify -Dlumio.perf=true -Dit.test=JobSearchPerformanceIT -DargLine="-Duser.timezone=UTC -Dlumio.perf=true"`.
+
 ## Ingestion operations
 
 V12 adds `ingestion_runs` for durable per-source execution history and `ingestion_source_locks` for database leases that prevent overlapping work across instances. Runs move from `QUEUED` to `RUNNING`, then to `COMPLETED` or `FAILED`; interrupted work without a live lease is marked failed during scheduler recovery. Retryable failures use exponential delays (30 seconds doubling to a one-hour cap), bounded by `LUMIO_JOB_MAX_RETRIES`. Source polling uses `job_sources.ingestion_interval_seconds` (six hours by default), while `LUMIO_JOB_SYNC_DELAY_MS` controls scheduler polling. `LUMIO_JOB_LOCK_SECONDS` controls lease duration. Admin routes under `/api/v1/admin/job-sources` expose paginated run listing, run detail, manual trigger, retry, and source enable/disable operations; every route checks the configured admin email allowlist. Actuator's `metrics` endpoint exposes Micrometer ingestion attempt counters and source latency timers. A source fetch exception exits before stale references are closed, so an unavailable board cannot close existing jobs.

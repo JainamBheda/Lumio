@@ -20,9 +20,9 @@ test("saved job writes and Gemini consent use the session CSRF contract",async()
     await saveJob("job-1");
     const saveCall=calls.find(call=>call.url.endsWith("/jobs/job-1/saved"));assert.ok(saveCall);assert.equal(saveCall.init?.method,"PUT");
     assert.equal(new Headers(saveCall.init?.headers).get("X-CSRF-TOKEN"),"csrf");
-    await generateDraft("job-1","EMAIL",true);
+    await generateDraft("job-1","EMAIL",true,true);
     const draftCall=calls.find(call=>call.url.endsWith("/outreach/drafts"));assert.ok(draftCall);
-    assert.equal(JSON.parse(String(draftCall.init?.body)).consentToGemini,true);
+    assert.equal(JSON.parse(String(draftCall.init?.body)).consent,true);
     assert.equal(new Headers(draftCall.init?.headers).get("X-CSRF-TOKEN"),"csrf");
   } finally {globalThis.fetch=originalFetch;clearCsrfTokenCache();}
 });

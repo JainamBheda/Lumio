@@ -105,15 +105,15 @@ const variants: Record<AuthFormVariant, VariantConfig> = {
   },
   "verify-email": {
     title: "Verify email",
-    description: "Enter the token from your verification link.",
-    fields: ["token"],
+    description: "Enter the token from your link and the password you chose.",
+    fields: ["token", "password"],
     submitLabel: "Verify email",
     successMessage: "Your email is verified. You can sign in now.",
     links: [
-      { href: "/login", label: "Sign in" },
-      { href: "/verify-email", label: "Request another link" },
+      { href: "/login", label: "Sign in or resend the link" },
+      { href: "/forgot-password", label: "Didn't set this password?" },
     ],
-    submit: ({ token }) => verifyEmail(token),
+    submit: ({ token, password }) => verifyEmail(token, password),
   },
   "request-reset": {
     title: "Reset your password",
@@ -149,7 +149,7 @@ const fieldAutoComplete: Record<AuthFieldName, string> = {
 };
 
 function autoCompleteFor(field: AuthFieldName, variant: AuthFormVariant): string {
-  if (field === "password" && variant === "login") {
+  if (field === "password" && (variant === "login" || variant === "verify-email")) {
     return "current-password";
   }
   return fieldAutoComplete[field];
@@ -181,6 +181,7 @@ export function AuthForm({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -202,7 +203,7 @@ export function AuthForm({
     }
     if (config.fields.includes("password")) {
       const error =
-        variant === "login"
+        variant === "login" || variant === "verify-email"
           ? values.password.length === 0
             ? PASSWORD_REQUIRED
             : undefined
@@ -221,6 +222,7 @@ export function AuthForm({
     setFieldErrors(errors);
     setErrorMessage(null);
     setSuccessMessage(null);
+    setUnverifiedEmail(null);
 
     if (Object.keys(errors).length > 0) {
       return;
@@ -245,8 +247,26 @@ export function AuthForm({
           : { fieldErrors: {}, message: NETWORK_ERROR };
       setFieldErrors(mapped.fieldErrors);
       setErrorMessage(mapped.message);
+      if (error instanceof AuthApiError && error.code === "EMAIL_NOT_VERIFIED") {
+        setUnverifiedEmail(values.email);
+      }
     } finally {
       clearPasswordField(form);
+      setPending(false);
+    }
+  }
+
+  async function resendVerification() {
+    if (!unverifiedEmail) return;
+    setPending(true);
+    try {
+      await requestVerification(unverifiedEmail);
+      setErrorMessage(null);
+      setUnverifiedEmail(null);
+      setSuccessMessage(variants["request-verification"].successMessage);
+    } catch {
+      setErrorMessage(NETWORK_ERROR);
+    } finally {
       setPending(false);
     }
   }
@@ -274,6 +294,12 @@ export function AuthForm({
             <AlertTitle>Success</AlertTitle>
             <AlertDescription>{successMessage}</AlertDescription>
           </Alert>
+        ) : null}
+
+        {unverifiedEmail ? (
+          <Button type="button" variant="outline" className="w-full" disabled={pending} onClick={() => void resendVerification()}>
+            Send a new verification link
+          </Button>
         ) : null}
 
         <form onSubmit={handleSubmit} noValidate className="space-y-4">

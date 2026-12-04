@@ -23,6 +23,9 @@ spring:
             enable: true
 
 server:
+  # Runs behind one reverse proxy; use the client address it reports for rate limiting.
+  forward-headers-strategy: native
+  shutdown: graceful
   servlet:
     session:
       cookie:

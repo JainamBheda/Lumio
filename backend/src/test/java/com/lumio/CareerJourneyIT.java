@@ -39,7 +39,7 @@ class CareerJourneyIT {
 	@Test @Transactional void candidateCanImportTrackFollowUpAndRateAListing(){
 		String email="journey-"+UUID.randomUUID()+"@example.com";users.save(new UserAccountEntity(UUID.randomUUID(),email,null,Instant.now()));
 		var job=jobs.importJob(email,new JobImportRequest("https://careers.example/jobs/123","Junior Analyst","Example Labs","Remote","FULL_TIME","REMOTE","SQL is useful for this role."));
-		assertThat(job.source()).isEqualTo("USER_SUBMITTED");assertThat(jobs.search(email,null,null,null,null)).extracting(v->v.id()).contains(job.id());
+		assertThat(job.source()).isEqualTo("USER_SUBMITTED");assertThat(jobs.search(email, CandidateJobsService.SearchRequest.firstPage()).items()).extracting(v->v.id()).contains(job.id());
 		var firstReference=sourceReferences.findAll().stream().filter(ref->ref.jobId().equals(job.id())).findFirst().orElseThrow();
 		var canonical=jobRepository.findById(job.id()).orElseThrow();
 		var secondSource=sources.save(new JobSourceEntity(UUID.randomUUID(),canonical.companyId(),users.findByEmail(email).orElseThrow().id(),"secondary-"+UUID.randomUUID()));
@@ -49,7 +49,7 @@ class CareerJourneyIT {
 			.extracting(ref->ref.jobId()).isEqualTo(job.id());
 		assertThat(sourceReferences.countByJobIdAndStatus(job.id(),"ACTIVE")).isEqualTo(2);
 		String otherEmail="other-"+UUID.randomUUID()+"@example.com";users.save(new UserAccountEntity(UUID.randomUUID(),otherEmail,null,Instant.now()));
-		assertThat(jobs.search(otherEmail,null,null,null,null)).extracting(v->v.id()).doesNotContain(job.id());
+		assertThat(jobs.search(otherEmail, CandidateJobsService.SearchRequest.firstPage()).items()).extracting(v->v.id()).doesNotContain(job.id());
 		assertThatThrownBy(()->jobs.detail(otherEmail,job.id())).isInstanceOf(com.lumio.common.error.ApiException.class);
 		var application=applications.create(email,new ApplicationRequests.CreateRequest(job.id(),ApplicationStage.SAVED,"Review the role"));
 		application=applications.update(email,application.id(),new ApplicationRequests.UpdateRequest(ApplicationStage.APPLIED,"Applied manually"));

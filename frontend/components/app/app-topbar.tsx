@@ -1,5 +1,6 @@
 "use client";
 
+import { NotificationBell } from "@/components/app/notification-bell";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -30,9 +31,7 @@ export function AppTopbar() {
       </div>
 
       <div className="ml-auto flex items-center gap-2">
-        <span className="hidden rounded-full border bg-muted/50 px-2.5 py-1 text-xs text-muted-foreground sm:inline-flex">
-          Development preview
-        </span>
+        <NotificationBell />
         <SessionActions variant="ghost" size="sm" />
         <ThemeToggle />
         <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">

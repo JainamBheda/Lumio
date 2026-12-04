@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { getResumeExtraction, startResumeExtraction, saveResumeReview, confirmResumeReview, type FieldValue, type ResumeExtraction, type ReviewData } from "@/lib/resume-extraction-api";
+import { getResumeExtraction, startResumeExtraction, saveResumeReview, confirmResumeReview, type FieldValue, type ResumeExtraction, type ReviewData, reopenResumeReview } from "@/lib/resume-extraction-api";
 import { ResumeApiError } from "@/lib/resume-api";
 
 const sections = [
@@ -97,9 +97,18 @@ export function ResumeExtractionReview() {
     else (next[section] as Entry[]).splice(index, 1);
     setReview(next);
   }
+  async function reopen() {
+    setSaving(true); setError(null);
+    try {
+      const data = await reopenResumeReview();
+      setResult(data); setReview(copyReview(data.reviewData));
+    } catch (problem: unknown) {
+      setError(problem instanceof ResumeApiError ? problem.message : "We couldn't reopen your review.");
+    } finally { setSaving(false); }
+  }
   async function save(confirm = false) {
     if (!review) return;
-    if (confirm && !window.confirm("Confirm these reviewed resume details as profile facts? You can’t edit this confirmed submission.")) return;
+    if (confirm && !window.confirm("Confirm these reviewed resume details as profile facts?")) return;
     setSaving(true); setError(null);
     try {
       const data = await saveResumeReview(review);
@@ -121,7 +130,8 @@ export function ResumeExtractionReview() {
     <div className="space-y-2"><p className="text-sm font-medium text-primary">Candidate review · Schema {result.schemaVersion}</p><h1 className="text-3xl font-semibold tracking-tight">Review your resume details</h1><p className="text-sm leading-6 text-muted-foreground">Check each extracted value against its resume evidence. Nothing becomes a verified profile fact until you confirm it.</p></div>
     {error && <Alert variant="destructive"><AlertCircle /><AlertTitle>We couldn’t save that change</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
     {result.extractionStatus !== "COMPLETED" && <Alert><AlertCircle /><AlertTitle>Some text could not be extracted</AlertTitle><AlertDescription>You can still add details below. Missing information is left blank for you to review.</AlertDescription></Alert>}
-    {confirmed && <Alert><Check /><AlertTitle>Details confirmed</AlertTitle><AlertDescription>Your reviewed values were added to your candidate profile.</AlertDescription></Alert>}
+    {confirmed && <Alert><Check /><AlertTitle>Details confirmed</AlertTitle><AlertDescription>Your reviewed values were added to your candidate profile. If something is wrong you can correct it; the current details stay in use until you confirm again.</AlertDescription></Alert>}
+    {confirmed && <Button type="button" variant="outline" className="self-start" disabled={saving} onClick={() => void reopen()}>Correct details</Button>}
     {sections.map(([key, label]) => {
       const rows = entriesFor(review, key);
       const isIdentity = key === "identity";

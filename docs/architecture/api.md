@@ -22,9 +22,11 @@ All routes are under `/api/v1/auth`. Request bodies are JSON. Email responses ar
 | POST | `/logout` | — | `204` |
 | GET | `/me` | — | `200` `{ "authenticated": true, "email": "..." }` or `401` |
 | POST | `/verify-email/request` | `{ "email" }` | `202` with the generic email message |
-| POST | `/verify-email` | `{ "token" }` | `200` `{ "status": "verified" }` |
+| POST | `/verify-email` | `{ "token", "password" }` | `200` `{ "status": "verified" }`; `400` `PASSWORD_MISMATCH` leaves the token usable |
 | POST | `/password-reset/request` | `{ "email" }` | `202` `{ "message": "If an account exists, password reset instructions have been sent." }` |
 | POST | `/password-reset/confirm` | `{ "token", "password" }` | `200` `{ "status": "password-updated" }` |
+
+Sign-in requires a verified address: correct credentials on an unverified account return `403` `EMAIL_NOT_VERIFIED`. A password reset also verifies the address, retires outstanding tokens, and ends the account's existing sessions (tracked in process, like the sessions themselves).
 
 Passwords must be 12–128 characters and include at least one letter and one digit. Emails are normalized to lowercase and trimmed. Invalid credentials return `401` with code `UNAUTHORIZED` and detail `The email or password is incorrect.` Invalid or expired tokens return `400` with code `TOKEN_INVALID` and detail `The link is invalid or has expired.`
 
@@ -86,16 +88,25 @@ The metadata response contains the sanitized original filename, type, size, time
 
 ## Jobs, applications, and outreach
 
-- `GET /api/v1/jobs` supports `query`, `location`, `employmentType`, and `workMode` filters. `GET /api/v1/jobs/{id}` returns the listing and provenance. `GET /api/v1/jobs/saved`, `PUT /api/v1/jobs/{id}/saved`, and `DELETE /api/v1/jobs/{id}/saved` manage private saved jobs.
+- `GET /api/v1/jobs` returns `{ items, total, page, size, truncated }`. Filters: `query` (full text, title and company), `location`, `employmentType`, `workMode`, `source`, `postedWithinDays`, `experienceMax`, `graduationYear`, `eligibility`. `sort` is `NEWEST` (default), `VERIFIED`, `TITLE` or `BEST_MATCH`; `size` is 1 to 50. Listings that state no experience or batch requirement are kept by those filters. Eligibility filtering and best match are computed per candidate over at most 3,000 listings, with `truncated` set beyond that. `GET /api/v1/jobs/saved` includes closed listings. `GET /api/v1/jobs/{id}` returns the listing and provenance. `GET /api/v1/jobs/saved`, `PUT /api/v1/jobs/{id}/saved`, and `DELETE /api/v1/jobs/{id}/saved` manage private saved jobs.
 - `POST /api/v1/jobs/imports` stores a candidate-entered public URL and listing details without fetching the page. The record is visible only to its owner. `GET /api/v1/jobs/{id}/analysis` returns versioned, evidence-backed deterministic extraction.
+- Job cards report three things separately. `eligibility` (`ELIGIBLE`, `POTENTIALLY_ELIGIBLE`, `NOT_ELIGIBLE`, `INSUFFICIENT_DATA`) comes from `eligibilityChecks` on graduation year, experience, degree and required skills, each `PASS`, `FAIL` or `UNKNOWN` with a reason and listing evidence; a skill missing from a resume is `UNKNOWN`, not `FAIL`. `preferenceChecks` (employment type, work mode, location) never affect eligibility. `compatibilityScore` is `null` when there is too little to compare, and comes with `scoreBreakdown`, `missingData`, `skillEvidence` and `scoreVersion` (`match-v2`). Weights are set by `lumio.matching.weights.*`.
+- Job analysis (`job-analysis-v2`) separates `requiredSkills`, `preferredSkills` and `mentionedSkills`, and is cached in process by listing content and schema version.
+- `GET /api/v1/resume/me/readiness?jobId=` returns a `readiness-v1` report over confirmed resume facts: six weighted dimensions with positives, deductions and evidence. `PUT .../dismissals/{key}` hides a recommendation without changing the score; `DELETE .../dismissals` restores them. `POST /api/v1/resume/me/extraction/reopen` lets a confirmed review be corrected.
+- Applications include `allowedStages` and `canUndo`; `POST /api/v1/applications/{id}/undo` records a new event that reverses the latest change.
+- `GET /api/v1/reminders/notifications` lists due in-app notices, `POST .../{id}/read` dismisses one, and `GET`/`PUT /api/v1/reminders/preferences` turns them off or on. A candidate may hold 100 open reminders and create 30 an hour. Nothing is emailed.
+- `GET /api/v1/auth/me` includes `admin`.
+- Outreach: `GET /api/v1/outreach/options` says whether AI is available, which provider would receive data and how many AI drafts remain. `POST /api/v1/outreach/drafts` takes `{ jobId, draftType, useAi, consent }` with types `EMAIL`, `COVER_LETTER`, `REFERRAL_REQUEST`, `LINKEDIN_NOTE`, `FOLLOW_UP`; without AI, or when AI fails or returns unsupported claims, a template is returned with a `notice`. `POST .../drafts/{id}/regenerate` creates the next version.
+- Contacts: `GET /api/v1/contacts?company=` shows records with confidence of at least 0.6 verified within a year. `POST /api/v1/contacts/{id}/reports`; operators use `/api/v1/contacts/admin` and `/admin/reports`. Removal deletes the record.
+- `POST /api/v1/jobs/{id}/reports` reports a listing; operators resolve under `/api/v1/admin/job-reports`.
+- `GET /api/v1/account/export` and `POST /api/v1/account/delete` with `{ confirmation }` (password, or email for Google-only accounts).
 - `GET` and `POST /api/v1/applications` list and create candidate-owned records. `PUT` and `DELETE /api/v1/applications/{id}` update an allowed stage or remove a record. Stage changes are retained in application history.
 - `/api/v1/reminders` supports candidate-owned in-app reminder creation, listing, snoozing, completion, and deletion. Email notifications are not sent.
-- `GET` and `POST /api/v1/outreach/drafts` list drafts and request Gemini generation. `PUT` and `DELETE /api/v1/outreach/drafts/{id}` edit or remove drafts. Generation requires per-request consent, a Gemini key, and reviewed provider data and privacy terms. The API never sends a message.
-- `GET /api/v1/contacts?company=...` returns verified public records with source URLs. `POST /api/v1/contacts/admin` records contact details only for allowlisted operators after explicit verification.
 - `POST /api/v1/feedback` accepts a candidate-owned match rating. `GET /api/v1/metrics/me` returns only the signed-in candidate's workspace totals.
+- `GET /api/v1/admin/job-sources/needs-review` lists public listings held back as possible duplicates; `POST .../needs-review/{jobId}/approve` shows one to candidates. Candidate-submitted listings never take part in provider deduplication.
+- Source management under `/api/v1/admin/job-sources`: `GET` (health), `POST` (create), `PUT /{id}`, `POST /import-registry`, `POST /{id}/verify` (one fetch, nothing stored), `POST /{id}/review` (`APPROVED` needs a note of at least 20 characters), `POST /{id}/sync`, `POST /{id}/enable`, `POST /{id}/disable`, `GET /{id}/audit`. Only approved, enabled sources are ingested. See [job-sources.md](../job-sources.md).
 - `/api/v1/admin/job-sources` and `/api/v1/admin/metrics` require `LUMIO_ADMIN_EMAILS`. Source operations never include candidate-submitted listings.
 - `LUMIO_JOB_SOURCES` configures semicolon-separated `PROVIDER|board-id|company-name|terms-reviewed` entries for `GREENHOUSE`, `LEVER`, or `ASHBY`. Entries sync only when the last field is `true`; no companies or jobs are preloaded.
-- AI generation requires `LUMIO_AI_ENABLED=true`, provider review flags, and per-request consent. `LUMIO_AI_MONTHLY_QUOTA` limits successful generation requests per candidate over a rolling 30-day period. Configure token rates to estimate cost; the default estimate is zero.
 
 ## Standard error response
 

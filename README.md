@@ -52,10 +52,10 @@ On Windows, use `mvnw.cmd`. The API listens on port 8080.
 - Resume readiness: `GET /api/v1/resume/me/readiness` returns a transparent completeness checklist, not a hiring prediction
 - Contacts: only verified public hiring records with source URLs appear from `GET /api/v1/contacts?company=...`; no contact discovery or guessing is performed
 - Feedback and metrics: `POST /api/v1/feedback` records candidate match ratings; `/api/v1/metrics/me` returns account-only totals
-- Outreach: editable drafts under `/api/v1/outreach/drafts`; Gemini remains disabled until its global switch, key, and provider review flags are configured and the candidate consents per request. Lumio never sends drafts.
+- Outreach: editable drafts under `/api/v1/outreach/drafts`, from a template or, when switched on and consented, from Groq or Gemini. Lumio never sends drafts.
 - Admin: source health and aggregate beta metrics are available under `/api/v1/admin/**` only to emails in `LUMIO_ADMIN_EMAILS`; the workspace is at `/admin`
 
-Optional public job sources are configured with `LUMIO_JOB_SOURCES` as semicolon-separated `PROVIDER|board-id|company-name|terms-reviewed` entries. Only configure boards after reviewing their terms; only `true` entries sync. Greenhouse, Lever, and Ashby boards are supported. Candidates can add their own links, which remain private and are never scraped. No job records, contacts, or employers are seeded.
+Operations are in [docs/runbook.md](docs/runbook.md), the [security review](docs/security-review.md) and [analytics](docs/analytics.md). Job boards are managed on `/admin`; the registry, policy review record and API limits are in [docs/job-sources.md](docs/job-sources.md). Optional public job sources can also be configured with `LUMIO_JOB_SOURCES` as semicolon-separated `PROVIDER|board-id|company-name|terms-reviewed` entries. Only configure boards after reviewing their terms; only `true` entries sync. Greenhouse, Lever, and Ashby boards are supported. Candidates can add their own links, which remain private and are never scraped. No job records, contacts, or employers are seeded.
 
 Browser sessions use an HttpOnly `JSESSIONID` cookie (`SameSite=Lax`; `Secure` in prod). State-changing requests require an `X-CSRF-TOKEN` header; fetch the token from `GET /api/v1/auth/csrf`. Auth endpoints are rate limited by client address. See [docs/architecture/api.md](docs/architecture/api.md) for the full contract.
 

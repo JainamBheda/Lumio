@@ -59,7 +59,8 @@ class ResumeManagementServiceTest {
 		doThrow(new IOException("private disk failure")).when(provider).put(anyString(), eq(CONTENT), eq(MIME));
 
 		ResumeManagementService service = new ResumeManagementService(identity, metadata, validator, rateLimiter,
-				storage, cleanup, extraction, structuredExtraction);
+				storage, cleanup, extraction, structuredExtraction,
+				org.mockito.Mockito.mock(com.lumio.common.analytics.ProductEvents.class));
 		assertThatThrownBy(() -> service.upload(EMAIL, multipart, ResumeUploadMode.REPLACE))
 				.isInstanceOf(ApiException.class)
 				.satisfies(error -> {
@@ -100,7 +101,8 @@ class ResumeManagementServiceTest {
 		when(metadata.completeUpload(ownerId, intentId)).thenThrow(new IllegalStateException("database failure"));
 
 		ResumeManagementService service = new ResumeManagementService(identity, metadata, validator, rateLimiter,
-				storage, cleanup, extraction, structuredExtraction);
+				storage, cleanup, extraction, structuredExtraction,
+				org.mockito.Mockito.mock(com.lumio.common.analytics.ProductEvents.class));
 		assertThatThrownBy(() -> service.upload(EMAIL, multipart, ResumeUploadMode.REPLACE))
 				.isInstanceOf(ApiException.class)
 				.satisfies(error -> org.assertj.core.api.Assertions.assertThat(((ApiException) error).status()).isEqualTo(503));

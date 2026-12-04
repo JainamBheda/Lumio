@@ -59,6 +59,13 @@ public class ResumeExtractionEntity {
 		this.reviewStatus = status.name();
 		this.reviewData = reviewData;
 	}
+	/** Lets the candidate correct a confirmed review. Verified facts stay until it is confirmed again. */
+	public void reopen() {
+		if (!ReviewStatus.CONFIRMED.name().equals(reviewStatus)) return;
+		this.reviewStatus = ReviewStatus.IN_REVIEW.name();
+		this.confirmedAt = null;
+	}
+
 	public void confirm(tools.jackson.databind.JsonNode confirmedData, Instant now) {
 		if (ReviewStatus.CONFIRMED.name().equals(reviewStatus)) return;
 		this.confirmedData = confirmedData;

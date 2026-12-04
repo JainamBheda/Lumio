@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
  * container, not spoofable forwarding headers.
  */
 @Component
-public final class InMemoryAuthRateLimiter {
+public class InMemoryAuthRateLimiter {
 
 	private final ConcurrentMap<String, Deque<Instant>> events = new ConcurrentHashMap<>();
 
@@ -49,6 +49,17 @@ public final class InMemoryAuthRateLimiter {
 			timestamps.addLast(now);
 			return Decision.allow();
 		}
+	}
+
+	/** Forgets clients that have been quiet for longer than any window. */
+	@org.springframework.scheduling.annotation.Scheduled(fixedDelayString = "PT1H", initialDelayString = "PT1H")
+	public void prune() {
+		Instant cutoff = clock.instant().minus(Duration.ofHours(24));
+		events.entrySet().removeIf(entry -> {
+			synchronized (entry.getValue()) {
+				return entry.getValue().isEmpty() || entry.getValue().peekLast().isBefore(cutoff);
+			}
+		});
 	}
 
 	/** Clears counters; intended for tests and process restarts only. */

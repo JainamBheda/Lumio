@@ -1,3 +1,295 @@
 package com.lumio.jobs.api;
-import java.time.Instant;import java.util.List;import java.util.UUID;import org.springframework.stereotype.Service;import org.springframework.transaction.annotation.Transactional;import com.lumio.company.api.CompanyDirectoryService;import com.lumio.jobs.domain.JobSourceType;import com.lumio.jobs.infrastructure.JobIngestionService;import com.lumio.jobs.infrastructure.JobSourceRepository;
-@Service public class JobSourceOperationsService{private final JobSourceRepository sources;private final CompanyDirectoryService companies;private final JobIngestionService ingestion;public JobSourceOperationsService(JobSourceRepository s,CompanyDirectoryService c,JobIngestionService i){sources=s;companies=c;ingestion=i;}@Transactional(readOnly=true)public List<SourceHealth> list(){return sources.findByProviderNotOrderByCreatedAtDesc(JobSourceType.USER_SUBMITTED).stream().map(s->new SourceHealth(s.id(),companies.name(s.companyId()),s.provider().name(),s.boardId(),s.enabled(),s.termsReviewed(),s.lastSyncedAt(),s.lastError())).toList();}@Transactional public SourceHealth sync(UUID id){ingestion.syncSource(id);return list().stream().filter(s->s.id().equals(id)).findFirst().orElseThrow();}@Transactional public void disable(UUID id){sources.findById(id).filter(s->s.provider()!=JobSourceType.USER_SUBMITTED).orElseThrow().disable();}@Transactional public void enable(UUID id){sources.findById(id).filter(s->s.provider()!=JobSourceType.USER_SUBMITTED).orElseThrow().enable();}public record SourceHealth(UUID id,String company,String provider,String boardId,boolean enabled,boolean termsReviewed,Instant lastSyncedAt,String lastError){}}
+
+import java.io.IOException;
+import java.net.URI;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.lumio.common.error.ApiException;
+import com.lumio.common.error.ErrorCodes;
+import com.lumio.company.api.CompanyDirectoryService;
+import com.lumio.jobs.domain.JobSourceType;
+import com.lumio.jobs.infrastructure.JobIngestionService;
+import com.lumio.jobs.infrastructure.JobRepository;
+import com.lumio.jobs.infrastructure.JobSourceEntity;
+import com.lumio.jobs.infrastructure.JobSourceRepository;
+import com.lumio.jobs.infrastructure.ProviderException;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/** Operator management of public job board sources. Every change is audited. */
+@Service
+public class JobSourceOperationsService {
+
+	private static final String REGISTRY = "job-source-registry.json";
+
+	private final JobSourceRepository sources;
+	private final CompanyDirectoryService companies;
+	private final JobIngestionService ingestion;
+	private final JobRepository jobs;
+	private final JdbcTemplate jdbc;
+	private final ObjectMapper mapper;
+
+	public JobSourceOperationsService(JobSourceRepository sources, CompanyDirectoryService companies,
+			JobIngestionService ingestion, JobRepository jobs, JdbcTemplate jdbc, ObjectMapper mapper) {
+		this.sources = sources;
+		this.companies = companies;
+		this.ingestion = ingestion;
+		this.jobs = jobs;
+		this.jdbc = jdbc;
+		this.mapper = mapper;
+	}
+
+	@Transactional(readOnly = true)
+	public List<SourceHealth> list() {
+		return sources.findByProviderNotOrderByCreatedAtDesc(JobSourceType.USER_SUBMITTED).stream()
+				.map(this::health).toList();
+	}
+
+	@Transactional
+	public SourceHealth create(String actor, SourceRequest request) {
+		JobSourceType provider = provider(request.provider());
+		String boardId = required(request.boardId(), 180);
+		if (sources.findByProviderAndBoardId(provider, boardId).isPresent()) {
+			throw new ApiException(409, ErrorCodes.CONFLICT, "Source exists", "That board is already configured.");
+		}
+		var company = companies.getOrCreate(required(request.company(), 200));
+		JobSourceEntity source = new JobSourceEntity(UUID.randomUUID(), company.id(), provider, boardId, false);
+		apply(source, request);
+		sources.saveAndFlush(source);
+		audit(source.id(), actor, "CREATED", provider + " " + boardId);
+		return health(source);
+	}
+
+	/** Company name, platform and board identify a source, so they cannot be edited. */
+	@Transactional
+	public SourceHealth update(String actor, UUID id, SourceRequest request) {
+		JobSourceEntity source = source(id);
+		apply(source, request);
+		audit(id, actor, "UPDATED", "Careers page, website, industry, region filter or schedule changed");
+		return health(source);
+	}
+
+	/** Records an operator's policy decision. Approval needs a note of what was reviewed. */
+	@Transactional
+	public SourceHealth review(String actor, UUID id, ReviewRequest request) {
+		JobSourceEntity source = source(id);
+		String decision = request.decision() == null ? "" : request.decision().toUpperCase(Locale.ROOT);
+		if (!List.of("APPROVED", "REJECTED", "PENDING").contains(decision)) throw invalid("Choose a review decision.");
+		String note = optional(request.note(), 2000);
+		if (decision.equals("APPROVED") && (note == null || note.length() < 20)) {
+			throw invalid("Describe which terms you reviewed before approving.");
+		}
+		source.review(decision, note, optional(request.permittedFields(), 500), Instant.now());
+		audit(id, actor, "REVIEW_" + decision, note);
+		return health(source);
+	}
+
+	/** One request to the provider to confirm the board answers. Nothing is stored from it. */
+	public SourceHealth verify(String actor, UUID id) {
+		JobSourceEntity source = source(id);
+		try {
+			int count = ingestion.preview(source.provider(), source.boardId()).listings().size();
+			source.verified(count, Instant.now());
+			audit(id, actor, "VERIFIED", count + " postings returned");
+		}
+		catch (RuntimeException exception) {
+			String code = exception instanceof ProviderException ? exception.getMessage() : exception.getClass().getSimpleName();
+			source.verificationFailed(code, Instant.now());
+			audit(id, actor, "VERIFICATION_FAILED", code);
+		}
+		return health(sources.save(source));
+	}
+
+	@Transactional
+	public void setEnabled(String actor, UUID id, boolean enabled) {
+		JobSourceEntity source = source(id);
+		if (enabled) source.enable();
+		else source.disable();
+		audit(id, actor, enabled ? "ENABLED" : "DISABLED", null);
+	}
+
+	/** Adds verified registry boards that are not configured yet. They stay pending review. */
+	@Transactional
+	public ImportResult importRegistry(String actor) {
+		JsonNode root;
+		try (var stream = new ClassPathResource(REGISTRY).getInputStream()) {
+			root = mapper.readTree(stream.readAllBytes());
+		}
+		catch (IOException exception) {
+			throw new IllegalStateException("The job source registry could not be read.", exception);
+		}
+		int added = 0;
+		int skipped = 0;
+		for (JsonNode entry : root.path("sources")) {
+			JobSourceType provider = provider(entry.path("platform").asString(""));
+			String boardId = entry.path("boardId").asString("");
+			if (!"VERIFIED".equals(entry.path("status").asString(""))
+					|| sources.findByProviderAndBoardId(provider, boardId).isPresent()) {
+				skipped++;
+				continue;
+			}
+			create(actor, new SourceRequest(entry.path("company").asString(""), provider.name(), boardId,
+					entry.path("careersUrl").asString(""), null, null, true, null, null));
+			added++;
+		}
+		return new ImportResult(added, skipped);
+	}
+
+	@Transactional(readOnly = true)
+	public List<AuditEntry> history(UUID id) {
+		return jdbc.query("SELECT actor,action,detail,created_at FROM job_source_audit WHERE source_id=? "
+				+ "ORDER BY created_at DESC LIMIT 50",
+				(rs, n) -> new AuditEntry(rs.getString(1), rs.getString(2), rs.getString(3), instant(rs.getTimestamp(4))), id);
+	}
+
+	@Transactional
+	public void record(String actor, UUID id, String action, String detail) {
+		audit(id, actor, action, detail);
+	}
+
+	/** Public listings held back because they might duplicate another listing. */
+	@Transactional(readOnly = true)
+	public List<ReviewItem> needsReview() {
+		return jobs.findByDeduplicationStatusAndStatusAndOwnerUserIdIsNullOrderByFirstSeenAtDesc("NEEDS_REVIEW", "ACTIVE")
+				.stream()
+				.map(j -> new ReviewItem(j.id(), j.title(), companies.name(j.companyId()), j.location(), j.sourceUrl(), j.firstSeenAt()))
+				.toList();
+	}
+
+	@Transactional
+	public void approve(UUID jobId) {
+		jobs.findById(jobId).filter(j -> j.ownerUserId() == null && "NEEDS_REVIEW".equals(j.deduplicationStatus()))
+				.orElseThrow(() -> new ApiException(404, ErrorCodes.NOT_FOUND, "Listing not found",
+						"No listing is waiting for review."))
+				.approveReview();
+	}
+
+	private void apply(JobSourceEntity source, SourceRequest request) {
+		int requestsPerMinute = request.requestsPerMinute() == null ? source.requestsPerMinute() : request.requestsPerMinute();
+		int intervalSeconds = request.intervalSeconds() == null ? source.ingestionIntervalSeconds() : request.intervalSeconds();
+		if (requestsPerMinute < 1 || requestsPerMinute > 600 || intervalSeconds < 3600 || intervalSeconds > 604800) {
+			throw invalid("Use 1 to 600 requests a minute and a sync interval between one hour and one week.");
+		}
+		source.describe(webUrl(request.careersUrl()), request.indiaOnly() == null || request.indiaOnly(),
+				requestsPerMinute, intervalSeconds);
+		String website = webUrl(request.website());
+		String industry = optional(request.industry(), 120);
+		if (website != null || industry != null) companies.describe(source.companyId(), website, industry);
+	}
+
+	private SourceHealth health(JobSourceEntity source) {
+		var company = companies.profile(source.companyId());
+		Integer activeJobs = jdbc.queryForObject(
+				"SELECT count(*) FROM job_source_references WHERE source_id=? AND status='ACTIVE'", Integer.class, source.id());
+		List<LastRun> runs = jdbc.query("SELECT id,status,discovered,created,updated,closed,skipped,failed,duration_ms,"
+				+ "rate_limit_responses,completed_at,error_summary FROM ingestion_runs WHERE source_id=? "
+				+ "ORDER BY created_at DESC LIMIT 1", (rs, n) -> lastRun(rs), source.id());
+		Instant lastSuccess = jdbc.query("SELECT max(completed_at) FROM ingestion_runs WHERE source_id=? AND status='COMPLETED'",
+				rs -> rs.next() ? instant(rs.getTimestamp(1)) : null, source.id());
+		return new SourceHealth(source.id(), company.name(), company.website(), company.industry(), source.careersUrl(),
+				source.provider().name(), source.boardId(), source.enabled(), source.termsReviewed(), source.indiaOnly(),
+				source.policyStatus(), source.policyNote(), source.permittedFields(), source.termsReviewedAt(),
+				source.verificationStatus(), source.lastVerifiedAt(), source.lastVerifiedCount(), source.requestsPerMinute(),
+				source.ingestionIntervalSeconds(), source.lastSyncedAt(), lastSuccess, source.lastError(),
+				activeJobs == null ? 0 : activeJobs, runs.isEmpty() ? null : runs.get(0));
+	}
+
+	private static LastRun lastRun(ResultSet rs) throws SQLException {
+		return new LastRun(rs.getObject("id", UUID.class), rs.getString("status"), rs.getInt("discovered"),
+				rs.getInt("created"), rs.getInt("updated"), rs.getInt("closed"), rs.getInt("skipped"), rs.getInt("failed"),
+				(Long) rs.getObject("duration_ms"), rs.getInt("rate_limit_responses"),
+				instant(rs.getTimestamp("completed_at")), rs.getString("error_summary"));
+	}
+
+	private void audit(UUID sourceId, String actor, String action, String detail) {
+		jdbc.update("INSERT INTO job_source_audit(source_id,actor,action,detail,created_at) VALUES (?,?,?,?,?)",
+				sourceId, actor, action, detail == null || detail.length() <= 1000 ? detail : detail.substring(0, 1000),
+				Timestamp.from(Instant.now()));
+	}
+
+	private JobSourceEntity source(UUID id) {
+		return sources.findById(id).filter(s -> s.provider() != JobSourceType.USER_SUBMITTED)
+				.orElseThrow(() -> new ApiException(404, ErrorCodes.NOT_FOUND, "Source not found", "Job source not found."));
+	}
+
+	private static JobSourceType provider(String value) {
+		try {
+			JobSourceType type = JobSourceType.valueOf(value == null ? "" : value.strip().toUpperCase(Locale.ROOT));
+			if (type != JobSourceType.USER_SUBMITTED) return type;
+		}
+		catch (IllegalArgumentException exception) {
+			// Reported below.
+		}
+		throw invalid("Choose Greenhouse, Lever or Ashby.");
+	}
+
+	private static String required(String value, int max) {
+		String result = optional(value, max);
+		if (result == null) throw invalid("Company and board identifier are required.");
+		return result;
+	}
+
+	private static String optional(String value, int max) {
+		if (value == null || value.isBlank()) return null;
+		if (value.strip().length() > max) throw invalid("A value is too long.");
+		return value.strip();
+	}
+
+	private static String webUrl(String value) {
+		String url = optional(value, 2048);
+		if (url == null) return null;
+		try {
+			URI uri = URI.create(url);
+			if (uri.getHost() != null && uri.getUserInfo() == null
+					&& List.of("http", "https").contains(String.valueOf(uri.getScheme()).toLowerCase(Locale.ROOT))) {
+				return url;
+			}
+		}
+		catch (IllegalArgumentException exception) {
+			// Reported below.
+		}
+		throw invalid("Enter a web address starting with http or https.");
+	}
+
+	private static Instant instant(Timestamp value) {
+		return value == null ? null : value.toInstant();
+	}
+
+	private static ApiException invalid(String detail) {
+		return new ApiException(400, ErrorCodes.VALIDATION_FAILED, "Invalid source", detail);
+	}
+
+	public record SourceRequest(String company, String provider, String boardId, String careersUrl, String website,
+			String industry, Boolean indiaOnly, Integer requestsPerMinute, Integer intervalSeconds) { }
+
+	public record ReviewRequest(String decision, String note, String permittedFields) { }
+
+	public record LastRun(UUID id, String status, int discovered, int created, int updated, int closed, int skipped,
+			int failed, Long durationMs, int rateLimitResponses, Instant completedAt, String errorSummary) { }
+
+	public record SourceHealth(UUID id, String company, String website, String industry, String careersUrl,
+			String provider, String boardId, boolean enabled, boolean termsReviewed, boolean indiaOnly,
+			String policyStatus, String policyNote, String permittedFields, Instant termsReviewedAt,
+			String verificationStatus, Instant lastVerifiedAt, Integer lastVerifiedCount, int requestsPerMinute,
+			int intervalSeconds, Instant lastSyncedAt, Instant lastSuccessfulRunAt, String lastError, int activeJobs,
+			LastRun lastRun) { }
+
+	public record ImportResult(int added, int skipped) { }
+
+	public record AuditEntry(String actor, String action, String detail, Instant createdAt) { }
+
+	public record ReviewItem(UUID id, String title, String company, String location, String sourceUrl, Instant firstSeenAt) { }
+}

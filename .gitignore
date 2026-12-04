@@ -26,3 +26,11 @@ frontend/tsconfig.tsbuildinfo
 *.class
 hs_err_pid*
 replay_pid*
+
+# Playwright output
+frontend/test-results/
+frontend/playwright-report/
+
+# Deployment secrets and database backups
+.env.production
+backups/
