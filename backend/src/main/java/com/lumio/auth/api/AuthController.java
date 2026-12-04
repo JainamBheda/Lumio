@@ -38,7 +38,11 @@ public final class AuthController {
 	private final AuthSessionService sessions;
 	private final GoogleOidcLinkService googleLinks;
 
-	public AuthController(AuthService service, AuthSessionService sessions, GoogleOidcLinkService googleLinks) {
+	private final com.lumio.common.security.AdminAuthorizationService admins;
+
+	public AuthController(AuthService service, AuthSessionService sessions, GoogleOidcLinkService googleLinks,
+			com.lumio.common.security.AdminAuthorizationService admins) {
+		this.admins = admins;
 		this.service = service;
 		this.sessions = sessions;
 		this.googleLinks = googleLinks;
@@ -81,7 +85,7 @@ public final class AuthController {
 		if (principal == null) {
 			throw new ApiException(401, ErrorCodes.UNAUTHORIZED, "Unauthorized", "Authentication is required.");
 		}
-		return new SessionDetails(true, principal.getUsername());
+		return new SessionDetails(true, principal.getUsername(), admins.isAdmin(principal.getUsername()));
 	}
 
 	@PostMapping("/verify-email/request")

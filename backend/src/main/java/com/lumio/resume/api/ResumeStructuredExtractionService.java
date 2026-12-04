@@ -109,6 +109,13 @@ public class ResumeStructuredExtractionService {
 	}
 
 	@Transactional
+	public ResumeExtraction reopen(String authenticatedEmail) {
+		ResumeExtractionEntity entity = currentExtraction(identity.requireUserId(authenticatedEmail));
+		entity.reopen();
+		return response(entity);
+	}
+
+	@Transactional
 	public ResumeExtraction confirm(String authenticatedEmail) {
 		UUID ownerId = identity.requireUserId(authenticatedEmail);
 		ResumeExtractionEntity entity = currentExtraction(ownerId);

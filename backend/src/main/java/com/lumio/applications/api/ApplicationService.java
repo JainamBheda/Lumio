@@ -21,10 +21,26 @@ public class ApplicationService {
 		if(request.stage()==null)throw invalid();var before=entity.stage();if(before!=request.stage()&&!allowed(before,request.stage()))throw transition();
 		entity.change(request.stage(),clean(request.notes())); if(before!=request.stage())events.save(new ApplicationEventEntity(UUID.randomUUID(),id,before.name(),request.stage().name(),null));return response(entity);
 	}
+	/** Corrects the latest change by recording another one; earlier events are never altered. */
+	@Transactional public ApplicationResponses.Application undo(String email,UUID id){
+		UUID owner=identity.requireUserId(email);var entity=applications.findByIdAndUserId(id,owner).orElseThrow(ApplicationService::notFound);
+		ApplicationStage previous=previousStage(entity);if(previous==null)throw transition();
+		ApplicationStage current=entity.stage();entity.revert(previous);
+		events.save(new ApplicationEventEntity(UUID.randomUUID(),id,current.name(),previous.name(),"Reverted the previous change."));
+		return response(entity);
+	}
+	/** The stage before the latest change, unless that change was itself a revert. */
+	private ApplicationStage previousStage(ApplicationEntity a){
+		var all=events.findByApplicationIdOrderByCreatedAtAsc(a.id());if(all.isEmpty())return null;
+		var last=all.get(all.size()-1);
+		if(last.fromStage()==null||!last.toStage().equals(a.stage().name())||"Reverted the previous change.".equals(last.note()))return null;
+		return ApplicationStage.valueOf(last.fromStage());
+	}
 	@Transactional public void delete(String email,UUID id){UUID owner=identity.requireUserId(email);var entity=applications.findByIdAndUserId(id,owner).orElseThrow(ApplicationService::notFound);applications.delete(entity);}
 	private ApplicationResponses.Application response(ApplicationEntity a){
 		var history=events.findByApplicationIdOrderByCreatedAtAsc(a.id()).stream().map(e->new ApplicationResponses.Event(e.id(),e.fromStage(),e.toStage(),e.note(),e.createdAt())).toList();
-		return new ApplicationResponses.Application(a.id(),a.stage(),a.appliedAt(),a.notes(),a.createdAt(),a.updatedAt(),jobs.get(a.jobId(),a.userId()),history);
+		var allowedNext=java.util.Arrays.stream(ApplicationStage.values()).filter(next->a.stage().canTransitionTo(next)).toList();
+		return new ApplicationResponses.Application(a.id(),a.stage(),a.appliedAt(),a.notes(),a.createdAt(),a.updatedAt(),jobs.get(a.jobId(),a.userId()),history,allowedNext,previousStage(a)!=null);
 	}
 	private static boolean allowed(ApplicationStage from,ApplicationStage to){return from.canTransitionTo(to);}
 	private static String clean(String n){return n==null?null:n.strip();}

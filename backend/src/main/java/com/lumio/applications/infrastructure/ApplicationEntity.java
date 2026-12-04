@@ -18,5 +18,6 @@ public class ApplicationEntity {
 	protected ApplicationEntity(){}
 	public ApplicationEntity(UUID id,UUID userId,UUID jobId,ApplicationStage stage,String notes){this.id=id;this.userId=userId;this.jobId=jobId;this.stage=stage;this.notes=notes;this.appliedAt=stage==ApplicationStage.APPLIED?Instant.now():null;}
 	public ApplicationStage change(ApplicationStage next,String notes){var previous=stage;stage=next;if(next==ApplicationStage.APPLIED&&appliedAt==null)appliedAt=Instant.now();if(notes!=null)this.notes=notes;return previous;}
+	public void revert(ApplicationStage previous){stage=previous;if(previous==ApplicationStage.SAVED||previous==ApplicationStage.PREPARING)appliedAt=null;}
 	public UUID id(){return id;} public UUID userId(){return userId;} public UUID jobId(){return jobId;} public ApplicationStage stage(){return stage;} public Instant appliedAt(){return appliedAt;} public String notes(){return notes;} public Instant createdAt(){return createdAt;} public Instant updatedAt(){return updatedAt;}
 }

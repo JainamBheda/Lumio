@@ -59,3 +59,4 @@ export const startResumeExtraction = () => request("", "POST");
 export const getResumeExtraction = () => request();
 export const saveResumeReview = (reviewData: ReviewData) => request("/review", "PUT", { reviewData });
 export const confirmResumeReview = () => request("/confirm", "POST", {});
+export const reopenResumeReview = () => request("/reopen", "POST", {});

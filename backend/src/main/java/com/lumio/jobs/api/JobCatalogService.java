@@ -12,8 +12,8 @@ import org.springframework.http.HttpStatus;
 
 @Service
 public class JobCatalogService {
-	private final JobRepository jobs; private final CompanyDirectoryService companies; private final JobSourceRepository sources;
-	public JobCatalogService(JobRepository jobs, CompanyDirectoryService companies, JobSourceRepository sources) { this.jobs=jobs; this.companies=companies; this.sources=sources; }
+	private final org.springframework.jdbc.core.JdbcTemplate jdbc; private final JobRepository jobs; private final CompanyDirectoryService companies; private final JobSourceRepository sources;
+	public JobCatalogService(JobRepository jobs, CompanyDirectoryService companies, JobSourceRepository sources, org.springframework.jdbc.core.JdbcTemplate jdbc) { this.jdbc=jdbc; this.jobs=jobs; this.companies=companies; this.sources=sources; }
 	@Transactional(readOnly=true)
 	public JobResponses.JobDetail get(UUID id, UUID owner) {
 		JobEntity job=jobs.findVisibleById(id, owner).orElseThrow(JobCatalogService::notFound);
@@ -24,6 +24,12 @@ public class JobCatalogService {
 			none.eligibility(), none.score(), none.explanation(), none.matchedSkills(), none.missingSkills(),
 			none.eligibilityChecks(), none.preferenceChecks(), none.scoreBreakdown(), none.missingData(), none.skillEvidence(), none.scoreVersion());
 		return new JobResponses.JobDetail(card, job.description(), job.compensation());
+	}
+	/** Skill names stored for a listing the viewer may see. */
+	@Transactional(readOnly=true)
+	public java.util.List<String> skills(UUID id, UUID owner) {
+		jobs.findVisibleById(id, owner).orElseThrow(JobCatalogService::notFound);
+		return jdbc.queryForList("SELECT skill FROM job_skills WHERE job_id=? ORDER BY skill", String.class, id);
 	}
 	private static ApiException notFound() { return new ApiException(HttpStatus.NOT_FOUND.value(), ErrorCodes.RESOURCE_NOT_FOUND, "Job not found", "The requested job is unavailable."); }
 }

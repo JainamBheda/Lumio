@@ -9,6 +9,7 @@ const CSRF_COOKIE_NAME = "XSRF-TOKEN";
 export type Session = {
   authenticated: true;
   email: string;
+  admin?: boolean;
 };
 
 export type MessageResponse = {

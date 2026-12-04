@@ -14,7 +14,6 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { site } from "@/lib/site";
 
 export function MobileNav() {
   const [open, setOpen] = useState(false);
@@ -35,7 +34,7 @@ export function MobileNav() {
         <SheetHeader className="border-b p-4">
           <SheetTitle>Workspace navigation</SheetTitle>
           <SheetDescription>
-            All sections are development previews.
+            Move between your workspace sections.
           </SheetDescription>
         </SheetHeader>
         <div className="flex-1 overflow-y-auto p-3">
@@ -43,7 +42,7 @@ export function MobileNav() {
         </div>
         <SheetFooter className="border-t p-4">
           <p className="text-xs leading-5 text-muted-foreground">
-            {site.developmentNotice}
+            Drafts are never sent automatically. Review each source before applying.
           </p>
         </SheetFooter>
       </SheetContent>

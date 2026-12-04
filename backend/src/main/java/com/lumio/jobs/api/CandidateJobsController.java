@@ -10,8 +10,17 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 public final class CandidateJobsController {
 	private final CandidateJobsService service;
 	public CandidateJobsController(CandidateJobsService service){this.service=service;}
-	@GetMapping public List<JobResponses.JobCard> search(@AuthenticationPrincipal UserDetails user,@RequestParam(required=false)String query,
-		@RequestParam(required=false)String location,@RequestParam(required=false)String employmentType,@RequestParam(required=false)String workMode){return service.search(email(user),query,location,employmentType,workMode);}
+	@GetMapping
+	public CandidateJobsService.JobPage search(@AuthenticationPrincipal UserDetails user,
+			@RequestParam(required = false) String query, @RequestParam(required = false) String location,
+			@RequestParam(required = false) String employmentType, @RequestParam(required = false) String workMode,
+			@RequestParam(required = false) String source, @RequestParam(required = false) Integer postedWithinDays,
+			@RequestParam(required = false) Integer experienceMax, @RequestParam(required = false) Integer graduationYear,
+			@RequestParam(required = false) String eligibility, @RequestParam(required = false) String sort,
+			@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+		return service.search(email(user), new CandidateJobsService.SearchRequest(query, location, employmentType,
+				workMode, source, postedWithinDays, experienceMax, graduationYear, eligibility, sort, page, size));
+	}
 	@PostMapping("/imports") @ResponseStatus(org.springframework.http.HttpStatus.CREATED)
 	public JobResponses.JobCard importJob(@AuthenticationPrincipal UserDetails user,@jakarta.validation.Valid @RequestBody ImportRequest request){
 		return service.importJob(email(user),new CandidateJobsService.JobImportRequest(request.url(),request.title(),request.company(),request.location(),request.employmentType(),request.workMode(),request.description()));

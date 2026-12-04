@@ -1,7 +1,6 @@
 package com.lumio.jobs.infrastructure;
 
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -12,14 +11,12 @@ import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.lumio.company.api.CompanyDirectoryService;
-import com.lumio.jobs.analysis.JobDescriptionAnalysisService;
 import com.lumio.jobs.domain.IndiaLocations;
 import com.lumio.jobs.domain.JobListing;
 import com.lumio.jobs.domain.JobNormalizationService;
@@ -39,14 +36,13 @@ public class JobIngestionService {
 	private final JobSourceReferenceRepository references;
 	private final JobNormalizationService normalization;
 	private final JobDeduplicationService deduplication;
-	private final JobDescriptionAnalysisService analysis;
-	private final JdbcTemplate jdbc;
+	private final JobRequirementsIndexer indexer;
 	private final TransactionTemplate transaction;
 
 	public JobIngestionService(List<JobSourceAdapter> adapters, CompanyDirectoryService companies,
 			JobSourceRepository sources, JobRepository jobs, JobSourceReferenceRepository references,
 			JobNormalizationService normalization, JobDeduplicationService deduplication,
-			JobDescriptionAnalysisService analysis, JdbcTemplate jdbc, PlatformTransactionManager transactions) {
+			JobRequirementsIndexer indexer, PlatformTransactionManager transactions) {
 		adapters.forEach(adapter -> this.adapters.put(adapter.type(), adapter));
 		this.companies = companies;
 		this.sources = sources;
@@ -54,8 +50,7 @@ public class JobIngestionService {
 		this.references = references;
 		this.normalization = normalization;
 		this.deduplication = deduplication;
-		this.analysis = analysis;
-		this.jdbc = jdbc;
+		this.indexer = indexer;
 		this.transaction = new TransactionTemplate(transactions);
 	}
 
@@ -160,7 +155,7 @@ public class JobIngestionService {
 		int closed = closeMissing(source, seen);
 		source.synced(now);
 		jobs.flush();
-		storeSkills(new ArrayList<>(changed.values()));
+		changed.values().forEach(job -> indexer.index(job.id(), job.title(), job.location(), job.employmentType(), job.description()));
 		return new SyncResult(fetched.listings().size(), processed, created, updated, skipped, 0, closed,
 				fetched.rateLimitResponses(), false, null);
 	}
@@ -180,22 +175,6 @@ public class JobIngestionService {
 			}
 		}
 		return closed;
-	}
-
-	private void storeSkills(List<JobEntity> changed) {
-		for (JobEntity job : changed) {
-			var result = analysis.analyze(job.title(), job.location(), job.employmentType(), job.description());
-			jdbc.update("DELETE FROM job_skills WHERE job_id=?", job.id());
-			insertSkills(job.id(), result.requiredSkills(), "REQUIRED");
-			insertSkills(job.id(), result.preferredSkills(), "PREFERRED");
-			insertSkills(job.id(), result.mentionedSkills(), "MENTIONED");
-		}
-	}
-
-	private void insertSkills(UUID jobId, List<JobDescriptionAnalysisService.Fact> facts, String importance) {
-		facts.forEach(fact -> jdbc.update(
-				"INSERT INTO job_skills(job_id,skill,importance,evidence) VALUES (?,?,?,?) ON CONFLICT DO NOTHING",
-				jobId, fact.value(), importance, clip(fact.evidence(), 300)));
 	}
 
 	public record SyncResult(int discovered, int processed, int created, int updated, int skipped, int failed,

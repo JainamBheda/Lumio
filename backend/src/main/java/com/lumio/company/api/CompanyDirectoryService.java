@@ -11,6 +11,8 @@ public class CompanyDirectoryService {
 	@Transactional(readOnly=true) public String name(UUID id){return companies.findById(id).map(CompanyEntity::name).orElse("Unknown company");}
 	@Transactional public void describe(UUID id,String website,String industry){companies.findById(id).ifPresent(c->c.describe(website,industry));}
 	@Transactional(readOnly=true) public CompanyProfile profile(UUID id){return companies.findById(id).map(c->new CompanyProfile(c.name(),c.website(),c.industry())).orElse(new CompanyProfile("Unknown company",null,null));}
+	@Transactional(readOnly=true) public java.util.Map<UUID,String> names(java.util.Collection<UUID> ids){return companies.findAllById(ids).stream().collect(java.util.stream.Collectors.toMap(CompanyEntity::id,CompanyEntity::name));}
+	@Transactional(readOnly=true) public java.util.List<UUID> idsMatching(String text){return companies.findTop50ByNameContainingIgnoreCase(text.strip()).stream().map(CompanyEntity::id).toList();}
 	public record CompanyView(UUID id,String name){}
 	public record CompanyProfile(String name,String website,String industry){}
 }

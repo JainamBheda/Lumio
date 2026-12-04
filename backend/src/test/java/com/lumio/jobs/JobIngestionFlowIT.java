@@ -89,7 +89,7 @@ class JobIngestionFlowIT {
 
 		assertThat(run.status()).isEqualTo("COMPLETED");
 		assertThat(run.created()).isEqualTo(1);
-		assertThat(jobs.search(candidate(), null, null, null, null))
+		assertThat(jobs.search(candidate(), CandidateJobsService.SearchRequest.firstPage()).items())
 				.extracting(JobResponses.JobCard::title).containsExactly("Junior Analyst");
 	}
 
@@ -102,9 +102,9 @@ class JobIngestionFlowIT {
 
 		runs.trigger(sourceId);
 
-		assertThat(jobs.search(other, null, null, null, null)).singleElement()
+		assertThat(jobs.search(other, CandidateJobsService.SearchRequest.firstPage()).items()).singleElement()
 				.satisfies(job -> assertThat(job.id()).isNotEqualTo(imported.id()));
-		assertThat(jobs.search(owner, null, null, null, null)).hasSize(2);
+		assertThat(jobs.search(owner, CandidateJobsService.SearchRequest.firstPage()).items()).hasSize(2);
 	}
 
 	@Test
@@ -115,7 +115,7 @@ class JobIngestionFlowIT {
 		var run = runs.get(runs.trigger(sourceId));
 
 		assertThat(run.status()).isEqualTo("FAILED");
-		assertThat(jobs.search(candidate(), null, null, null, null)).hasSize(1);
+		assertThat(jobs.search(candidate(), CandidateJobsService.SearchRequest.firstPage()).items()).hasSize(1);
 	}
 
 	@Test
@@ -125,7 +125,7 @@ class JobIngestionFlowIT {
 
 		runs.trigger(sourceId);
 
-		assertThat(jobs.search(candidate(), null, null, null, null)).isEmpty();
+		assertThat(jobs.search(candidate(), CandidateJobsService.SearchRequest.firstPage()).items()).isEmpty();
 	}
 
 	@Test
@@ -137,13 +137,13 @@ class JobIngestionFlowIT {
 		PAYLOAD.set(board(listing(2, "Junior Analyst", "Mumbai", "https://careers.example/jobs/2")));
 		runs.trigger(second);
 		String viewer = candidate();
-		assertThat(jobs.search(viewer, null, null, null, null)).hasSize(1);
+		assertThat(jobs.search(viewer, CandidateJobsService.SearchRequest.firstPage()).items()).hasSize(1);
 
 		var waiting = operations.needsReview();
 		assertThat(waiting).singleElement().satisfies(item -> assertThat(item.location()).isEqualTo("Mumbai"));
 		operations.approve(waiting.get(0).id());
 
-		assertThat(jobs.search(viewer, null, null, null, null)).hasSize(2);
+		assertThat(jobs.search(viewer, CandidateJobsService.SearchRequest.firstPage()).items()).hasSize(2);
 		assertThat(operations.needsReview()).isEmpty();
 	}
 
@@ -154,7 +154,7 @@ class JobIngestionFlowIT {
 
 		runs.trigger(sourceId);
 
-		assertThat(jobs.search(candidate(), null, null, null, null)).hasSize(2);
+		assertThat(jobs.search(candidate(), CandidateJobsService.SearchRequest.firstPage()).items()).hasSize(2);
 		assertThat(operations.needsReview()).isEmpty();
 	}
 
