@@ -61,6 +61,8 @@ public class JobEntity {
 		this.canonicalUrl=normalized.canonicalUrl(); this.contentFingerprint=normalized.contentFingerprint();
 	}
 	public void close() { status="CLOSED"; }
+	/** An operator confirmed this listing is distinct, so candidates may see it. */
+	public void approveReview() { deduplicationStatus="CONFIRMED"; }
 	public void markVerified(Instant now) { this.lastVerifiedAt=now; this.status="ACTIVE"; }
 	public UUID id() { return id; } public UUID companyId() { return companyId; } public UUID sourceId() { return sourceId; }
 	public UUID ownerUserId() { return ownerUserId; }

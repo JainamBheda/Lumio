@@ -52,6 +52,12 @@ export const EXPERIENCE_OPTIONS = [
   ["CAREER_CHANGE", "Changing careers"],
 ] as const;
 
+/** Where the profile gate should send a signed-in candidate, or null to stay. */
+export function onboardingRedirect(complete: boolean, pathname: string | null): string | null {
+  // A finished profile may still open onboarding to edit it.
+  return !complete && pathname !== "/onboarding" ? "/onboarding" : null;
+}
+
 export type OnboardingStepErrors = Partial<
   Record<"fullName" | "graduationYear" | "degree" | "fieldOfStudy" | "targetRoles" | "employmentTypes" | "experienceBand" | "preferredWorkModes", string>
 >;

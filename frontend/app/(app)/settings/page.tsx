@@ -1,4 +1,8 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Suspense } from "react";
 
 import { FormPreview } from "@/components/app/form-preview";
@@ -27,6 +31,17 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
       <Suspense fallback={null}>
         <OidcStatusFromSearchParams page="settings" searchParams={searchParams} />
       </Suspense>
+      <Card>
+        <CardHeader>
+          <CardTitle>Candidate profile</CardTitle>
+          <CardDescription>Update your education, target roles, and work preferences.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Button asChild variant="outline">
+            <Link href="/onboarding">Edit profile</Link>
+          </Button>
+        </CardContent>
+      </Card>
       <GoogleLinkCard />
       <DevelopmentBanner />
       <FormPreview />

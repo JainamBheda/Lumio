@@ -16,6 +16,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
@@ -25,6 +26,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import com.lumio.auth.api.AuthProperties;
+import com.lumio.auth.api.AuthSessionService;
 
 /** Session-cookie authentication with CSRF protection for the JSON API. */
 @Configuration
@@ -90,8 +92,10 @@ public class SecurityConfig {
 			CorsConfigurationSource corsConfigurationSource,
 			RestAuthenticationEntryPoint authenticationEntryPoint,
 			RestAccessDeniedHandler accessDeniedHandler,
-			GoogleOidcAuthenticationHandler googleOidcHandler) throws Exception {
+			GoogleOidcAuthenticationHandler googleOidcHandler,
+			AuthSessionService sessions) throws Exception {
 		http
+				.addFilterAfter(new SessionRevocationFilter(sessions), SecurityContextHolderFilter.class)
 				.csrf(csrf -> csrf.csrfTokenRepository(csrfTokenRepository))
 				.cors(cors -> cors.configurationSource(corsConfigurationSource))
 				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))

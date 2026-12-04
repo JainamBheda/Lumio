@@ -134,7 +134,7 @@ class AuthFlowIntegrationIT {
 	@Test
 	void loginCreatesSessionAndLogoutInvalidatesIt() throws Exception {
 		String email = "session@example.com";
-		register(email);
+		registerVerified(email);
 		Csrf csrf = csrf();
 
 		MvcResult login = mockMvc.perform(postWithCsrf("/api/v1/auth/login", credentials(email, PASSWORD), csrf))
@@ -161,7 +161,7 @@ class AuthFlowIntegrationIT {
 	void googleLinkStartRequiresTheCurrentPasswordAndKeepsTheTokenServerSide(CapturedOutput output)
 			throws Exception {
 		String email = "google.link@example.com";
-		register(email);
+		registerVerified(email);
 		Csrf csrf = csrf();
 		MvcResult login = mockMvc.perform(postWithCsrf("/api/v1/auth/login", credentials(email, PASSWORD), csrf))
 				.andExpect(status().isOk())
@@ -188,7 +188,7 @@ class AuthFlowIntegrationIT {
 	@Test
 	void googleLinkStartRejectsAnIncorrectPassword(CapturedOutput output) throws Exception {
 		String email = "google.link.bad@example.com";
-		register(email);
+		registerVerified(email);
 		Csrf csrf = csrf();
 		MvcResult login = mockMvc.perform(postWithCsrf("/api/v1/auth/login", credentials(email, PASSWORD), csrf))
 				.andExpect(status().isOk())
@@ -228,7 +228,7 @@ class AuthFlowIntegrationIT {
 		String token = notifications.verificationToken(email);
 		Csrf csrf = csrf();
 
-		mockMvc.perform(postWithCsrf("/api/v1/auth/verify-email", tokenBody(token), csrf))
+		mockMvc.perform(postWithCsrf("/api/v1/auth/verify-email", verifyBody(token, PASSWORD), csrf))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.status").value("verified"));
 		assertThat(jdbc.queryForObject("SELECT email_verified_at FROM users WHERE email = ?",
@@ -236,7 +236,7 @@ class AuthFlowIntegrationIT {
 		assertThat(jdbc.queryForObject("SELECT consumed_at FROM auth_tokens WHERE token_hash = ?",
 				OffsetDateTime.class, tokenHasher.hash(token))).isNotNull();
 
-		mockMvc.perform(postWithCsrf("/api/v1/auth/verify-email", tokenBody(token), csrf))
+		mockMvc.perform(postWithCsrf("/api/v1/auth/verify-email", verifyBody(token, PASSWORD), csrf))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value(ErrorCodes.TOKEN_INVALID));
 
@@ -245,7 +245,7 @@ class AuthFlowIntegrationIT {
 		String expiredToken = notifications.verificationToken(expiredEmail);
 		jdbc.update("UPDATE auth_tokens SET expires_at = ? WHERE token_hash = ?",
 				Timestamp.from(Instant.now().minusSeconds(60)), tokenHasher.hash(expiredToken));
-		mockMvc.perform(postWithCsrf("/api/v1/auth/verify-email", tokenBody(expiredToken), csrf))
+		mockMvc.perform(postWithCsrf("/api/v1/auth/verify-email", verifyBody(expiredToken, PASSWORD), csrf))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value(ErrorCodes.TOKEN_INVALID));
 	}
@@ -285,6 +285,54 @@ class AuthFlowIntegrationIT {
 	}
 
 	@Test
+	void unverifiedAccountCannotSignIn() throws Exception {
+		String email = "unverified@example.com";
+		register(email);
+
+		mockMvc.perform(postWithCsrf("/api/v1/auth/login", credentials(email, PASSWORD), csrf()))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value(ErrorCodes.EMAIL_NOT_VERIFIED));
+	}
+
+	@Test
+	void verificationLinkAloneCannotActivateSomeoneElsesPassword() throws Exception {
+		String email = "victim@example.com";
+		register(email);
+		String token = notifications.verificationToken(email);
+
+		mockMvc.perform(postWithCsrf("/api/v1/auth/verify-email", verifyBody(token, "VictimGuess12345"), csrf()))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value(ErrorCodes.PASSWORD_MISMATCH));
+		assertThat(jdbc.queryForObject("SELECT email_verified_at FROM users WHERE email = ?",
+				OffsetDateTime.class, email)).isNull();
+		// A wrong password must not burn the link.
+		mockMvc.perform(postWithCsrf("/api/v1/auth/verify-email", verifyBody(token, PASSWORD), csrf()))
+				.andExpect(status().isOk());
+	}
+
+	@Test
+	void passwordResetEndsExistingSessions() throws Exception {
+		String email = "stolen@example.com";
+		registerVerified(email);
+		MvcResult login = mockMvc.perform(postWithCsrf("/api/v1/auth/login", credentials(email, PASSWORD), csrf()))
+				.andExpect(status().isOk()).andReturn();
+		MockHttpSession session = (MockHttpSession) login.getRequest().getSession(false);
+		mockMvc.perform(get("/api/v1/auth/me").session(session)).andExpect(status().isOk());
+
+		mockMvc.perform(postWithCsrf("/api/v1/auth/password-reset/request", emailBody(email), csrf()))
+				.andExpect(status().isAccepted());
+		mockMvc.perform(postWithCsrf("/api/v1/auth/password-reset/confirm",
+				resetBody(notifications.passwordResetToken(email), NEW_PASSWORD), csrf()))
+				.andExpect(status().isOk());
+
+		mockMvc.perform(get("/api/v1/auth/me").session(session)).andExpect(status().isUnauthorized());
+		MvcResult again = mockMvc.perform(postWithCsrf("/api/v1/auth/login", credentials(email, NEW_PASSWORD), csrf()))
+				.andExpect(status().isOk()).andReturn();
+		mockMvc.perform(get("/api/v1/auth/me").session((MockHttpSession) again.getRequest().getSession(false)))
+				.andExpect(status().isOk());
+	}
+
+	@Test
 	void loginFailuresAreRateLimited() throws Exception {
 		Csrf csrf = csrf();
 		for (int attempt = 0; attempt < 5; attempt++) {
@@ -321,6 +369,13 @@ class AuthFlowIntegrationIT {
 				.andExpect(status().isAccepted());
 	}
 
+	private void registerVerified(String email) throws Exception {
+		register(email);
+		mockMvc.perform(postWithCsrf("/api/v1/auth/verify-email",
+				verifyBody(notifications.verificationToken(email), PASSWORD), csrf()))
+				.andExpect(status().isOk());
+	}
+
 	private Csrf csrf() throws Exception {
 		MvcResult result = mockMvc.perform(get("/api/v1/auth/csrf"))
 				.andExpect(status().isOk())
@@ -349,8 +404,8 @@ class AuthFlowIntegrationIT {
 		return objectMapper.writeValueAsString(Map.of("email", email));
 	}
 
-	private String tokenBody(String token) throws Exception {
-		return objectMapper.writeValueAsString(Map.of("token", token));
+	private String verifyBody(String token, String password) throws Exception {
+		return objectMapper.writeValueAsString(Map.of("token", token, "password", password));
 	}
 
 	private String resetBody(String token, String password) throws Exception {

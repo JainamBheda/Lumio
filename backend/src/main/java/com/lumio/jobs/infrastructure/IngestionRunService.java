@@ -1,14 +1,18 @@
 package com.lumio.jobs.infrastructure;
 
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+import com.lumio.common.error.ApiException;
+import com.lumio.common.error.ErrorCodes;
 import com.lumio.company.api.CompanyDirectoryService;
 import com.lumio.jobs.domain.JobSourceType;
 import com.lumio.jobs.api.IngestionOperations;
@@ -42,57 +46,75 @@ public class IngestionRunService implements IngestionOperations {
 		Instant cutoff=Instant.now().minusSeconds(60);
 		for (JobSourceEntity source:sources.findByEnabledTrueAndTermsReviewedTrue()) {
 			if (source.provider()==JobSourceType.USER_SUBMITTED) continue;
-			Integer recent=jdbc.queryForObject("SELECT count(*) FROM ingestion_runs WHERE source_id=? AND created_at>? AND status IN ('QUEUED','RUNNING','FAILED')",Integer.class,source.id(),Instant.now().minusSeconds(source.ingestionIntervalSeconds()));
+			Integer recent=jdbc.queryForObject("SELECT count(*) FROM ingestion_runs WHERE source_id=? AND created_at>? AND status IN ('QUEUED','RUNNING','FAILED')",Integer.class,source.id(),ts(Instant.now().minusSeconds(source.ingestionIntervalSeconds())));
 			if(recent!=null && recent>0) continue;
 			if (source.lastSyncedAt()==null || source.lastSyncedAt().isBefore(Instant.now().minusSeconds(source.ingestionIntervalSeconds()))) {
 				try { execute(source.id(), "SCHEDULED", 0); }
 				catch (RuntimeException ignored) { /* One source never blocks the next. */ }
 			}
 		}
-		jdbc.update("UPDATE ingestion_runs SET status='FAILED', completed_at=?, duration_ms=GREATEST(0, (extract(epoch from (? - started_at))*1000)::bigint), error_summary='Execution lease expired after application interruption', updated_at=? WHERE status='RUNNING' AND started_at < ? AND NOT EXISTS (SELECT 1 FROM ingestion_source_locks l WHERE l.run_id=ingestion_runs.id AND l.locked_until > ?)", Instant.now(), Instant.now(), Instant.now(), cutoff, Instant.now());
+		jdbc.update("UPDATE ingestion_runs SET status='FAILED', completed_at=?, duration_ms=GREATEST(0, (extract(epoch from (? - started_at))*1000)::bigint), error_summary='Execution lease expired after application interruption', updated_at=? WHERE status='RUNNING' AND started_at < ? AND NOT EXISTS (SELECT 1 FROM ingestion_source_locks l WHERE l.run_id=ingestion_runs.id AND l.locked_until > ?)", ts(Instant.now()), ts(Instant.now()), ts(Instant.now()), ts(cutoff), ts(Instant.now()));
 	}
 
 	@Scheduled(fixedDelayString="${lumio.jobs.retry-poll-ms:30000}", initialDelayString="${lumio.jobs.retry-poll-ms:30000}")
 	public void retryDueRuns() {
-		List<UUID> due=jdbc.query("SELECT id FROM ingestion_runs WHERE status='FAILED' AND retry_count < max_retries AND next_retry_at <= ? ORDER BY next_retry_at LIMIT 20", (rs,n)->UUID.fromString(rs.getString(1)), Instant.now());
+		List<UUID> due=jdbc.query("SELECT id FROM ingestion_runs WHERE status='FAILED' AND retry_count < max_retries AND next_retry_at <= ? ORDER BY next_retry_at LIMIT 20", (rs,n)->UUID.fromString(rs.getString(1)), ts(Instant.now()));
 		for (UUID id:due) try { retry(id); } catch (RuntimeException ignored) { }
 	}
 
 	@Override public UUID trigger(UUID sourceId) { return execute(sourceId,"MANUAL",0); }
 	@Override public UUID retry(UUID runId) {
-		UUID sourceId=jdbc.queryForObject("SELECT source_id FROM ingestion_runs WHERE id=? AND status IN ('FAILED','PARTIAL_SUCCESS')", UUID.class,runId);
+		List<UUID> retryable=jdbc.query("SELECT source_id FROM ingestion_runs WHERE id=? AND status IN ('FAILED','PARTIAL_SUCCESS')", (rs,n)->UUID.fromString(rs.getString(1)),runId);
+		if(retryable.isEmpty()) throw conflict("Only a failed run can be retried.");
+		UUID sourceId=retryable.get(0);
 		Integer count=jdbc.queryForObject("SELECT retry_count+1 FROM ingestion_runs WHERE id=?",Integer.class,runId);
-		if(jdbc.update("UPDATE ingestion_runs SET retry_claimed=true,next_retry_at=NULL WHERE id=? AND retry_claimed=false",runId)==0) throw new IllegalStateException("Run retry has already been claimed");
+		if(jdbc.update("UPDATE ingestion_runs SET retry_claimed=true,next_retry_at=NULL WHERE id=? AND retry_claimed=false",runId)==0) throw conflict("This run has already been retried.");
 		return execute(sourceId,"RETRY",count==null?1:count);
 	}
 	@Override public List<RunSummary> list(UUID sourceId,String status,Instant from,Instant to,int page,int size) {
-		return jdbc.query("SELECT id,source_id,source_name,trigger_type,status,started_at,completed_at,duration_ms,discovered,processed,created,updated,skipped,failed,retry_count,max_retries,error_summary FROM ingestion_runs WHERE (CAST(? AS uuid) IS NULL OR source_id=?) AND (CAST(? AS varchar) IS NULL OR status=?) AND (CAST(? AS timestamptz) IS NULL OR created_at>=?) AND (CAST(? AS timestamptz) IS NULL OR created_at<=?) ORDER BY created_at DESC LIMIT ? OFFSET ?",(rs,n)->map(rs),sourceId,sourceId,status,status,from,from,to,to,size,page*size);
+		return jdbc.query("SELECT id,source_id,source_name,trigger_type,status,started_at,completed_at,duration_ms,discovered,processed,created,updated,skipped,failed,retry_count,max_retries,error_summary FROM ingestion_runs WHERE (CAST(? AS uuid) IS NULL OR source_id=?) AND (CAST(? AS varchar) IS NULL OR status=?) AND (CAST(? AS timestamptz) IS NULL OR created_at>=?) AND (CAST(? AS timestamptz) IS NULL OR created_at<=?) ORDER BY created_at DESC LIMIT ? OFFSET ?",(rs,n)->map(rs),sourceId,sourceId,status,status,ts(from),ts(from),ts(to),ts(to),size,page*size);
 	}
-	@Override public RunSummary get(UUID id) { return jdbc.queryForObject("SELECT id,source_id,source_name,trigger_type,status,started_at,completed_at,duration_ms,discovered,processed,created,updated,skipped,failed,retry_count,max_retries,error_summary FROM ingestion_runs WHERE id=?",(rs,n)->map(rs),id); }
+	@Override public RunSummary get(UUID id) {
+		try { return jdbc.queryForObject("SELECT id,source_id,source_name,trigger_type,status,started_at,completed_at,duration_ms,discovered,processed,created,updated,skipped,failed,retry_count,max_retries,error_summary FROM ingestion_runs WHERE id=?",(rs,n)->map(rs),id); }
+		catch (EmptyResultDataAccessException exception) { throw notFound("Ingestion run not found."); }
+	}
 	private static RunSummary map(java.sql.ResultSet rs) throws java.sql.SQLException {
 		return new RunSummary(UUID.fromString(rs.getString("id")),UUID.fromString(rs.getString("source_id")),rs.getString("source_name"),rs.getString("trigger_type"),rs.getString("status"),rs.getTimestamp("started_at")==null?null:rs.getTimestamp("started_at").toInstant(),rs.getTimestamp("completed_at")==null?null:rs.getTimestamp("completed_at").toInstant(),(Long)rs.getObject("duration_ms"),rs.getInt("discovered"),rs.getInt("processed"),rs.getInt("created"),rs.getInt("updated"),rs.getInt("skipped"),rs.getInt("failed"),rs.getInt("retry_count"),rs.getInt("max_retries"),rs.getString("error_summary"));
 	}
 
 	private UUID execute(UUID sourceId,String trigger,int retryCount) {
-		JobSourceEntity source=sources.findById(sourceId).orElseThrow();
-		if(!source.enabled() || !source.termsReviewed() || source.provider()==JobSourceType.USER_SUBMITTED) throw new IllegalStateException("Source is not enabled for ingestion");
+		JobSourceEntity source=sources.findById(sourceId).orElseThrow(() -> notFound("Job source not found."));
+		if(!source.enabled() || !source.termsReviewed() || source.provider()==JobSourceType.USER_SUBMITTED) throw conflict("This source is not enabled for ingestion.");
 		UUID runId=UUID.randomUUID(); Instant now=Instant.now();
-		jdbc.update("INSERT INTO ingestion_runs(id,source_id,source_name,trigger_type,status,retry_count,max_retries,created_at,updated_at) VALUES (?,?,?,?,'QUEUED',?,?,?,?)",runId,sourceId,companies.name(source.companyId()),trigger,retryCount,maxRetries,now,now);
-		int acquired=jdbc.update("INSERT INTO ingestion_source_locks(source_id,run_id,locked_until) VALUES (?,?,?) ON CONFLICT(source_id) DO UPDATE SET run_id=excluded.run_id, locked_until=excluded.locked_until WHERE ingestion_source_locks.locked_until < ?",sourceId,runId,now.plusSeconds(lockSeconds),now);
-		if (acquired==0) { jdbc.update("UPDATE ingestion_runs SET status='CANCELLED',completed_at=?,error_summary='Source already has an active execution',updated_at=? WHERE id=?",Instant.now(),Instant.now(),runId); throw new IllegalStateException("Source ingestion is already running"); }
-		Instant started=Instant.now(); jdbc.update("UPDATE ingestion_runs SET status='RUNNING',started_at=?,updated_at=? WHERE id=?",started,started,runId);
+		jdbc.update("INSERT INTO ingestion_runs(id,source_id,source_name,trigger_type,status,retry_count,max_retries,created_at,updated_at) VALUES (?,?,?,?,'QUEUED',?,?,?,?)",runId,sourceId,companies.name(source.companyId()),trigger,retryCount,maxRetries,ts(now),ts(now));
+		int acquired=jdbc.update("INSERT INTO ingestion_source_locks(source_id,run_id,locked_until) VALUES (?,?,?) ON CONFLICT(source_id) DO UPDATE SET run_id=excluded.run_id, locked_until=excluded.locked_until WHERE ingestion_source_locks.locked_until < ?",sourceId,runId,ts(now.plusSeconds(lockSeconds)),ts(now));
+		if (acquired==0) { jdbc.update("UPDATE ingestion_runs SET status='CANCELLED',completed_at=?,error_summary='Source already has an active execution',updated_at=? WHERE id=?",ts(Instant.now()),ts(Instant.now()),runId); throw conflict("This source is already being synced."); }
+		Instant started=Instant.now(); jdbc.update("UPDATE ingestion_runs SET status='RUNNING',started_at=?,updated_at=? WHERE id=?",ts(started),ts(started),runId);
 		try {
-			JobIngestionService.SyncResult result=ingestion.syncSource(sourceId);
+			JobIngestionService.SyncResult result=sync(sourceId);
 			boolean failed=result.hasFailure();
 			Instant finished=Instant.now(); long duration=Math.max(0,java.time.Duration.between(started,finished).toMillis());
 			String status=failed?"FAILED":"COMPLETED";
 			boolean retryable=failed && isTransient(result.error());
-			jdbc.update("UPDATE ingestion_runs SET status=?,completed_at=?,duration_ms=?,discovered=?,processed=?,created=?,updated=?,skipped=?,failed=?,error_summary=?,failure_details=?,next_retry_at=?,updated_at=? WHERE id=?",status,finished,duration,result.discovered(),result.processed(),result.created(),result.updated(),result.skipped(),result.failed(),failed?result.error():null,failed?result.error():null,retryable&&retryCount<maxRetries?finished.plusSeconds(backoffSeconds(retryCount+1)):null,finished,runId);
+			jdbc.update("UPDATE ingestion_runs SET status=?,completed_at=?,duration_ms=?,discovered=?,processed=?,created=?,updated=?,skipped=?,failed=?,error_summary=?,failure_details=?,next_retry_at=?,updated_at=? WHERE id=?",status,ts(finished),duration,result.discovered(),result.processed(),result.created(),result.updated(),result.skipped(),result.failed(),failed?result.error():null,failed?result.error():null,retryable&&retryCount<maxRetries?ts(finished.plusSeconds(backoffSeconds(retryCount+1))):null,ts(finished),runId);
 			metrics.counter("lumio.ingestion.items.discovered").increment(result.discovered()); metrics.counter("lumio.ingestion.items.created").increment(result.created()); metrics.counter("lumio.ingestion.items.updated").increment(result.updated()); metrics.counter("lumio.ingestion.items.skipped").increment(result.skipped()); metrics.counter("lumio.ingestion.items.failed").increment(result.failed());
 			metrics.counter("lumio.ingestion.attempts", "status",status).increment(); metrics.counter("lumio.ingestion.runs", "status",status).increment(); metrics.timer("lumio.ingestion.source.latency").record(java.time.Duration.ofMillis(duration)); metrics.summary("lumio.ingestion.run.duration").record(duration);
 			return runId;
 		} finally { jdbc.update("DELETE FROM ingestion_source_locks WHERE source_id=? AND run_id=?",sourceId,runId); }
 	}
+
+	/** A rolled-back sync must still finish its run record instead of leaving it RUNNING. */
+	private JobIngestionService.SyncResult sync(UUID sourceId) {
+		try { return ingestion.syncSource(sourceId); }
+		catch (RuntimeException exception) {
+			return new JobIngestionService.SyncResult(0,0,0,0,0,1,true,exception.getClass().getSimpleName());
+		}
+	}
+
+	/** The PostgreSQL driver cannot bind java.time.Instant directly. */
+	private static Timestamp ts(Instant value) { return value==null?null:Timestamp.from(value); }
+	private static ApiException conflict(String detail) { return new ApiException(409,ErrorCodes.CONFLICT,"Ingestion unavailable",detail); }
+	private static ApiException notFound(String detail) { return new ApiException(404,ErrorCodes.NOT_FOUND,"Not found",detail); }
 
 	private void registerConfiguredSources() {
 		for (String item:configuredSources.split(";")) {

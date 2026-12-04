@@ -29,11 +29,11 @@ public class JobDeduplicationService {
 		if (incoming.canonicalUrl() != null) {
 			Map<UUID, JobEntity> byUrl = new LinkedHashMap<>();
 			for (JobSourceReferenceEntity ref : references.findByCanonicalUrlAndStatus(incoming.canonicalUrl(), "ACTIVE"))
-				jobs.findById(ref.jobId()).ifPresent(job -> byUrl.put(job.id(), job));
+				jobs.findById(ref.jobId()).filter(JobDeduplicationService::isPublic).ifPresent(job -> byUrl.put(job.id(), job));
 			// Legacy rows have no canonical URL until their first post-migration refresh.
 			for (JobSourceReferenceEntity ref : references.findByCanonicalUrlIsNullAndStatus("ACTIVE")) {
 				if (incoming.canonicalUrl().equals(normalization.normalizeUrl(ref.originalUrl())))
-					jobs.findById(ref.jobId()).ifPresent(job -> byUrl.put(job.id(), job));
+					jobs.findById(ref.jobId()).filter(JobDeduplicationService::isPublic).ifPresent(job -> byUrl.put(job.id(), job));
 			}
 			if (byUrl.size() == 1) {
 				JobEntity candidate = byUrl.values().iterator().next();
@@ -44,7 +44,8 @@ public class JobDeduplicationService {
 		}
 
 		if (incoming.contentFingerprint() != null) {
-			List<JobEntity> matches = jobs.findByContentFingerprintAndStatusAndDeduplicationStatus(incoming.contentFingerprint(), "ACTIVE", "CONFIRMED");
+			List<JobEntity> matches = jobs.findByContentFingerprintAndStatusAndDeduplicationStatus(incoming.contentFingerprint(), "ACTIVE", "CONFIRMED")
+				.stream().filter(JobDeduplicationService::isPublic).toList();
 			if (matches.size() == 1 && !conflicts(matches.get(0), incoming))
 				return new Decision(Action.MERGE, matches.get(0).id(), "CONTENT_FINGERPRINT");
 			if (matches.size() > 1) return review("CONTENT_FINGERPRINT_AMBIGUOUS", matches.get(0));
@@ -52,7 +53,7 @@ public class JobDeduplicationService {
 
 		List<JobEntity> titleCandidates = incoming.normalizedTitle().isBlank() ? List.of()
 			: jobs.findByNormalizedTitleAndStatusAndDeduplicationStatus(incoming.normalizedTitle(), "ACTIVE", "CONFIRMED");
-		for (JobEntity candidate : titleCandidates) {
+		for (JobEntity candidate : titleCandidates.stream().filter(JobDeduplicationService::isPublic).toList()) {
 			boolean sameCompany = candidate.normalizedCompany().equals(incoming.normalizedCompany());
 			boolean locationConflict = bothPresent(candidate.normalizedLocation(), incoming.normalizedLocation())
 				&& !candidate.normalizedLocation().equals(incoming.normalizedLocation());
@@ -64,6 +65,9 @@ public class JobDeduplicationService {
 		}
 		return new Decision(Action.CREATE, null, "NO_RELIABLE_MATCH");
 	}
+
+	/** Candidate-submitted listings are private and never take part in provider deduplication. */
+	private static boolean isPublic(JobEntity job) { return job.ownerUserId() == null; }
 
 	private Decision review(String reason, JobEntity candidate) {
 		log.info("Job deduplication requires review (reason={}, candidateJobId={})", reason, candidate.id());

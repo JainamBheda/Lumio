@@ -60,7 +60,12 @@ export type PublicContact = {displayName:string|null;role:string|null;publicEmai
 export type SourceHealth = {id:string;company:string;provider:string;boardId:string;enabled:boolean;termsReviewed:boolean;lastSyncedAt:string|null;lastError:string|null};
 export type AdminMetrics = {accounts:number;jobs:number;sources:number;applications:number;feedbackResponses:number;verifiedContactRecords:number;aiCalls:number;aiInputTokens:number;aiOutputTokens:number;aiEstimatedCost:number};
 export const adminSources = () => api<SourceHealth[]>("/admin/job-sources");
-export const syncSource = (id:string) => api<SourceHealth>(`/admin/job-sources/${id}/sync`,{method:"POST"});
+export const syncSource = (id:string) => api<IngestionRun>(`/admin/job-sources/${id}/sync`,{method:"POST"});
+export const enableSource = (id:string) => api<void>(`/admin/job-sources/${id}/enable`,{method:"POST"});
+export type IngestionRun = {id:string;sourceId:string;status:string;created:number;updated:number;errorSummary:string|null};
+export type ReviewListing = {id:string;title:string;company:string;location:string|null;sourceUrl:string;firstSeenAt:string};
+export const listingsNeedingReview = () => api<ReviewListing[]>("/admin/job-sources/needs-review");
+export const approveListing = (id:string) => api<void>(`/admin/job-sources/needs-review/${id}/approve`,{method:"POST"});
 export const disableSource = (id:string) => api<void>(`/admin/job-sources/${id}/disable`,{method:"POST"});
 export const adminMetrics = () => api<AdminMetrics>("/admin/metrics");
 export const createVerifiedContact = (contact:{company:string;displayName?:string;role?:string;publicEmail?:string;publicProfileUrl?:string;sourceUrl:string;confidence:number;verified:boolean}) => api<PublicContact>("/contacts/admin",{method:"POST",body:JSON.stringify(contact)});

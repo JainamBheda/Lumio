@@ -5,6 +5,7 @@ import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -25,5 +26,12 @@ public interface AuthTokenRepository extends JpaRepository<AuthTokenEntity, java
 			""")
 	Optional<AuthTokenEntity> findConsumable(@Param("tokenHash") String tokenHash,
 			@Param("type") TokenType type, @Param("now") Instant now);
+
+	@Modifying
+	@Query("""
+			update AuthTokenEntity token set token.consumedAt = :now
+			where token.userId = :userId and token.type = :type and token.consumedAt is null
+			""")
+	int consumeAll(@Param("userId") java.util.UUID userId, @Param("type") TokenType type, @Param("now") Instant now);
 
 }

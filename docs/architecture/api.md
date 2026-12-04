@@ -22,9 +22,11 @@ All routes are under `/api/v1/auth`. Request bodies are JSON. Email responses ar
 | POST | `/logout` | — | `204` |
 | GET | `/me` | — | `200` `{ "authenticated": true, "email": "..." }` or `401` |
 | POST | `/verify-email/request` | `{ "email" }` | `202` with the generic email message |
-| POST | `/verify-email` | `{ "token" }` | `200` `{ "status": "verified" }` |
+| POST | `/verify-email` | `{ "token", "password" }` | `200` `{ "status": "verified" }`; `400` `PASSWORD_MISMATCH` leaves the token usable |
 | POST | `/password-reset/request` | `{ "email" }` | `202` `{ "message": "If an account exists, password reset instructions have been sent." }` |
 | POST | `/password-reset/confirm` | `{ "token", "password" }` | `200` `{ "status": "password-updated" }` |
+
+Sign-in requires a verified address: correct credentials on an unverified account return `403` `EMAIL_NOT_VERIFIED`. A password reset also verifies the address, retires outstanding tokens, and ends the account's existing sessions (tracked in process, like the sessions themselves).
 
 Passwords must be 12–128 characters and include at least one letter and one digit. Emails are normalized to lowercase and trimmed. Invalid credentials return `401` with code `UNAUTHORIZED` and detail `The email or password is incorrect.` Invalid or expired tokens return `400` with code `TOKEN_INVALID` and detail `The link is invalid or has expired.`
 
@@ -93,6 +95,7 @@ The metadata response contains the sanitized original filename, type, size, time
 - `GET` and `POST /api/v1/outreach/drafts` list drafts and request Gemini generation. `PUT` and `DELETE /api/v1/outreach/drafts/{id}` edit or remove drafts. Generation requires per-request consent, a Gemini key, and reviewed provider data and privacy terms. The API never sends a message.
 - `GET /api/v1/contacts?company=...` returns verified public records with source URLs. `POST /api/v1/contacts/admin` records contact details only for allowlisted operators after explicit verification.
 - `POST /api/v1/feedback` accepts a candidate-owned match rating. `GET /api/v1/metrics/me` returns only the signed-in candidate's workspace totals.
+- `GET /api/v1/admin/job-sources/needs-review` lists public listings held back as possible duplicates; `POST .../needs-review/{jobId}/approve` shows one to candidates. Candidate-submitted listings never take part in provider deduplication.
 - `/api/v1/admin/job-sources` and `/api/v1/admin/metrics` require `LUMIO_ADMIN_EMAILS`. Source operations never include candidate-submitted listings.
 - `LUMIO_JOB_SOURCES` configures semicolon-separated `PROVIDER|board-id|company-name|terms-reviewed` entries for `GREENHOUSE`, `LEVER`, or `ASHBY`. Entries sync only when the last field is `true`; no companies or jobs are preloaded.
 - AI generation requires `LUMIO_AI_ENABLED=true`, provider review flags, and per-request consent. `LUMIO_AI_MONTHLY_QUOTA` limits successful generation requests per candidate over a rolling 30-day period. Configure token rates to estimate cost; the default estimate is zero.

@@ -62,6 +62,19 @@ public class AuthTokenService {
 		return Optional.of(entity.userId());
 	}
 
+	/** Returns the owner of a still-valid token without consuming it. */
+	@Transactional
+	public Optional<UUID> peek(String rawToken, TokenType type) {
+		return tokenRepository.findConsumable(tokenHasher.hash(rawToken), type, clock.instant())
+				.map(AuthTokenEntity::userId);
+	}
+
+	/** Retires every outstanding token of one type for a user. */
+	@Transactional
+	public void revokeAll(UUID userId, TokenType type) {
+		tokenRepository.consumeAll(userId, type, clock.instant());
+	}
+
 	private void send(String email, TokenType type, String rawToken) {
 		if (type == TokenType.EMAIL_VERIFICATION) {
 			notifications.sendEmailVerification(email, rawToken);

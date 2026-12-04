@@ -35,6 +35,11 @@ const MESSAGES_BY_CODE: Record<string, string> = {
   VALIDATION_FAILED: "Please correct the highlighted fields.",
   VALIDATION_ERROR: "Please correct the highlighted fields.",
   INVALID_TOKEN: "That link is invalid or has expired. Request a new one.",
+  EMAIL_NOT_VERIFIED:
+    "Verify your email before signing in. Use the link we sent, or request a new one.",
+  PASSWORD_MISMATCH:
+    "That password doesn't match this account. If you didn't set it, use Forgot password.",
+  TOKEN_INVALID: "That link is invalid or has expired. Request a new one.",
   TOKEN_EXPIRED: "That link is invalid or has expired. Request a new one.",
   EXPIRED_TOKEN: "That link is invalid or has expired. Request a new one.",
   EMAIL_ALREADY_EXISTS: "We couldn't complete that request. Please try again.",

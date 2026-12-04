@@ -33,13 +33,18 @@ import tools.jackson.databind.ObjectMapper;
 public class JobIngestionService {
 	private static final Logger log=LoggerFactory.getLogger(JobIngestionService.class);
 	private final String configuredSources;
+	private final String greenhouseUrl; private final String leverUrl; private final String ashbyUrl;
 	private final CompanyDirectoryService companies; private final JobSourceRepository sources; private final JobRepository jobs;
 	private final JobSourceReferenceRepository references; private final JobNormalizationService normalization;
 	private final JobDeduplicationService deduplication;
 	private final ObjectMapper mapper; private final HttpClient http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
 	public JobIngestionService(@Value("${lumio.jobs.sources:}") String configuredSources, CompanyDirectoryService companies,
 			JobSourceRepository sources, JobRepository jobs, JobSourceReferenceRepository references,
-			JobNormalizationService normalization, JobDeduplicationService deduplication, ObjectMapper mapper) {
+			JobNormalizationService normalization, JobDeduplicationService deduplication, ObjectMapper mapper,
+			@Value("${lumio.jobs.greenhouse-url:https://boards-api.greenhouse.io}") String greenhouseUrl,
+			@Value("${lumio.jobs.lever-url:https://api.lever.co}") String leverUrl,
+			@Value("${lumio.jobs.ashby-url:https://api.ashbyhq.com}") String ashbyUrl) {
+		this.greenhouseUrl=greenhouseUrl; this.leverUrl=leverUrl; this.ashbyUrl=ashbyUrl;
 		this.configuredSources=configuredSources; this.companies=companies; this.sources=sources; this.jobs=jobs;
 		this.references=references; this.normalization=normalization; this.deduplication=deduplication; this.mapper=mapper;
 	}
@@ -118,16 +123,18 @@ public class JobIngestionService {
 	}
 	private List<JobListing> fetch(JobSourceType type,String board) throws Exception {
 		String base=switch(type) {
-			case GREENHOUSE -> "https://boards-api.greenhouse.io/v1/boards/"+segment(board)+"/jobs?content=true";
-			case LEVER -> "https://api.lever.co/v0/postings/"+segment(board)+"?mode=json";
-			case ASHBY -> "https://api.ashbyhq.com/posting-api/job-board/"+segment(board)+"?includeCompensation=false";
+			case GREENHOUSE -> greenhouseUrl+"/v1/boards/"+segment(board)+"/jobs?content=true";
+			case LEVER -> leverUrl+"/v0/postings/"+segment(board)+"?mode=json";
+			case ASHBY -> ashbyUrl+"/posting-api/job-board/"+segment(board)+"?includeCompensation=false";
 			case USER_SUBMITTED -> throw new IllegalArgumentException("User submitted listings are never fetched.");
 		};
 		HttpRequest request=HttpRequest.newBuilder(URI.create(base)).timeout(Duration.ofSeconds(20)).header("Accept","application/json").header("User-Agent","LumioJobDiscovery/1.0").GET().build();
 		HttpResponse<String> response=http.send(request,HttpResponse.BodyHandlers.ofString());
 		if(response.statusCode()<200 || response.statusCode()>=300) throw new IllegalStateException("HTTP_"+response.statusCode());
 		JsonNode root=mapper.readTree(response.body()); JsonNode rows=type==JobSourceType.GREENHOUSE?root.path("jobs"):type==JobSourceType.ASHBY?root.path("jobs"):root;
-		List<JobListing> result=new ArrayList<>(); if(!rows.isArray()) return result;
+		// An unreadable payload is not evidence that every listing closed.
+		if(!rows.isArray()) throw new IllegalStateException("Invalid provider response");
+		List<JobListing> result=new ArrayList<>();
 		for(JsonNode row:rows) {
 			String id=text(row,"id"); String title=text(row,type==JobSourceType.LEVER?"text":"title");
 			String loc=type==JobSourceType.GREENHOUSE?row.path("location").path("name").asString(""):type==JobSourceType.LEVER?row.path("categories").path("location").asString(""):text(row,"location");

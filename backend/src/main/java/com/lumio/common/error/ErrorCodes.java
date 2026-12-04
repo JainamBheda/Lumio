@@ -27,6 +27,8 @@ public final class ErrorCodes {
 	public static final String RESUME_EXTRACTION_NOT_FOUND = "RESUME_EXTRACTION_NOT_FOUND";
 	public static final String TOKEN_INVALID = "TOKEN_INVALID";
 	public static final String ACCOUNT_LINK_REQUIRED = "ACCOUNT_LINK_REQUIRED";
+	public static final String EMAIL_NOT_VERIFIED = "EMAIL_NOT_VERIFIED";
+	public static final String PASSWORD_MISMATCH = "PASSWORD_MISMATCH";
 	public static final String UNEXPECTED_ERROR = "UNEXPECTED_ERROR";
 
 	private ErrorCodes() {

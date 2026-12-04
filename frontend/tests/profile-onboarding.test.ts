@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { EMPTY_PROFILE, validateOnboardingStep } from "../lib/profile-onboarding.ts";
+import { EMPTY_PROFILE, onboardingRedirect, validateOnboardingStep } from "../lib/profile-onboarding.ts";
 import { getCandidateProfile, saveCandidateProfile, type CandidateProfileInput } from "../lib/profile-api.ts";
 
 test("about-you step requires identity and education while leaving institution and location optional", () => {
@@ -29,6 +29,13 @@ test("preferences step blocks progress until all required preference groups are 
     experienceBand: "Choose an experience band.",
     preferredWorkModes: "Choose at least one work mode.",
   });
+});
+
+test("an incomplete profile is sent to onboarding and a complete one can still edit it", () => {
+  assert.equal(onboardingRedirect(false, "/jobs"), "/onboarding");
+  assert.equal(onboardingRedirect(false, "/onboarding"), null);
+  assert.equal(onboardingRedirect(true, "/onboarding"), null);
+  assert.equal(onboardingRedirect(true, "/jobs"), null);
 });
 
 test("profile GET uses credentialed, uncached request to the versioned API", async () => {
