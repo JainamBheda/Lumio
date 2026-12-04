@@ -9,5 +9,8 @@ public class CompanyDirectoryService {
 		CompanyEntity company=companies.findByNormalizedName(normalized).orElseGet(()->companies.save(new CompanyEntity(UUID.randomUUID(),clean,normalized)));
 		return new CompanyView(company.id(),company.name());}
 	@Transactional(readOnly=true) public String name(UUID id){return companies.findById(id).map(CompanyEntity::name).orElse("Unknown company");}
+	@Transactional public void describe(UUID id,String website,String industry){companies.findById(id).ifPresent(c->c.describe(website,industry));}
+	@Transactional(readOnly=true) public CompanyProfile profile(UUID id){return companies.findById(id).map(c->new CompanyProfile(c.name(),c.website(),c.industry())).orElse(new CompanyProfile("Unknown company",null,null));}
 	public record CompanyView(UUID id,String name){}
+	public record CompanyProfile(String name,String website,String industry){}
 }

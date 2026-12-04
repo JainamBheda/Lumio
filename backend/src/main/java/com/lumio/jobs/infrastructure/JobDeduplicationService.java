@@ -54,6 +54,8 @@ public class JobDeduplicationService {
 		List<JobEntity> titleCandidates = incoming.normalizedTitle().isBlank() ? List.of()
 			: jobs.findByNormalizedTitleAndStatusAndDeduplicationStatus(incoming.normalizedTitle(), "ACTIVE", "CONFIRMED");
 		for (JobEntity candidate : titleCandidates.stream().filter(JobDeduplicationService::isPublic).toList()) {
+			// A provider that gives two postings separate ids is describing two openings.
+			if (candidate.sourceId().equals(sourceId)) continue;
 			boolean sameCompany = candidate.normalizedCompany().equals(incoming.normalizedCompany());
 			boolean locationConflict = bothPresent(candidate.normalizedLocation(), incoming.normalizedLocation())
 				&& !candidate.normalizedLocation().equals(incoming.normalizedLocation());

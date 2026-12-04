@@ -55,7 +55,7 @@ On Windows, use `mvnw.cmd`. The API listens on port 8080.
 - Outreach: editable drafts under `/api/v1/outreach/drafts`; Gemini remains disabled until its global switch, key, and provider review flags are configured and the candidate consents per request. Lumio never sends drafts.
 - Admin: source health and aggregate beta metrics are available under `/api/v1/admin/**` only to emails in `LUMIO_ADMIN_EMAILS`; the workspace is at `/admin`
 
-Optional public job sources are configured with `LUMIO_JOB_SOURCES` as semicolon-separated `PROVIDER|board-id|company-name|terms-reviewed` entries. Only configure boards after reviewing their terms; only `true` entries sync. Greenhouse, Lever, and Ashby boards are supported. Candidates can add their own links, which remain private and are never scraped. No job records, contacts, or employers are seeded.
+Job boards are managed on `/admin`; the registry, policy review record and API limits are in [docs/job-sources.md](docs/job-sources.md). Optional public job sources can also be configured with `LUMIO_JOB_SOURCES` as semicolon-separated `PROVIDER|board-id|company-name|terms-reviewed` entries. Only configure boards after reviewing their terms; only `true` entries sync. Greenhouse, Lever, and Ashby boards are supported. Candidates can add their own links, which remain private and are never scraped. No job records, contacts, or employers are seeded.
 
 Browser sessions use an HttpOnly `JSESSIONID` cookie (`SameSite=Lax`; `Secure` in prod). State-changing requests require an `X-CSRF-TOKEN` header; fetch the token from `GET /api/v1/auth/csrf`. Auth endpoints are rate limited by client address. See [docs/architecture/api.md](docs/architecture/api.md) for the full contract.
 

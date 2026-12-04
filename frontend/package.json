@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --test tests/foundation.test.ts tests/auth.test.ts tests/google-oidc.test.ts tests/profile-onboarding.test.ts tests/resume-upload.test.ts tests/resume-api.test.ts tests/resume-manager.test.ts tests/career-api.test.ts tests/match-labels.test.ts"
+    "test": "node --experimental-strip-types --test tests/foundation.test.ts tests/auth.test.ts tests/google-oidc.test.ts tests/profile-onboarding.test.ts tests/resume-upload.test.ts tests/resume-api.test.ts tests/resume-manager.test.ts tests/career-api.test.ts tests/match-labels.test.ts tests/job-sources.test.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",

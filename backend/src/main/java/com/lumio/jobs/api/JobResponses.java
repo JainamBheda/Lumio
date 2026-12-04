@@ -12,5 +12,5 @@ public final class JobResponses {
 			List<MatchAssessment.Check> eligibilityChecks, List<MatchAssessment.Preference> preferenceChecks,
 			List<MatchAssessment.ScoreComponent> scoreBreakdown, List<String> missingData,
 			List<MatchAssessment.SkillEvidence> skillEvidence, String scoreVersion) { }
-	public record JobDetail(JobCard job, String description) { }
+	public record JobDetail(JobCard job, String description, String compensation) { }
 }

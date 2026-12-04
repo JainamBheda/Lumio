@@ -53,7 +53,7 @@ class IdentitySchemaMigrationIT {
 				SELECT version FROM flyway_schema_history
 				WHERE success = true
 				ORDER BY installed_rank
-				""")).contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12");
+				""")).contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13");
 	}
 
 	@Test
@@ -64,7 +64,7 @@ class IdentitySchemaMigrationIT {
 				WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
 				ORDER BY table_name
 				""")).containsExactly("ai_usage", "application_events", "application_reminders", "applications", "auth_tokens", "candidate_feedback", "candidate_profiles", "companies",
-					"external_identities", "flyway_schema_history", "ingestion_runs", "ingestion_source_locks", "job_source_references", "job_sources", "jobs", "oidc_link_requests", "outreach_drafts",
+					"external_identities", "flyway_schema_history", "ingestion_runs", "ingestion_source_locks", "job_skills", "job_source_audit", "job_source_references", "job_sources", "job_status_history", "jobs", "oidc_link_requests", "outreach_drafts",
 					"public_hiring_contacts", "resume_extractions", "resume_storage_cleanup", "resume_upload_intents", "resumes", "saved_jobs", "users");
 	}
 
@@ -78,6 +78,18 @@ class IdentitySchemaMigrationIT {
 		assertThat(columns("applications").keySet()).contains("user_id", "job_id", "stage", "applied_at", "notes");
 		assertThat(primaryKeyColumns("saved_jobs")).containsExactly("user_id", "job_id");
 		assertThat(columns("outreach_drafts").keySet()).contains("user_id", "job_id", "content", "ai_consent_at", "ai_model", "prompt_version");
+	}
+
+	@Test
+	void jobSourcesCarryPolicyReviewVerificationAndHistory() throws SQLException {
+		assertThat(columns("companies").keySet()).contains("website", "industry");
+		assertThat(columns("job_sources").keySet()).contains("careers_url", "india_only", "policy_status", "policy_note",
+				"terms_reviewed_at", "permitted_fields", "requests_per_minute", "verification_status", "last_verified_at");
+		assertThat(columns("job_sources").get("policy_status").nullable()).isEqualTo("NO");
+		assertThat(columns("ingestion_runs").keySet()).contains("closed", "rate_limit_responses");
+		assertThat(primaryKeyColumns("job_skills")).containsExactly("job_id", "skill");
+		assertThat(indexNames("job_status_history")).contains("idx_job_status_history_job");
+		assertThat(indexNames("job_source_audit")).contains("idx_job_source_audit_source");
 	}
 
 	@Test

@@ -47,6 +47,7 @@ public class JobDescriptionAnalysisService {
 	private static final Pattern WORKED_YEARS = Pattern.compile(
 			"(?i)\\b(?:years?|yrs?)\\b\\s*(?:of\\s+)?(?:in|with|working|building|developing|designing|programming|coding)\\b"
 					+ "|\\b(?:minimum|at least)\\b[^.]{0,20}\\d");
+	private static final Pattern ALTERNATIVE = Pattern.compile("(?i)\\bor\\b[^.]{0,80}\\d+\\s*\\+?\\s*(?:years?|yrs?)");
 	private static final Pattern OPEN_TO_FRESHERS = Pattern.compile(
 			"(?i)\\bfreshers?\\b[^.]{0,30}\\b(welcome|apply|eligible)\\b|\\bopen to freshers\\b"
 					+ "|\\bno (?:prior |previous |work )?experience (?:is )?(?:required|needed|necessary)\\b");
@@ -69,6 +70,18 @@ public class JobDescriptionAnalysisService {
 					+ "|preferred(?: qualifications| skills)?|nice[- ]to[- ]haves?|good[- ]to[- ]haves?|bonus(?: points)?|desirable"
 					+ "|responsibilities|key responsibilities|what you(?:'ll| will) do|your role|the role"
 					+ "|about(?: us| the company)?|benefits|perks|why join(?: us)?|what we offer)\\s*(?::|$)");
+	/** A whole short line that introduces a section, as real boards word them. */
+	private static final Pattern PREFERRED_LINE = Pattern.compile(
+			"(?i)^(nice[- ]to[- ]haves?|good[- ]to[- ]haves?|preferred|bonus|desirable|brownie points|even better)\\b.*");
+	private static final Pattern RESPONSIBILITY_LINE = Pattern.compile(
+			"(?i)^((key |core |main |your )?(responsibilities|duties)|essential functions|your role|the role|roles? and responsibilities"
+					+ "|what (you(?:'ll| will) (do|be doing|get to do|drive|own)|will you do))\\b.*");
+	private static final Pattern REQUIRED_LINE = Pattern.compile(
+			"(?i)^(((minimum|basic|required|essential|key|technical) )?(requirements?|qualifications?|skills)|must[- ]haves?"
+					+ "|what (you(?:'ll| will) (need|bring)|we(?:'re| are) looking for|you bring)|who you are|you should apply if"
+					+ "|experience and qualifications|eligibility)\\b.*");
+	private static final Pattern OTHER_LINE = Pattern.compile(
+			"(?i)^(about|benefits|perks|why (join|us)|what we offer|what success looks like|our (culture|values))\\b.*");
 	private static final List<String> FIELDS = List.of("computer science", "information technology", "software",
 			"computer engineering", "electronics", "electrical", "mechanical", "civil", "commerce", "finance",
 			"business", "marketing", "statistics", "mathematics", "design", "economics");
@@ -86,7 +99,9 @@ public class JobDescriptionAnalysisService {
 
 	/** Results are cached by listing content and schema version. */
 	public Analysis analyze(String title, String location, String employmentType, String description) {
-		String text = description == null ? "" : description.substring(0, Math.min(description.length(), MAX_CHARACTERS));
+		// Boards often use curly apostrophes in headings such as "What you'll need".
+		String text = description == null ? "" : description.substring(0, Math.min(description.length(), MAX_CHARACTERS))
+				.replace('\u2019', '\'');
 		String key = hash(VERSION + '\u0000' + title + '\u0000' + location + '\u0000' + employmentType + '\u0000' + text);
 		Analysis cached = cache.get(key);
 		if (cached == null) {
@@ -138,6 +153,11 @@ public class JobDescriptionAnalysisService {
 		List<Sentence> result = new ArrayList<>();
 		Section section = Section.NONE;
 		for (String line : text.split("\\R")) {
+			Section introduced = headingLine(line);
+			if (introduced != null) {
+				section = introduced;
+				continue;
+			}
 			for (String part : line.split("(?<=[.!?;])\\s+")) {
 				String value = part.strip();
 				Matcher heading = HEADING.matcher(value);
@@ -149,6 +169,19 @@ public class JobDescriptionAnalysisService {
 			}
 		}
 		return result;
+	}
+
+	private static Section headingLine(String line) {
+		String value = line.strip();
+		if (value.length() > 70 || value.split("\\s+").length > 9 || value.matches("(?s).*[.!?]$") || BULLET.matcher(value).matches()) {
+			return null;
+		}
+		// "Skills: Java, SQL" is a sentence with content, handled by the inline pattern.
+		if (value.matches("[^:]*:\\s*\\S.*")) return null;
+		if (PREFERRED_LINE.matcher(value).matches()) return Section.PREFERRED;
+		if (RESPONSIBILITY_LINE.matcher(value).matches()) return Section.RESPONSIBILITIES;
+		if (REQUIRED_LINE.matcher(value).matches()) return Section.REQUIRED;
+		return OTHER_LINE.matcher(value).matches() ? Section.OTHER : null;
 	}
 
 	private static Section section(String heading) {
@@ -173,7 +206,7 @@ public class JobDescriptionAnalysisService {
 	}
 
 	private static Experience experience(List<Sentence> sentences) {
-		Experience lowest = null;
+		Experience decisive = null;
 		for (Sentence sentence : sentences) {
 			String text = sentence.text();
 			if (OPEN_TO_FRESHERS.matcher(text).find()) return new Experience(0, null, true, clip(text), 0.9);
@@ -183,20 +216,29 @@ public class JobDescriptionAnalysisService {
 			// A bare number of years is not enough: it must read as the candidate's background.
 			if (sentence.section() != Section.REQUIRED && sentence.section() != Section.PREFERRED
 					&& !EXPERIENCE_WORD.matcher(text).find() && !(toCandidate && WORKED_YEARS.matcher(text).find())) continue;
+			Experience inSentence = null;
 			Matcher matcher = YEARS.matcher(text);
 			while (matcher.find()) {
 				int minimum = Integer.parseInt(matcher.group(1));
 				if (minimum > 30) continue;
 				Integer maximum = matcher.group(2) == null ? null : Integer.parseInt(matcher.group(2));
 				boolean mandatory = importance(sentence) != Importance.PREFERRED;
-				// With several figures, keep the lowest mandatory one so nobody is wrongly excluded.
-				if (lowest == null || (mandatory && !lowest.mandatory())
-						|| (mandatory == lowest.mandatory() && minimum < lowest.minimumYears())) {
-					lowest = new Experience(minimum, maximum, mandatory, clip(text), 0.85);
+				Experience found = new Experience(minimum, maximum, mandatory, clip(text), 0.85);
+				// Within a sentence, "5+ years, including 2 in X" needs five; "3 years or 1 with a Master's" needs one.
+				boolean alternatives = ALTERNATIVE.matcher(text).find();
+				if (inSentence == null || (alternatives ? minimum < inSentence.minimumYears()
+						: minimum > inSentence.minimumYears())) {
+					inSentence = found;
 				}
 			}
+			// Every mandatory sentence must be met, so the highest one decides.
+			if (inSentence != null && (decisive == null || (inSentence.mandatory() && !decisive.mandatory())
+					|| (inSentence.mandatory() == decisive.mandatory()
+							&& inSentence.minimumYears() > decisive.minimumYears()))) {
+				decisive = inSentence;
+			}
 		}
-		return lowest;
+		return decisive;
 	}
 
 	private static Graduation graduation(List<Sentence> sentences) {
@@ -235,6 +277,8 @@ public class JobDescriptionAnalysisService {
 		List<Fact> result = new ArrayList<>();
 		Section section = Section.NONE;
 		for (String line : text.split("\\R")) {
+			Section introduced = headingLine(line);
+			if (introduced != null) section = introduced;
 			Matcher heading = HEADING.matcher(line.strip());
 			if (heading.find()) section = section(heading.group(1));
 			Matcher bullet = BULLET.matcher(line);

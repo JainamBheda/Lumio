@@ -42,7 +42,7 @@ public class CandidateJobsService {
 	public JobResponses.JobDetail detail(String email,UUID id) {
 		UUID owner=identity.requireUserId(email); JobEntity job=jobs.findVisibleById(id, owner).orElseThrow(CandidateJobsService::notFound);
 		var profile=profiles.get(email); JsonNode facts=profiles.getVerifiedResumeFacts(email);
-		return new JobResponses.JobDetail(card(job,owner,profile,facts),job.description());
+		return new JobResponses.JobDetail(card(job,owner,profile,facts),job.description(),job.compensation());
 	}
 	@Transactional(readOnly=true)
 	public JobDescriptionAnalysisService.Analysis analyze(String email,UUID id){UUID owner=identity.requireUserId(email);JobEntity job=jobs.findVisibleById(id,owner).orElseThrow(CandidateJobsService::notFound);return analysis.analyze(job.title(),job.location(),job.employmentType(),job.description());}

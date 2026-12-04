@@ -72,14 +72,14 @@ public class IngestionRunService implements IngestionOperations {
 		return execute(sourceId,"RETRY",count==null?1:count);
 	}
 	@Override public List<RunSummary> list(UUID sourceId,String status,Instant from,Instant to,int page,int size) {
-		return jdbc.query("SELECT id,source_id,source_name,trigger_type,status,started_at,completed_at,duration_ms,discovered,processed,created,updated,skipped,failed,retry_count,max_retries,error_summary FROM ingestion_runs WHERE (CAST(? AS uuid) IS NULL OR source_id=?) AND (CAST(? AS varchar) IS NULL OR status=?) AND (CAST(? AS timestamptz) IS NULL OR created_at>=?) AND (CAST(? AS timestamptz) IS NULL OR created_at<=?) ORDER BY created_at DESC LIMIT ? OFFSET ?",(rs,n)->map(rs),sourceId,sourceId,status,status,ts(from),ts(from),ts(to),ts(to),size,page*size);
+		return jdbc.query("SELECT id,source_id,source_name,trigger_type,status,started_at,completed_at,duration_ms,discovered,processed,created,updated,skipped,failed,retry_count,max_retries,error_summary,closed,rate_limit_responses FROM ingestion_runs WHERE (CAST(? AS uuid) IS NULL OR source_id=?) AND (CAST(? AS varchar) IS NULL OR status=?) AND (CAST(? AS timestamptz) IS NULL OR created_at>=?) AND (CAST(? AS timestamptz) IS NULL OR created_at<=?) ORDER BY created_at DESC LIMIT ? OFFSET ?",(rs,n)->map(rs),sourceId,sourceId,status,status,ts(from),ts(from),ts(to),ts(to),size,page*size);
 	}
 	@Override public RunSummary get(UUID id) {
-		try { return jdbc.queryForObject("SELECT id,source_id,source_name,trigger_type,status,started_at,completed_at,duration_ms,discovered,processed,created,updated,skipped,failed,retry_count,max_retries,error_summary FROM ingestion_runs WHERE id=?",(rs,n)->map(rs),id); }
+		try { return jdbc.queryForObject("SELECT id,source_id,source_name,trigger_type,status,started_at,completed_at,duration_ms,discovered,processed,created,updated,skipped,failed,retry_count,max_retries,error_summary,closed,rate_limit_responses FROM ingestion_runs WHERE id=?",(rs,n)->map(rs),id); }
 		catch (EmptyResultDataAccessException exception) { throw notFound("Ingestion run not found."); }
 	}
 	private static RunSummary map(java.sql.ResultSet rs) throws java.sql.SQLException {
-		return new RunSummary(UUID.fromString(rs.getString("id")),UUID.fromString(rs.getString("source_id")),rs.getString("source_name"),rs.getString("trigger_type"),rs.getString("status"),rs.getTimestamp("started_at")==null?null:rs.getTimestamp("started_at").toInstant(),rs.getTimestamp("completed_at")==null?null:rs.getTimestamp("completed_at").toInstant(),(Long)rs.getObject("duration_ms"),rs.getInt("discovered"),rs.getInt("processed"),rs.getInt("created"),rs.getInt("updated"),rs.getInt("skipped"),rs.getInt("failed"),rs.getInt("retry_count"),rs.getInt("max_retries"),rs.getString("error_summary"));
+		return new RunSummary(UUID.fromString(rs.getString("id")),UUID.fromString(rs.getString("source_id")),rs.getString("source_name"),rs.getString("trigger_type"),rs.getString("status"),rs.getTimestamp("started_at")==null?null:rs.getTimestamp("started_at").toInstant(),rs.getTimestamp("completed_at")==null?null:rs.getTimestamp("completed_at").toInstant(),(Long)rs.getObject("duration_ms"),rs.getInt("discovered"),rs.getInt("processed"),rs.getInt("created"),rs.getInt("updated"),rs.getInt("skipped"),rs.getInt("failed"),rs.getInt("retry_count"),rs.getInt("max_retries"),rs.getString("error_summary"),rs.getInt("closed"),rs.getInt("rate_limit_responses"));
 	}
 
 	private UUID execute(UUID sourceId,String trigger,int retryCount) {
@@ -96,7 +96,7 @@ public class IngestionRunService implements IngestionOperations {
 			Instant finished=Instant.now(); long duration=Math.max(0,java.time.Duration.between(started,finished).toMillis());
 			String status=failed?"FAILED":"COMPLETED";
 			boolean retryable=failed && isTransient(result.error());
-			jdbc.update("UPDATE ingestion_runs SET status=?,completed_at=?,duration_ms=?,discovered=?,processed=?,created=?,updated=?,skipped=?,failed=?,error_summary=?,failure_details=?,next_retry_at=?,updated_at=? WHERE id=?",status,ts(finished),duration,result.discovered(),result.processed(),result.created(),result.updated(),result.skipped(),result.failed(),failed?result.error():null,failed?result.error():null,retryable&&retryCount<maxRetries?ts(finished.plusSeconds(backoffSeconds(retryCount+1))):null,ts(finished),runId);
+			jdbc.update("UPDATE ingestion_runs SET status=?,completed_at=?,duration_ms=?,discovered=?,processed=?,created=?,updated=?,skipped=?,failed=?,closed=?,rate_limit_responses=?,error_summary=?,failure_details=?,next_retry_at=?,updated_at=? WHERE id=?",status,ts(finished),duration,result.discovered(),result.processed(),result.created(),result.updated(),result.skipped(),result.failed(),result.closed(),result.rateLimitResponses(),failed?result.error():null,failed?result.error():null,retryable&&retryCount<maxRetries?ts(finished.plusSeconds(backoffSeconds(retryCount+1))):null,ts(finished),runId);
 			metrics.counter("lumio.ingestion.items.discovered").increment(result.discovered()); metrics.counter("lumio.ingestion.items.created").increment(result.created()); metrics.counter("lumio.ingestion.items.updated").increment(result.updated()); metrics.counter("lumio.ingestion.items.skipped").increment(result.skipped()); metrics.counter("lumio.ingestion.items.failed").increment(result.failed());
 			metrics.counter("lumio.ingestion.attempts", "status",status).increment(); metrics.counter("lumio.ingestion.runs", "status",status).increment(); metrics.timer("lumio.ingestion.source.latency").record(java.time.Duration.ofMillis(duration)); metrics.summary("lumio.ingestion.run.duration").record(duration);
 			return runId;
@@ -107,7 +107,7 @@ public class IngestionRunService implements IngestionOperations {
 	private JobIngestionService.SyncResult sync(UUID sourceId) {
 		try { return ingestion.syncSource(sourceId); }
 		catch (RuntimeException exception) {
-			return new JobIngestionService.SyncResult(0,0,0,0,0,1,true,exception.getClass().getSimpleName());
+			return new JobIngestionService.SyncResult(0,0,0,0,0,1,0,0,true,exception.getClass().getSimpleName());
 		}
 	}
 

@@ -50,6 +50,29 @@ class JobDescriptionAnalysisServiceTest {
 	}
 
 	@Test
+	void headingsAsRealBoardsWordThemSetTheSection() {
+		var result = service.analyze("Developer", null, "UNKNOWN",
+				"What you’ll do\n• Own our Java services end to end\nWhat you will need\n• Strong SQL\nGood to have\n• Docker");
+
+		assertThat(result.requiredSkills()).extracting(f -> f.value()).containsExactly("SQL");
+		assertThat(result.preferredSkills()).extracting(f -> f.value()).containsExactly("Docker");
+		assertThat(result.mentionedSkills()).extracting(f -> f.value()).containsExactly("Java");
+		assertThat(result.responsibilities()).hasSize(1);
+	}
+
+	@Test
+	void theHeadlineExperienceFigureDecidesUnlessAlternativesAreOffered() {
+		assertThat(years("Experience: 5 to 8 years in technical roles with at least 2+ years as a sales engineer.")).isEqualTo(5);
+		assertThat(years("12+ years total experience, including 4+ years building AI systems.")).isEqualTo(12);
+		assertThat(years("8+ years of work experience.\n2+ years of experience with SQL.")).isEqualTo(8);
+		assertThat(years("3 years of experience, or 1 year of experience with a Master's degree.")).isEqualTo(1);
+	}
+
+	private int years(String text) {
+		return service.analyze("Engineer", null, "UNKNOWN", text).experience().minimumYears();
+	}
+
+	@Test
 	void shortSkillNamesCountWhenUsedAsSkills() {
 		assertThat(SkillCatalog.find("Experience with Go, Rust and C.")).containsExactly("C", "Go", "Rust");
 		assertThat(SkillCatalog.find("Skills: Python/Go, advanced Excel")).containsExactly("Python", "Go", "Excel");

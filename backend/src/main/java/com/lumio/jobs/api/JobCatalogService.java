@@ -23,7 +23,7 @@ public class JobCatalogService {
 			source.provider().name(), job.sourceUrl(), job.applyUrl(), job.publishedAt(), job.firstSeenAt(), job.lastVerifiedAt(), job.status(), false,
 			none.eligibility(), none.score(), none.explanation(), none.matchedSkills(), none.missingSkills(),
 			none.eligibilityChecks(), none.preferenceChecks(), none.scoreBreakdown(), none.missingData(), none.skillEvidence(), none.scoreVersion());
-		return new JobResponses.JobDetail(card, job.description());
+		return new JobResponses.JobDetail(card, job.description(), job.compensation());
 	}
 	private static ApiException notFound() { return new ApiException(HttpStatus.NOT_FOUND.value(), ErrorCodes.RESOURCE_NOT_FOUND, "Job not found", "The requested job is unavailable."); }
 }

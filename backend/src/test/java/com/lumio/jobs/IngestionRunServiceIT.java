@@ -114,7 +114,7 @@ class IngestionRunServiceIT {
 
 	private static JobIngestionService.SyncResult result(String error) {
 		return error == null
-				? new JobIngestionService.SyncResult(2, 2, 2, 0, 0, 0, false, null)
-				: new JobIngestionService.SyncResult(0, 0, 0, 0, 0, 1, true, error);
+				? new JobIngestionService.SyncResult(2, 2, 2, 0, 0, 0, 0, 0, false, null)
+				: new JobIngestionService.SyncResult(0, 0, 0, 0, 0, 1, 0, 0, true, error);
 	}
 }

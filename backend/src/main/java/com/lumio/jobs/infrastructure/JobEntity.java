@@ -32,6 +32,7 @@ public class JobEntity {
 	@Column(name="first_seen_at", nullable=false) private Instant firstSeenAt;
 	@Column(name="last_verified_at", nullable=false) private Instant lastVerifiedAt;
 	@Column(nullable=false, length=24) private String status;
+	@Column(length=300) private String compensation;
 	protected JobEntity() { }
 	public JobEntity(UUID id, UUID companyId, UUID sourceId, String externalId, String title, String location,
 			String workMode, String employmentType, String description, String applyUrl, String sourceUrl, Instant publishedAt,
@@ -61,6 +62,8 @@ public class JobEntity {
 		this.canonicalUrl=normalized.canonicalUrl(); this.contentFingerprint=normalized.contentFingerprint();
 	}
 	public void close() { status="CLOSED"; }
+	public void compensation(String value) { compensation=value; }
+	public String compensation() { return compensation; }
 	/** An operator confirmed this listing is distinct, so candidates may see it. */
 	public void approveReview() { deduplicationStatus="CONFIRMED"; }
 	public void markVerified(Instant now) { this.lastVerifiedAt=now; this.status="ACTIVE"; }
