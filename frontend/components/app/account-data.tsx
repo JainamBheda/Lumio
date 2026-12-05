@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,7 +8,6 @@ import { Input } from "@/components/ui/input";
 import { deleteAccount, exportAccount } from "@/lib/career-api";
 
 export function AccountData() {
-  const router = useRouter();
   const [confirmation, setConfirmation] = useState("");
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
@@ -34,7 +32,8 @@ export function AccountData() {
     setPending(true);
     try {
       await deleteAccount(confirmation);
-      router.replace("/register");
+      // A full page load clears the deleted account's data kept by client navigation.
+      window.location.replace("/register");
     } catch (problem) {
       setMessage(problem instanceof Error ? problem.message : "The account could not be deleted.");
       setPending(false);

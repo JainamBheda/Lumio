@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, type ComponentProps } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -22,7 +21,6 @@ export function SessionActions({
   variant = "ghost",
   size = "sm",
 }: SessionActionsProps) {
-  const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,8 +29,10 @@ export function SessionActions({
     setPending(true);
     try {
       await logout();
-      router.push("/login");
-      router.refresh();
+      // A full page load, not router.push: Next.js keeps visited pages alive, which
+      // would leave this button on "Working..." and the old account's data in memory.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.assign("/login");
     } catch {
       setError(LOGOUT_ERROR);
       setPending(false);
