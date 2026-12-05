@@ -85,6 +85,17 @@ Rules for every page request (careers pages and discovery, not the provider APIs
 - Only `http` and `https` addresses that resolve to public IP addresses are fetched (no loopback, private, link-local or unique-local ranges). `LUMIO_JOB_ALLOW_PRIVATE_HOSTS` (property `lumio.jobs.allow-private-hosts`) exists for tests only.
 - At most five redirects, 30 second timeouts, 5 MB per page, at least one second between requests to a host, and no cookies, logins, CAPTCHAs or other access controls are ever attempted. A site's terms can forbid automated reading even where robots.txt allows it: check them during policy review.
 
+### Pages built with JavaScript
+
+When `LUMIO_CRAWLER_URL` points at the render worker in `crawler/` (see its README), a careers page whose plain HTML has neither postings nor job links is opened in headless Chromium and parsed again; so is a linked job page without postings, at most 10 renders per sync. Discovery renders a page when its HTML names no board, and also searches the addresses the page requested while loading. robots.txt is checked for the requested page and again for the page the browser ended on. Without the worker these pages fail with `NO_STRUCTURED_JOBS` as before.
+
+## Freshness and source health
+
+- **Closing dates.** A listing keeps the closing date its source states (schema.org `validThrough`, Jobicy `expiryDate`) in `jobs.expires_at`. Search hides it once the date passes, and the scheduler closes it within a minute; `job_status_history` records the change. Lever, Greenhouse, Ashby and Remote OK state no closing date, so their listings close only when they leave the board.
+- **Last checked.** Every successful sync updates `last_verified_at`; job cards say "Status unconfirmed" after seven days without a check.
+- **Health.** Each source on `/admin` shows one state: healthy, degraded (one or two failed runs in a row), failing (three or more), stale (no failure but no success for over twice its interval), not synced yet, awaiting review or disabled. It also shows failed runs in a row, listings added in the last seven days and the next sync.
+- **Backoff.** After each failed run in a row a source waits twice as long, up to a week, before the scheduler tries again; the first success resets it. Automatic retries of one run (429, 5xx and connection errors, up to three) do not count as extra failures.
+
 ## Pending
 
 | Company | Platform | Board tried | Why |

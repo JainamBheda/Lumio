@@ -18,12 +18,15 @@ import com.lumio.jobs.domain.JobSourceType;
  * data it publishes for search engines. The board identifier is the page address.
  * If the page itself has no postings, up to {@link #MAX_JOB_PAGES} same-site job
  * links on it are read instead. Every request goes through {@link WebPageFetcher},
- * so robots.txt, crawl delays and address checks always apply.
+ * so robots.txt, crawl delays and address checks always apply. When the render
+ * worker is configured, a page whose plain HTML has neither postings nor job links
+ * is rendered with its JavaScript, at most {@link #MAX_RENDERS} times per read.
  */
 @Component
 public class CareersPageAdapter implements JobSourceAdapter {
 
 	static final int MAX_JOB_PAGES = 25;
+	static final int MAX_RENDERS = 10;
 
 	private final WebPageFetcher fetcher;
 	private final JobPostingParser parser;
@@ -47,8 +50,14 @@ public class CareersPageAdapter implements JobSourceAdapter {
 	@Override
 	public Fetched fetch(String boardId) {
 		Instant now = clock.instant();
+		int[] renders = {0};
 		var index = fetcher.fetch(URI.create(boardId));
 		List<JobListing> listings = parser.parse(index.html(), index.uri(), now);
+		if (listings.isEmpty() && parser.jobLinks(index.html(), index.uri()).isEmpty() && fetcher.canRender()) {
+			index = fetcher.render(index.uri()).page();
+			renders[0]++;
+			listings = parser.parse(index.html(), index.uri(), now);
+		}
 		if (listings.isEmpty()) {
 			Map<String, JobListing> found = new LinkedHashMap<>();
 			List<URI> links = parser.jobLinks(index.html(), index.uri());
@@ -65,7 +74,12 @@ public class CareersPageAdapter implements JobSourceAdapter {
 					if (List.of("HTTP_404", "HTTP_410").contains(exception.getMessage())) continue;
 					throw exception;
 				}
-				for (JobListing listing : parser.parse(page.html(), page.uri(), now)) found.putIfAbsent(listing.externalId(), listing);
+				List<JobListing> onPage = parser.parse(page.html(), page.uri(), now);
+				if (onPage.isEmpty() && fetcher.canRender() && renders[0] < MAX_RENDERS) {
+					renders[0]++;
+					onPage = parser.parse(fetcher.render(page.uri()).page().html(), page.uri(), now);
+				}
+				for (JobListing listing : onPage) found.putIfAbsent(listing.externalId(), listing);
 			}
 			listings = new ArrayList<>(found.values());
 		}

@@ -55,6 +55,17 @@ public class BoardDiscoveryService {
 		}
 		List<Candidate> candidates = new ArrayList<>();
 		List<AtsLinks.Board> boards = AtsLinks.find(page.uri() + "\n" + page.html());
+		String renderNote = null;
+		if (boards.isEmpty() && fetcher.canRender()) {
+			// Many careers pages load their board with JavaScript; the requests it makes name the board.
+			try {
+				var rendered = fetcher.render(page.uri());
+				boards = AtsLinks.find(rendered.page().html() + "\n" + String.join("\n", rendered.requestUrls()));
+			}
+			catch (ProviderException exception) {
+				renderNote = "The page could not be rendered: " + explain(exception.getMessage());
+			}
+		}
 		for (AtsLinks.Board board : boards.subList(0, Math.min(MAX_BOARDS, boards.size()))) {
 			candidates.add(check(board.provider(), board.boardId()));
 		}
@@ -62,8 +73,10 @@ public class BoardDiscoveryService {
 		// Reading every job page is slower, so it is tried only when no board was linked.
 		if (candidates.isEmpty() && pageUrl.length() <= 180) candidates.add(check(JobSourceType.CAREERS_PAGE, pageUrl));
 		String note = candidates.stream().anyMatch(candidate -> candidate.postings() != null) ? null
-				: "No readable job board or structured job data was found. Pages that build their job list with "
-						+ "JavaScript, or that use another applicant tracking system, cannot be read.";
+				: "No readable job board or structured job data was found."
+						+ (fetcher.canRender() ? " Other applicant tracking systems are not supported."
+								: " Pages that build their job list with JavaScript need the render worker (LUMIO_CRAWLER_URL).")
+						+ (renderNote == null ? "" : " " + renderNote);
 		return new Discovery(pageUrl, candidates, note);
 	}
 
@@ -85,6 +98,8 @@ public class BoardDiscoveryService {
 			case "NO_STRUCTURED_JOBS" -> "The page has no schema.org job postings.";
 			case "TOO_MANY_JOB_PAGES" -> "The page links to too many job pages to read one by one.";
 			case "HTTP_404", "HTTP_410" -> "The page or board does not exist.";
+			case "RENDERER_UNAVAILABLE" -> "The render worker did not answer.";
+			case "RENDER_NAVIGATION_FAILED" -> "The browser could not open the page.";
 			default -> "The page or board could not be read (" + code + ").";
 		};
 	}

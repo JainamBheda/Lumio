@@ -127,6 +127,11 @@ public class ProviderClient {
 		}
 	}
 
+	/** Waits for a host's next request slot when something other than this client makes the request. */
+	public void waitForSlot(String host, long hostIntervalMillis) {
+		pause(host, hostIntervalMillis);
+	}
+
 	/** Reserves the host's next slot, then waits outside the lock so other hosts are not held up. */
 	private void pause(String host, long hostIntervalMillis) {
 		long wait;

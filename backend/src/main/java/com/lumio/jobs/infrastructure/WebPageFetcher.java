@@ -10,6 +10,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -19,7 +20,8 @@ import com.lumio.jobs.domain.RobotsRules;
  * Fetches public careers pages politely: only http(s) on public addresses, only
  * where robots.txt allows this crawler, at the site's crawl delay, following at
  * most five redirects and checking each hop. It never sends cookies or
- * credentials and does not run JavaScript.
+ * credentials. {@link #render} runs a page's JavaScript through the optional
+ * {@link PageRenderer} worker under the same rules.
  */
 @Component
 public class WebPageFetcher {
@@ -30,13 +32,45 @@ public class WebPageFetcher {
 	private static final Duration ROBOTS_TTL = Duration.ofHours(24);
 
 	private final ProviderClient client;
+	private final PageRenderer renderer;
 	private final boolean allowPrivateHosts;
 	private final Map<String, CachedRobots> robots = new ConcurrentHashMap<>();
 
-	public WebPageFetcher(ProviderClient client,
+	@Autowired
+	public WebPageFetcher(ProviderClient client, PageRenderer renderer,
 			@Value("${lumio.jobs.allow-private-hosts:false}") boolean allowPrivateHosts) {
 		this.client = client;
+		this.renderer = renderer;
 		this.allowPrivateHosts = allowPrivateHosts;
+	}
+
+	/** Without a render worker. */
+	public WebPageFetcher(ProviderClient client, boolean allowPrivateHosts) {
+		this(client, new PageRenderer(null, "", "", 30_000), allowPrivateHosts);
+	}
+
+	public boolean canRender() {
+		return renderer.enabled();
+	}
+
+	/** A rendered page and the addresses it requested while loading, such as job board APIs. */
+	public record RenderedPage(Page page, List<String> requestUrls) { }
+
+	/**
+	 * Renders a page with its JavaScript. robots.txt and the address rules are checked
+	 * for the requested page and again for wherever the browser ended up.
+	 */
+	public RenderedPage render(URI uri) {
+		requireSafe(uri);
+		RobotsRules rules = rules(uri);
+		if (!rules.allows(pathAndQuery(uri))) throw new ProviderException("ROBOTS_DISALLOWED", 0);
+		client.waitForSlot(uri.getAuthority(), rules.crawlDelayMillis());
+		PageRenderer.Rendered rendered = renderer.render(uri);
+		URI end = rendered.finalUri();
+		requireSafe(end);
+		if (!end.equals(uri) && !rules(end).allows(pathAndQuery(end))) throw new ProviderException("ROBOTS_DISALLOWED", 0);
+		if (rendered.status() < 200 || rendered.status() >= 300) throw new ProviderException("HTTP_" + rendered.status(), 0);
+		return new RenderedPage(new Page(end, rendered.html()), rendered.requestUrls());
 	}
 
 	/** A fetched HTML page and the address it was finally served from. */

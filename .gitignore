@@ -24,6 +24,11 @@ frontend/coverage/
 frontend/tsconfig.tsbuildinfo
 
 *.class
+
+__pycache__/
+*.pyc
+.pytest_cache/
+crawler/.venv/
 hs_err_pid*
 replay_pid*
 

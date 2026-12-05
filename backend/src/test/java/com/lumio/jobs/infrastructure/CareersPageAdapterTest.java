@@ -152,6 +152,54 @@ class CareersPageAdapterTest {
 		assertThat(discovery.discover(base + "/nothing").note()).isNotNull();
 	}
 
+	@Test
+	void aPageBuiltWithJavaScriptIsRenderedByTheWorkerAndStillObeysRobots() {
+		site.put("/careers", "200 <div id='app'></div>");
+		site.put("/render", "200 " + rendered(base + "/careers", posting("Platform Engineer", "P-1"), List.of()));
+		var fetcher = new WebPageFetcher(client, new PageRenderer(mapper, base, "token-0123456789abcdef", 5000), true);
+		var adapter = new CareersPageAdapter(fetcher, new JobPostingParser(mapper), NOW);
+
+		assertThat(adapter.fetch(base + "/careers").listings()).extracting(JobListing::externalId).containsExactly("id:P-1");
+		assertThat(requests).contains("/careers", "/render");
+
+		// The browser ended on a page robots.txt closes: nothing from it is used.
+		site.put("/robots.txt", "200 User-agent: *\nDisallow: /private");
+		site.put("/render", "200 " + rendered(base + "/private/jobs", posting("Hidden", "H-1"), List.of()));
+		var fresh = new WebPageFetcher(client, new PageRenderer(mapper, base, "token-0123456789abcdef", 5000), true);
+		assertThatThrownBy(() -> new CareersPageAdapter(fresh, new JobPostingParser(mapper), NOW).fetch(base + "/careers"))
+				.hasMessage("ROBOTS_DISALLOWED");
+	}
+
+	@Test
+	void discoveryFindsABoardThatOnlyTheRenderedPageRequests() {
+		site.put("/careers", "200 <div id='app'></div>");
+		site.put("/render", "200 " + rendered(base + "/careers", "<div>Openings</div>",
+				List.of("https://api.ashbyhq.com/posting-api/job-board/acme")));
+		site.put("/posting-api/job-board/acme?includeCompensation=true", "200 {\"jobs\":[{\"id\":\"a\",\"title\":\"A\"}]}");
+		var fetcher = new WebPageFetcher(client, new PageRenderer(mapper, base, "token-0123456789abcdef", 5000), true);
+		var discovery = new com.lumio.jobs.api.BoardDiscoveryService(fetcher, List.of(new AshbyAdapter(client, base)));
+
+		assertThat(discovery.discover(base + "/careers").candidates())
+				.extracting(c -> c.provider() + ":" + c.boardId() + ":" + c.postings()).containsExactly("ASHBY:acme:1");
+	}
+
+	@Test
+	void aWorkerErrorIsReportedWithItsFixedCode() {
+		site.put("/careers", "200 <div id='app'></div>");
+		site.put("/render", "502 {\"detail\":\"NAVIGATION_FAILED\"}");
+		var fetcher = new WebPageFetcher(client, new PageRenderer(mapper, base, "token-0123456789abcdef", 5000), true);
+
+		assertThatThrownBy(() -> new CareersPageAdapter(fetcher, new JobPostingParser(mapper), NOW).fetch(base + "/careers"))
+				.hasMessage("RENDER_NAVIGATION_FAILED");
+	}
+
+	private String rendered(String finalUrl, String html, List<String> requestUrls) {
+		var body = mapper.createObjectNode().put("finalUrl", finalUrl).put("status", 200).put("html", html);
+		requestUrls.forEach(body.putArray("requestUrls")::add);
+		if (requestUrls.isEmpty()) body.putArray("requestUrls");
+		return body.toString();
+	}
+
 	private CareersPageAdapter adapter(boolean allowPrivate) {
 		return new CareersPageAdapter(new WebPageFetcher(client, allowPrivate), new JobPostingParser(mapper), NOW);
 	}
