@@ -21,3 +21,20 @@ test("starting extraction sends the CSRF token although it has no body", async (
     clearCsrfTokenCache();
   }
 });
+
+test("blank lines left over from editing are removed before saving", async () => {
+  const { withoutBlankItems } = await import("../lib/resume-extraction-api.ts");
+  const cleaned = withoutBlankItems({
+    identity: { fullName: "Asha", otherProfessionalLinks: [""] },
+    education: [],
+    experience: [{ company: "Example", responsibilities: ["Built APIs", "", " Wrote tests "] }],
+    projects: [],
+    skills: ["Java", " "],
+    certifications: [],
+    achievements: [],
+  });
+
+  assert.deepEqual(cleaned.identity.otherProfessionalLinks, []);
+  assert.deepEqual(cleaned.experience[0], { company: "Example", responsibilities: ["Built APIs", "Wrote tests"] });
+  assert.deepEqual(cleaned.skills, ["Java"]);
+});

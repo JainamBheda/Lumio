@@ -65,7 +65,10 @@ public class ResumeStructuredExtractionService {
 	@Transactional
 	public ResumeExtraction startForOwner(UUID ownerId, ResumeEntity resume) {
 		var existing = extractions.findByResumeIdAndOwnerIdAndSourceObjectKey(resume.id(), ownerId, resume.objectKey());
-		if (existing.isPresent()) return response(existing.get());
+		if (existing.isPresent()) {
+			refreshUntouched(existing.get(), resume);
+			return response(existing.get());
+		}
 		boolean readable = "COMPLETED".equals(resume.extractionStatus()) && resume.extractedText() != null
 				&& !resume.extractedText().isBlank();
 		String code = readable ? null : extractionError(resume.extractionStatus());
@@ -88,6 +91,29 @@ public class ResumeStructuredExtractionService {
 		ResumeExtractionEntity entity = new ResumeExtractionEntity(resume.id(), ownerId, resume.objectKey(),
 				ResumeExtractionSchema.VERSION, status, reviewStatus, mapper.valueToTree(data), mapper.valueToTree(draft), code);
 		return response(extractions.saveAndFlush(entity));
+	}
+
+	/**
+	 * A draft the candidate has never saved is only parser output, so it is brought up to date
+	 * with the current parser. Saved or confirmed reviews are never changed here.
+	 */
+	private void refreshUntouched(ResumeExtractionEntity entity, ResumeEntity resume) {
+		boolean untouched = entity.reviewStatus() == ReviewStatus.PENDING_REVIEW
+				|| entity.reviewStatus() == ReviewStatus.NEEDS_MANUAL_REVIEW;
+		if (!untouched || !ResumeExtractionSchema.VERSION.equals(entity.schemaVersion())
+				|| !"COMPLETED".equals(resume.extractionStatus()) || resume.extractedText() == null
+				|| resume.extractedText().isBlank()) return;
+		ResumeData data;
+		try {
+			data = parser.parse(resume.extractedText());
+			validateEvidence(data, resume.extractedText());
+		} catch (RuntimeException exception) {
+			log.warn("Structured resume extraction failed (failure={})", exception.getClass().getSimpleName());
+			return;
+		}
+		JsonNode extracted = mapper.valueToTree(data);
+		if (extracted.equals(entity.extractedData())) return;
+		entity.reparse(extracted, mapper.valueToTree(initialReview(data)));
 	}
 
 	@Transactional(readOnly = true)

@@ -96,27 +96,27 @@ export function ResumeManager() {
     };
   }, [router]);
 
+  /** A valid file is uploaded straight away; there is no separate submit step. */
   function chooseFile(file: File | undefined) {
-    if (!file) return;
+    if (inputRef.current) inputRef.current.value = "";
+    if (!file || state.uploading || state.deleting) return;
     const validationError = validateResumeFile(file);
     setFileError(validationError ?? null);
     setSelectedFile(validationError ? null : file);
-    if (validationError && inputRef.current) inputRef.current.value = "";
     dispatch({ type: "clear-error" });
+    if (!validationError) void upload(file);
   }
 
-  async function uploadSelected() {
-    if (!selectedFile) return;
+  async function upload(file: File) {
+    const replacing = Boolean(state.resume);
     dispatch({ type: "upload-started" });
     try {
-      const resume = await uploadResume(selectedFile, Boolean(state.resume), (progress) => {
+      const resume = await uploadResume(file, replacing, (progress) => {
         dispatch({ type: "upload-progress", progress });
       });
       dispatch({ type: "upload-complete", resume });
       setSelectedFile(null);
-      setFileError(null);
-      if (inputRef.current) inputRef.current.value = "";
-      toast.success(state.resume ? "Resume replaced" : "Resume uploaded");
+      toast.success(replacing ? "Resume replaced" : "Resume uploaded");
     } catch (error: unknown) {
       const message = safeError(error);
       dispatch({ type: "upload-failed", error: message });
@@ -200,7 +200,7 @@ export function ResumeManager() {
               </div>
               <h2 className="font-medium text-foreground">Start with your latest resume</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Choose a PDF or DOCX from your device, or drop it here.
+                Choose a PDF or DOCX from your device, or drop it here. It uploads right away.
               </p>
               <FilePicker
                 inputRef={inputRef}
@@ -219,7 +219,7 @@ export function ResumeManager() {
                 inputRef={inputRef}
                 disabled={state.uploading || state.deleting}
                 onFile={chooseFile}
-                buttonLabel="Choose replacement"
+                buttonLabel="Upload replacement"
                 buttonVariant="outline"
               />
               <Button
@@ -267,17 +267,16 @@ export function ResumeManager() {
                   </div>
                 </div>
               )}
-              <div className="mt-4 flex flex-wrap gap-2">
-                <Button type="button" onClick={uploadSelected} disabled={state.uploading || state.deleting}>
-                  {state.uploading ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Upload aria-hidden="true" />}
-                  {state.uploading ? "Uploading…" : resume ? "Replace resume" : "Upload resume"}
-                </Button>
-                {!state.uploading && (
+              {!state.uploading && (
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <Button type="button" onClick={() => chooseFile(selectedFile)} disabled={state.deleting}>
+                    <Upload aria-hidden="true" />Retry upload
+                  </Button>
                   <Button type="button" variant="outline" onClick={() => { setSelectedFile(null); setFileError(null); }}>
                     Cancel
                   </Button>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           )}
 

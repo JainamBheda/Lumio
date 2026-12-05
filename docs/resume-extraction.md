@@ -6,7 +6,22 @@ Lumio keeps the uploaded file, deterministic extraction, candidate edits, and co
 
 The API and stored extraction use `ResumeExtractionSchema.VERSION` (`1.0.0`). `extractedData` retains extracted and normalized values, original text, source section, evidence snippet, method, confidence, and validation status. Candidate values are a separate `reviewData` object. Dates use `YYYY`, `YYYY-MM`, or a month and year string; `Present` is used only when printed in the source. Missing values remain null or empty collections. Confidence describes parsing reliability, not whether a candidate claim is true.
 
-Parsing is deterministic and conservative: it recognizes common section headings, email/phone/URL patterns, common degrees and grades, `designation at company` experience headings, bullets, a bounded skills dictionary, project headings, and certification/achievement list entries. Evidence is copied from a line in the extracted resume text. Layouts that do not match these patterns may produce incomplete data and require candidate edits. OCR and semantic interpretation are not included.
+Parsing is deterministic and conservative. It reads:
+
+- Contact details: name, email, phone, city, and profile links. Links without `https://` are completed.
+- Education: one entry per qualification across several lines, with degree, specialization, institution, dates, grade (CGPA or percentage) and honours.
+- Experience: `Company | Title  dates`, `Title at Company`, or the title on the line below, with bullets that wrap over lines. Documents that draw bullets as shapes are read by sentence.
+- Projects: titles, technologies, and GitHub or demo links.
+- Skills: every item listed in the skills section, plus known technologies named in experience, projects and certifications.
+- Certification and achievement entries.
+
+PDF and DOCX links that are hidden behind a label such as "GitHub" are written into the extracted text so they can be read. Evidence is copied from a line in that text; a value that wraps cites its first line. Unusual layouts (for example multi-column pages) may still need candidate edits. OCR and semantic interpretation are not included.
+
+A draft the candidate has never saved (`PENDING_REVIEW` or `NEEDS_MANUAL_REVIEW`) is parsed again from the stored text when the review is opened, so parser improvements reach it. Saved and confirmed reviews are never changed this way. Links that were hidden in a file uploaded before link extraction existed need the file to be uploaded again.
+
+## Onboarding auto-fill
+
+The first onboarding step can upload a resume (on selection, with no separate submit) and fill the empty fields: name, graduation year, degree, field of study, institution and location from the highest qualification, plus a suggested target role from the latest job title. Nothing already typed is replaced, other job preferences are never filled, and the values are saved only when the candidate continues. Experience, projects and skills still need confirmation in the resume review before matching uses them.
 
 ## Authenticated API
 
@@ -14,7 +29,7 @@ All routes use the existing session authentication and CSRF protections. They al
 
 | Method and path | Purpose |
 | --- | --- |
-| `POST /api/v1/resume/me/extraction` | Start extraction or return the existing result for the active resume (idempotent). |
+| `POST /api/v1/resume/me/extraction` | Start extraction or return the existing result for the active resume; an unsaved draft is brought up to date. |
 | `GET /api/v1/resume/me/extraction` | Read extraction, evidence, and review status. |
 | `PUT /api/v1/resume/me/extraction/review` | Save candidate values using `{ "reviewData": { ... } }`; parser output and evidence remain unchanged. |
 | `POST /api/v1/resume/me/extraction/confirm` | Confirm the saved review and promote it to verified facts; repeated confirmation returns the existing result. |

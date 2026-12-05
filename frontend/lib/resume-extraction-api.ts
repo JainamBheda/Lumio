@@ -34,6 +34,21 @@ export type ResumeExtraction = {
   confirmedAt: string | null;
 };
 
+/** Drops the blank lines and skills left over from editing, ready to save. */
+export function withoutBlankItems(review: ReviewData): ReviewData {
+  const clean = (entry: Record<string, string | string[] | null>) => Object.fromEntries(Object.entries(entry).map(
+    ([field, value]) => [field, Array.isArray(value) ? value.map((item) => item.trim()).filter(Boolean) : value]));
+  return {
+    identity: clean(review.identity),
+    education: review.education.map(clean),
+    experience: review.experience.map(clean),
+    projects: review.projects.map(clean),
+    skills: review.skills.map((skill) => skill.trim()).filter(Boolean),
+    certifications: review.certifications.map(clean),
+    achievements: review.achievements.map(clean),
+  };
+}
+
 const endpoint = `${resumeApiUrl()}/extraction`;
 async function fail(response: Response): Promise<ResumeApiError> {
   let code: unknown;

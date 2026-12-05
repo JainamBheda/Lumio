@@ -110,6 +110,30 @@ class ResumeApiIntegrationIT {
 	}
 
 	@Test
+	void onlyDraftsTheCandidateHasNotSavedAreParsedAgain() throws Exception {
+		mockMvc.perform(multipart("/api/v1/resume/me").file(pdf("owner.pdf", "Jordan Example jordan@example.com"))
+					.with(user(OWNER)).with(csrf())).andExpect(status().isCreated());
+		var start = org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+				.post("/api/v1/resume/me/extraction").with(user(OWNER)).with(csrf());
+		String emptied = "UPDATE resume_extractions SET extracted_data = jsonb_set(extracted_data, '{identity,email}', 'null'), "
+				+ "review_data = jsonb_set(review_data, '{identity,email}', 'null')";
+
+		jdbc.update(emptied);
+		mockMvc.perform(start).andExpect(status().isOk())
+				.andExpect(jsonPath("$.reviewData.identity.email").value("jordan@example.com"));
+
+		String saved = """
+				{"reviewData":{"identity":{"fullName":"Jordan Example","email":null,"phone":null,"location":null,"linkedIn":null,"gitHub":null,"portfolio":null,"otherProfessionalLinks":[]},"education":[],"experience":[],"projects":[],"skills":[],"certifications":[],"achievements":[]}}
+				""";
+		mockMvc.perform(put("/api/v1/resume/me/extraction/review").with(user(OWNER)).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON).content(saved)).andExpect(status().isOk());
+		jdbc.update(emptied);
+		mockMvc.perform(start).andExpect(status().isOk())
+				.andExpect(jsonPath("$.reviewStatus").value("IN_REVIEW"))
+				.andExpect(jsonPath("$.reviewData.identity.email").doesNotExist());
+	}
+
+	@Test
 	void supportsPrivateUploadDownloadReplaceAndDeleteForTheOwnerOnly() throws Exception {
 		MockMultipartFile firstFile = pdf("first resume.pdf");
 		mockMvc.perform(multipart("/api/v1/resume/me").file(firstFile).with(user(OWNER)).with(csrf()))

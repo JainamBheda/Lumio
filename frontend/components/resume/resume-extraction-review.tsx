@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { getResumeExtraction, startResumeExtraction, saveResumeReview, confirmResumeReview, type FieldValue, type ResumeExtraction, type ReviewData, reopenResumeReview } from "@/lib/resume-extraction-api";
+import { getResumeExtraction, startResumeExtraction, saveResumeReview, confirmResumeReview, type FieldValue, type ResumeExtraction, type ReviewData, reopenResumeReview, withoutBlankItems } from "@/lib/resume-extraction-api";
 import { ResumeApiError } from "@/lib/resume-api";
 
 const sections = [
@@ -111,7 +111,8 @@ export function ResumeExtractionReview() {
     if (confirm && !window.confirm("Confirm these reviewed resume details as profile facts?")) return;
     setSaving(true); setError(null);
     try {
-      const data = await saveResumeReview(review);
+      const data = await saveResumeReview(withoutBlankItems(review));
+      setReview(copyReview(data.reviewData));
       if (confirm) {
         const confirmed = await confirmResumeReview();
         setResult(confirmed); setReview(copyReview(confirmed.reviewData)); toast.success("Resume details confirmed");
@@ -142,7 +143,7 @@ export function ResumeExtractionReview() {
             {key === "skills" ? <label className="block space-y-2 text-sm font-medium">Skill<Input value={String(row.skill ?? "")} disabled={confirmed} onChange={(event) => updateEntry(key, index, "skill", event.target.value)} /></label> : <div className="grid gap-4 sm:grid-cols-2">
               {Object.entries(row).map(([field, value]) => {
                 const source = evidenceFor(result.extractedData, key, index, field);
-                return <label key={field} className="block space-y-2 text-sm font-medium">{title(field)}{Array.isArray(value) ? <Textarea rows={3} value={value.join("\n")} disabled={confirmed} onChange={(event) => updateEntry(key, index, field, event.target.value.split("\n").filter(Boolean))} placeholder="One item per line" /> : <Input value={value ?? ""} disabled={confirmed} onChange={(event) => updateEntry(key, index, field, event.target.value)} />}{source ? <span className={`block rounded-md p-2 text-xs font-normal ${source.confidence >= 0.8 ? "bg-emerald-500/10 text-emerald-800 dark:text-emerald-300" : "bg-amber-500/10 text-amber-800 dark:text-amber-300"}`}><b>{confidenceLabel(source)}</b> · “{source.evidenceSnippet}”</span> : <span className="block text-xs font-normal text-amber-700 dark:text-amber-300">No source evidence · Please review manually</span>}</label>;
+                return <label key={field} className="block space-y-2 text-sm font-medium">{title(field)}{Array.isArray(value) ? <Textarea rows={3} value={value.join("\n")} disabled={confirmed} onChange={(event) => updateEntry(key, index, field, event.target.value.split("\n"))} placeholder="One item per line" /> : <Input value={value ?? ""} disabled={confirmed} onChange={(event) => updateEntry(key, index, field, event.target.value)} />}{source ? <span className={`block rounded-md p-2 text-xs font-normal ${source.confidence >= 0.8 ? "bg-emerald-500/10 text-emerald-800 dark:text-emerald-300" : "bg-amber-500/10 text-amber-800 dark:text-amber-300"}`}><b>{confidenceLabel(source)}</b> · “{source.evidenceSnippet}”</span> : <span className="block text-xs font-normal text-amber-700 dark:text-amber-300">No source evidence · Please review manually</span>}</label>;
               })}
               {Object.keys(row).length === 0 && <p className="text-sm text-muted-foreground">Add a field using the schema names, such as institution, degree, or startDate.</p>}
             </div>}

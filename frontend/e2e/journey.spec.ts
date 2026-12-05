@@ -53,7 +53,6 @@ test("a candidate can go from sign-up to a tracked application and a draft", asy
     buffer: textPdf(["Journey Candidate", email, "Education", "B.Tech Example Institute 2022 2026", "Skills", "Java, SQL, Git",
       "Projects", "Placement Portal", "- Built a REST API in Java for a placement portal"]),
   });
-  await page.getByRole("button", { name: "Upload resume" }).click();
   await page.getByRole("link", { name: "Review extracted details" }).click();
   await page.getByRole("button", { name: "Confirm reviewed details" }).click();
   await expect(page.getByText("Details confirmed").first()).toBeVisible();

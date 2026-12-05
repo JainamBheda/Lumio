@@ -1,10 +1,18 @@
 package com.lumio.resume.domain;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.interactive.action.PDActionURI;
+import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink;
 import org.apache.pdfbox.text.PDFTextStripper;
+import org.apache.pdfbox.text.TextPosition;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -38,12 +46,47 @@ public final class PdfResumeExtractor implements ResumeDocumentExtractor {
 		}
 	}
 
+	/** A link's clickable area, measured from the top left of the page like the text positions. */
+	private record Link(float left, float right, float top, float bottom, String url) {
+		private boolean covers(TextPosition position) {
+			float x = position.getXDirAdj() + position.getWidthDirAdj() / 2;
+			float baseline = position.getYDirAdj();
+			return x >= left && x <= right && baseline >= top && baseline <= bottom + 2;
+		}
+	}
+
 	private static final class LimitedTextStripper extends PDFTextStripper {
 		private final int limit;
 		private int extractedCharacters;
+		private final List<Link> links = new ArrayList<>();
+		private final Set<String> lineLinks = new LinkedHashSet<>();
+		private final StringBuilder line = new StringBuilder();
 
 		private LimitedTextStripper(int limit) throws IOException {
 			this.limit = limit;
+		}
+
+		@Override
+		protected void startPage(PDPage page) throws IOException {
+			links.clear();
+			if (page.getRotation() != 0) return;
+			var box = page.getCropBox();
+			for (var annotation : page.getAnnotations()) {
+				if (!(annotation instanceof PDAnnotationLink link) || !(link.getAction() instanceof PDActionURI action)) continue;
+				var area = link.getRectangle();
+				if (area == null || action.getURI() == null) continue;
+				links.add(new Link(area.getLowerLeftX() - box.getLowerLeftX(), area.getUpperRightX() - box.getLowerLeftX(),
+						box.getUpperRightY() - area.getUpperRightY(), box.getUpperRightY() - area.getLowerLeftY(), action.getURI().strip()));
+			}
+		}
+
+		@Override
+		protected void writeString(String text, List<TextPosition> positions) throws IOException {
+			for (Link link : links) {
+				if (positions.stream().anyMatch(link::covers)) lineLinks.add(link.url());
+			}
+			line.append(text).append(' ');
+			writeString(text);
 		}
 
 		@Override
@@ -51,6 +94,27 @@ public final class PdfResumeExtractor implements ResumeDocumentExtractor {
 			extractedCharacters += text.length();
 			if (extractedCharacters > limit) throw new TextLimitException();
 			super.writeString(text);
+		}
+
+		@Override
+		protected void writeLineSeparator() throws IOException {
+			writeHiddenLinks();
+			super.writeLineSeparator();
+		}
+
+		@Override
+		protected void writePageEnd() throws IOException {
+			writeHiddenLinks();
+			super.writePageEnd();
+		}
+
+		/** Appends addresses the finished line only linked to, so the parser can read them. */
+		private void writeHiddenLinks() throws IOException {
+			for (String url : lineLinks) {
+				if (ResumeLinks.hidden(line.toString(), url)) writeString(" | " + url);
+			}
+			lineLinks.clear();
+			line.setLength(0);
 		}
 	}
 

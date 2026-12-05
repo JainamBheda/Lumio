@@ -6,6 +6,7 @@ import java.util.StringJoiner;
 
 import org.apache.poi.xwpf.usermodel.IBodyElement;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
+import org.apache.poi.xwpf.usermodel.XWPFHyperlinkRun;
 import org.apache.poi.xwpf.usermodel.XWPFParagraph;
 import org.apache.poi.xwpf.usermodel.XWPFSDT;
 import org.apache.poi.xwpf.usermodel.XWPFTable;
@@ -43,7 +44,7 @@ public final class DocxResumeExtractor implements ResumeDocumentExtractor {
 	private static void appendElement(IBodyElement element, StringBuilder out, int maxCharacters)
 			throws ResumeExtractionException {
 		if (element instanceof XWPFParagraph paragraph) {
-			String value = paragraph.getText();
+			String value = withHiddenLinks(paragraph);
 			if (paragraph.getNumID() != null && !value.isBlank()) append(out, "• " + value, maxCharacters);
 			else append(out, value, maxCharacters);
 		} else if (element instanceof XWPFTable table) {
@@ -59,6 +60,17 @@ public final class DocxResumeExtractor implements ResumeDocumentExtractor {
 		} else if (element instanceof XWPFSDT structuredContent) {
 			append(out, structuredContent.getContent().getText(), maxCharacters);
 		}
+	}
+
+	private static String withHiddenLinks(XWPFParagraph paragraph) {
+		String value = paragraph.getText();
+		if (value.isBlank()) return value;
+		for (var run : paragraph.getRuns()) {
+			if (!(run instanceof XWPFHyperlinkRun hyperlink)) continue;
+			var link = hyperlink.getHyperlink(paragraph.getDocument());
+			if (link != null && ResumeLinks.hidden(value, link.getURL())) value += " | " + link.getURL();
+		}
+		return value;
 	}
 
 	private static void append(StringBuilder out, String value, int maxCharacters) throws ResumeExtractionException {

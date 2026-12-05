@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { EMPTY_PROFILE, onboardingRedirect, validateOnboardingStep } from "../lib/profile-onboarding.ts";
+import { EMPTY_PROFILE, onboardingRedirect, parseTargetRoles, profileFromResume, validateOnboardingStep } from "../lib/profile-onboarding.ts";
 import { getCandidateProfile, saveCandidateProfile, type CandidateProfileInput } from "../lib/profile-api.ts";
 
 test("about-you step requires identity and education while leaving institution and location optional", () => {
@@ -107,4 +107,55 @@ test("profile validation maps safe backend field names to friendly text without 
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("target roles keep the words inside a role and ignore a trailing space or comma", () => {
+  assert.deepEqual(parseTargetRoles("Software "), ["Software"]);
+  assert.deepEqual(parseTargetRoles("Software Engineer, Data Analyst, "), ["Software Engineer", "Data Analyst"]);
+  assert.equal(validateOnboardingStep({ ...EMPTY_PROFILE, targetRoles: ["a".repeat(81)] }, 1).targetRoles,
+    "Keep each role to 80 characters or fewer.");
+});
+
+const resumeDetails = {
+  identity: { fullName: "ASHA D'SOUZA", location: "Pune, India" },
+  education: [
+    { degree: "Higher Secondary School", specialization: "Science", institution: "Example Junior College", endDate: "Apr 2022" },
+    { degree: "B.Tech", specialization: "Computer Engineering", institution: "Example College", endDate: "Jun 2026" },
+  ],
+  experience: [{ designation: "Software Engineer Intern" }],
+  projects: [],
+  skills: [],
+  certifications: [],
+  achievements: [],
+};
+
+test("resume details fill the profile from the highest qualification without choosing preferences", () => {
+  const { profile, filled } = profileFromResume(EMPTY_PROFILE, resumeDetails);
+
+  assert.deepEqual(profile, {
+    ...EMPTY_PROFILE,
+    fullName: "Asha D'Souza",
+    graduationYear: 2026,
+    degree: "B.Tech",
+    fieldOfStudy: "Computer Engineering",
+    institution: "Example College",
+    location: "Pune, India",
+    targetRoles: ["Software Engineer"],
+  });
+  assert.equal(filled.length, 7);
+});
+
+test("resume details never replace what the candidate already entered", () => {
+  const entered = { ...EMPTY_PROFILE, fullName: "Asha", graduationYear: 2025, targetRoles: ["Designer"] };
+  const { profile, filled } = profileFromResume(entered, resumeDetails);
+
+  assert.equal(profile.fullName, "Asha");
+  assert.equal(profile.graduationYear, 2025);
+  assert.deepEqual(profile.targetRoles, ["Designer"]);
+  assert.deepEqual(filled, ["Degree", "Field of study", "Institution", "Location"]);
+});
+
+test("a resume with nothing readable leaves the profile unchanged", () => {
+  const empty = { identity: {}, education: [], experience: [], projects: [], skills: [], certifications: [], achievements: [] };
+  assert.deepEqual(profileFromResume(EMPTY_PROFILE, empty), { profile: EMPTY_PROFILE, filled: [] });
 });
