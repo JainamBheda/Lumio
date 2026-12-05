@@ -137,7 +137,8 @@ public class JobPostingParser {
 				: !url.equals(page.toString()) ? "url:" + url : "hash:" + hash(title + "|" + location);
 		return new JobListing(clip(externalId, 240), title, location, remote ? "REMOTE" : "UNKNOWN",
 				JobSourceAdapter.employmentType(String.join(" ", values(posting.path("employmentType")))),
-				text(posting, "description"), url, url, date(text(posting, "datePosted")), pay(posting.path("baseSalary")));
+				text(posting, "description"), url, url, date(text(posting, "datePosted")), pay(posting.path("baseSalary")),
+				null, validThrough);
 	}
 
 	/** Every stated place, plus the countries a remote role accepts applicants from. */

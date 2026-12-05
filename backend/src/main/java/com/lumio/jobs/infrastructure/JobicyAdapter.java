@@ -78,7 +78,7 @@ public class JobicyAdapter implements JobSourceAdapter {
 			result.add(new JobListing(text(row, "id"), text(row, "jobTitle"), text(row, "jobGeo"), "REMOTE",
 					JobSourceAdapter.employmentType(String.join(" ", JobSourceAdapter.strings(row.path("jobType"), null))),
 					text(row, "jobDescription"), url, url, JobSourceAdapter.timestamp(text(row, "pubDate")),
-					salary(row), text(row, "companyName")));
+					salary(row), text(row, "companyName"), expires));
 		}
 		return result;
 	}

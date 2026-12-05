@@ -22,7 +22,7 @@ import {
   type SourceHealth,
 } from "@/lib/career-api";
 import { sourceLabel } from "@/lib/job-search";
-import { sourceState } from "@/lib/job-sources";
+import { needsAttention, sourceState } from "@/lib/job-sources";
 
 const when = (value: string | null) => (value ? new Date(value).toLocaleString() : "never");
 const emptySource = { company: "", provider: "LEVER", boardId: "", careersUrl: "", website: "", industry: "" };
@@ -193,9 +193,14 @@ function SourceRow({ source, busy, run }: {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <p className="font-medium">{source.company} · {source.provider} · {source.boardId}</p>
-          <p className={state === "Failing" ? "text-destructive" : "text-muted-foreground"}>{state}{source.lastError ? `: ${source.lastError}` : ""}</p>
+          <p className={needsAttention(state) ? "text-destructive" : "text-muted-foreground"}>
+            {state}
+            {source.consecutiveFailures > 0 ? ` (${source.consecutiveFailures} failed run${source.consecutiveFailures === 1 ? "" : "s"} in a row)` : ""}
+            {source.lastError ? `: ${source.lastError}` : ""}
+          </p>
           <p className="text-muted-foreground">
-            {source.activeJobs} active listings · last successful sync {when(source.lastSuccessfulRunAt)}
+            {source.activeJobs} active listings · {source.jobsAddedLast7Days} new this week · last successful sync {when(source.lastSuccessfulRunAt)}
+            {source.nextSyncAt ? ` · next sync ${when(source.nextSyncAt)}` : ""}
           </p>
           {last ? (
             <p className="text-muted-foreground">

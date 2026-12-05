@@ -135,6 +135,7 @@ public class JobIngestionService {
 					canonical.refresh(title, location, listing.workMode(), listing.employmentType(), description,
 							listing.applyUrl(), originalUrl, listing.publishedAt(), now, normalized);
 					canonical.compensation(clip(listing.compensation(), 300));
+					canonical.expiresAt(listing.expiresAt());
 					changed.put(canonical.id(), canonical);
 					updated++;
 				}
@@ -149,6 +150,7 @@ public class JobIngestionService {
 						location, listing.workMode(), listing.employmentType(), description, listing.applyUrl(),
 						originalUrl, listing.publishedAt(), now, normalized, status);
 				job.compensation(clip(listing.compensation(), 300));
+				job.expiresAt(listing.expiresAt());
 				canonical = jobs.save(job);
 				changed.put(canonical.id(), canonical);
 				created++;

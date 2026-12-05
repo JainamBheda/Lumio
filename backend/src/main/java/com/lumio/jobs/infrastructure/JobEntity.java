@@ -33,6 +33,7 @@ public class JobEntity {
 	@Column(name="last_verified_at", nullable=false) private Instant lastVerifiedAt;
 	@Column(nullable=false, length=24) private String status;
 	@Column(length=300) private String compensation;
+	@Column(name="expires_at") private Instant expiresAt;
 	protected JobEntity() { }
 	public JobEntity(UUID id, UUID companyId, UUID sourceId, String externalId, String title, String location,
 			String workMode, String employmentType, String description, String applyUrl, String sourceUrl, Instant publishedAt,
@@ -63,6 +64,9 @@ public class JobEntity {
 	}
 	public void close() { status="CLOSED"; }
 	public void compensation(String value) { compensation=value; }
+	/** When the source says the posting closes, if it says. */
+	public void expiresAt(Instant value) { expiresAt=value; }
+	public Instant expiresAt() { return expiresAt; }
 	public String compensation() { return compensation; }
 	/** An operator confirmed this listing is distinct, so candidates may see it. */
 	public void approveReview() { deduplicationStatus="CONFIRMED"; }

@@ -67,7 +67,7 @@ export const approveListing = (id:string) => api<void>(`/admin/job-sources/needs
 export const disableSource = (id:string) => api<void>(`/admin/job-sources/${id}/disable`,{method:"POST"});
 export const adminMetrics = () => api<AdminMetrics>("/admin/metrics");
 export type SourceRun = {id:string;status:string;discovered:number;created:number;updated:number;closed:number;skipped:number;failed:number;durationMs:number|null;rateLimitResponses:number;completedAt:string|null;errorSummary:string|null};
-export type SourceHealth = {id:string;company:string;website:string|null;industry:string|null;careersUrl:string|null;provider:string;boardId:string;enabled:boolean;termsReviewed:boolean;indiaOnly:boolean;policyStatus:string;policyNote:string|null;verificationStatus:string;lastVerifiedAt:string|null;lastVerifiedCount:number|null;lastSuccessfulRunAt:string|null;lastError:string|null;activeJobs:number;lastRun:SourceRun|null};
+export type SourceHealth = {id:string;company:string;website:string|null;industry:string|null;careersUrl:string|null;provider:string;boardId:string;enabled:boolean;termsReviewed:boolean;indiaOnly:boolean;policyStatus:string;policyNote:string|null;verificationStatus:string;lastVerifiedAt:string|null;lastVerifiedCount:number|null;lastSuccessfulRunAt:string|null;lastError:string|null;activeJobs:number;lastRun:SourceRun|null;health:string;consecutiveFailures:number;jobsAddedLast7Days:number;nextSyncAt:string|null};
 export type SourceAudit = {actor:string;action:string;detail:string|null;createdAt:string};
 export type IngestionRun = {id:string;sourceId:string;status:string;created:number;updated:number;errorSummary:string|null};
 export const syncSource = (id:string) => api<IngestionRun>(`/admin/job-sources/${id}/sync`,{method:"POST"});

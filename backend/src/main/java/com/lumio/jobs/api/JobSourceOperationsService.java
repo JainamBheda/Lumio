@@ -20,6 +20,7 @@ import com.lumio.common.error.ApiException;
 import com.lumio.common.error.ErrorCodes;
 import com.lumio.company.api.CompanyDirectoryService;
 import com.lumio.jobs.domain.JobSourceType;
+import com.lumio.jobs.domain.SourceHealthRules;
 import com.lumio.jobs.infrastructure.JobIngestionService;
 import com.lumio.jobs.infrastructure.JobRepository;
 import com.lumio.jobs.infrastructure.JobSourceEntity;
@@ -41,9 +42,12 @@ public class JobSourceOperationsService {
 	private final JobRepository jobs;
 	private final JdbcTemplate jdbc;
 	private final ObjectMapper mapper;
+	private final IngestionOperations runs;
 
 	public JobSourceOperationsService(JobSourceRepository sources, CompanyDirectoryService companies,
-			JobIngestionService ingestion, JobRepository jobs, JdbcTemplate jdbc, ObjectMapper mapper) {
+			JobIngestionService ingestion, JobRepository jobs, JdbcTemplate jdbc, ObjectMapper mapper,
+			IngestionOperations runs) {
+		this.runs = runs;
 		this.sources = sources;
 		this.companies = companies;
 		this.ingestion = ingestion;
@@ -197,17 +201,35 @@ public class JobSourceOperationsService {
 		var company = companies.profile(source.companyId());
 		Integer activeJobs = jdbc.queryForObject(
 				"SELECT count(*) FROM job_source_references WHERE source_id=? AND status='ACTIVE'", Integer.class, source.id());
-		List<LastRun> runs = jdbc.query("SELECT id,status,discovered,created,updated,closed,skipped,failed,duration_ms,"
+		List<LastRun> latest = jdbc.query("SELECT id,status,discovered,created,updated,closed,skipped,failed,duration_ms,"
 				+ "rate_limit_responses,completed_at,error_summary FROM ingestion_runs WHERE source_id=? "
 				+ "ORDER BY created_at DESC LIMIT 1", (rs, n) -> lastRun(rs), source.id());
 		Instant lastSuccess = jdbc.query("SELECT max(completed_at) FROM ingestion_runs WHERE source_id=? AND status='COMPLETED'",
 				rs -> rs.next() ? instant(rs.getTimestamp(1)) : null, source.id());
+		Instant now = Instant.now();
+		Integer addedLastWeek = jdbc.queryForObject(
+				"SELECT count(*) FROM job_source_references WHERE source_id=? AND first_seen_at > ?", Integer.class,
+				source.id(), Timestamp.from(now.minusSeconds(7 * 86_400L)));
+		int failures = runs.consecutiveFailures(source.id());
+		Instant nextSync = nextSync(source, failures, latest.isEmpty() ? null : latest.get(0).completedAt(), now);
 		return new SourceHealth(source.id(), company.name(), company.website(), company.industry(), source.careersUrl(),
 				source.provider().name(), source.boardId(), source.enabled(), source.termsReviewed(), source.indiaOnly(),
 				source.policyStatus(), source.policyNote(), source.permittedFields(), source.termsReviewedAt(),
 				source.verificationStatus(), source.lastVerifiedAt(), source.lastVerifiedCount(), source.requestsPerMinute(),
 				source.ingestionIntervalSeconds(), source.lastSyncedAt(), lastSuccess, source.lastError(),
-				activeJobs == null ? 0 : activeJobs, runs.isEmpty() ? null : runs.get(0));
+				activeJobs == null ? 0 : activeJobs, latest.isEmpty() ? null : latest.get(0),
+				SourceHealthRules.health(source.enabled(), source.termsReviewed(), !latest.isEmpty(), failures, lastSuccess,
+						source.ingestionIntervalSeconds(), now).name(),
+				failures, addedLastWeek == null ? 0 : addedLastWeek, nextSync);
+	}
+
+	/** When the scheduler will next pick the source up, matching its backoff; null if it never will. */
+	private static Instant nextSync(JobSourceEntity source, int failures, Instant lastAttempt, Instant now) {
+		if (!source.enabled() || !source.termsReviewed()) return null;
+		Instant due = failures > 0 && lastAttempt != null
+				? lastAttempt.plusSeconds(SourceHealthRules.effectiveIntervalSeconds(source.ingestionIntervalSeconds(), failures))
+				: source.lastSyncedAt() == null ? now : source.lastSyncedAt().plusSeconds(source.ingestionIntervalSeconds());
+		return due.isBefore(now) ? now : due;
 	}
 
 	private static LastRun lastRun(ResultSet rs) throws SQLException {
@@ -288,7 +310,7 @@ public class JobSourceOperationsService {
 			String policyStatus, String policyNote, String permittedFields, Instant termsReviewedAt,
 			String verificationStatus, Instant lastVerifiedAt, Integer lastVerifiedCount, int requestsPerMinute,
 			int intervalSeconds, Instant lastSyncedAt, Instant lastSuccessfulRunAt, String lastError, int activeJobs,
-			LastRun lastRun) { }
+			LastRun lastRun, String health, int consecutiveFailures, int jobsAddedLast7Days, Instant nextSyncAt) { }
 
 	public record ImportResult(int added, int skipped) { }
 

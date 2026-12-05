@@ -285,6 +285,7 @@ class JobIngestionFlowIT {
 		PAYLOAD.set("""
 				<html><script type="application/ld+json">[
 				 {"@type":"JobPosting","title":"Graduate Engineer","identifier":"G-1","description":"Java.",
+				  "validThrough":"2099-01-31T00:00:00Z",
 				  "jobLocation":{"address":{"addressLocality":"Pune","addressCountry":"IN"}}},
 				 {"@type":"JobPosting","title":"Sales Lead","identifier":"S-1",
 				  "jobLocation":{"address":{"addressLocality":"Austin","addressCountry":"US"}}}]</script></html>""");
@@ -299,6 +300,41 @@ class JobIngestionFlowIT {
 					assertThat(job.company()).isEqualTo("Acme");
 					assertThat(job.location()).isEqualTo("Pune, India");
 				});
+		assertThat(jdbc.queryForObject("SELECT expires_at FROM jobs WHERE external_id='id:G-1'", java.sql.Timestamp.class))
+				.isEqualTo(java.sql.Timestamp.from(Instant.parse("2099-01-31T00:00:00Z")));
+	}
+
+	@Test
+	void listingsPastTheirClosingDateLeaveSearchAndAreClosed() {
+		runs.trigger(sourceId);
+		jdbc.update("UPDATE jobs SET expires_at = now() - interval '1 minute'");
+
+		assertThat(jobs.search(candidate(), CandidateJobsService.SearchRequest.firstPage()).items()).isEmpty();
+		assertThat(runs.closeExpired()).isEqualTo(1);
+		assertThat(jdbc.queryForList("SELECT status FROM job_status_history ORDER BY id", String.class))
+				.containsExactly("ACTIVE", "CLOSED");
+		assertThat(runs.closeExpired()).isZero();
+	}
+
+	@Test
+	void failuresInARowDegradeASourceAndPostponeItsNextSyncUntilASuccess() {
+		PAYLOAD.set("{\"message\":\"maintenance\"}");
+		runs.trigger(sourceId);
+		runs.trigger(sourceId);
+
+		var failing = operations.list().stream().filter(source -> source.id().equals(sourceId)).findFirst().orElseThrow();
+		assertThat(failing.health()).isEqualTo("DEGRADED");
+		assertThat(failing.consecutiveFailures()).isEqualTo(2);
+		// Six hours doubled twice.
+		assertThat(failing.nextSyncAt()).isAfter(Instant.now().plusSeconds(23 * 3600));
+
+		PAYLOAD.set(board(listing(1, "Junior Analyst", "Pune", LISTING_URL)));
+		runs.trigger(sourceId);
+
+		var recovered = operations.list().stream().filter(source -> source.id().equals(sourceId)).findFirst().orElseThrow();
+		assertThat(recovered.health()).isEqualTo("HEALTHY");
+		assertThat(recovered.consecutiveFailures()).isZero();
+		assertThat(recovered.jobsAddedLast7Days()).isEqualTo(1);
 	}
 
 	private String candidate() {

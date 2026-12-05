@@ -15,6 +15,7 @@ import com.lumio.common.error.ApiException;
 import com.lumio.common.error.ErrorCodes;
 import com.lumio.company.api.CompanyDirectoryService;
 import com.lumio.jobs.domain.JobSourceType;
+import com.lumio.jobs.domain.SourceHealthRules;
 import com.lumio.jobs.api.IngestionOperations;
 
 import io.micrometer.core.instrument.MeterRegistry;
@@ -46,13 +47,16 @@ public class IngestionRunService implements IngestionOperations {
 		Instant cutoff=Instant.now().minusSeconds(60);
 		for (JobSourceEntity source:sources.findByEnabledTrueAndTermsReviewedTrue()) {
 			if (source.provider()==JobSourceType.USER_SUBMITTED) continue;
-			Integer recent=jdbc.queryForObject("SELECT count(*) FROM ingestion_runs WHERE source_id=? AND created_at>? AND status IN ('QUEUED','RUNNING','FAILED')",Integer.class,source.id(),ts(Instant.now().minusSeconds(source.ingestionIntervalSeconds())));
+			// A failing source waits twice as long after each failure, up to a week.
+			long waitSeconds=SourceHealthRules.effectiveIntervalSeconds(source.ingestionIntervalSeconds(), consecutiveFailures(source.id()));
+			Integer recent=jdbc.queryForObject("SELECT count(*) FROM ingestion_runs WHERE source_id=? AND created_at>? AND status IN ('QUEUED','RUNNING','FAILED')",Integer.class,source.id(),ts(Instant.now().minusSeconds(waitSeconds)));
 			if(recent!=null && recent>0) continue;
 			if (source.lastSyncedAt()==null || source.lastSyncedAt().isBefore(Instant.now().minusSeconds(source.ingestionIntervalSeconds()))) {
 				try { execute(source.id(), "SCHEDULED", 0); }
 				catch (RuntimeException ignored) { /* One source never blocks the next. */ }
 			}
 		}
+		closeExpired();
 		jdbc.update("UPDATE ingestion_runs SET status='FAILED', completed_at=?, duration_ms=GREATEST(0, (extract(epoch from (? - started_at))*1000)::bigint), error_summary='Execution lease expired after application interruption', updated_at=? WHERE status='RUNNING' AND started_at < ? AND NOT EXISTS (SELECT 1 FROM ingestion_source_locks l WHERE l.run_id=ingestion_runs.id AND l.locked_until > ?)", ts(Instant.now()), ts(Instant.now()), ts(Instant.now()), ts(cutoff), ts(Instant.now()));
 	}
 
@@ -60,6 +64,18 @@ public class IngestionRunService implements IngestionOperations {
 	public void retryDueRuns() {
 		List<UUID> due=jdbc.query("SELECT id FROM ingestion_runs WHERE status='FAILED' AND retry_count < max_retries AND next_retry_at <= ? ORDER BY next_retry_at LIMIT 20", (rs,n)->UUID.fromString(rs.getString(1)), ts(Instant.now()));
 		for (UUID id:due) try { retry(id); } catch (RuntimeException ignored) { }
+	}
+
+	/** Closes listings whose source-stated closing date has passed. Their status history records it. */
+	public int closeExpired() {
+		int closed=jdbc.update("UPDATE jobs SET status='CLOSED' WHERE status='ACTIVE' AND expires_at IS NOT NULL AND expires_at <= ?",ts(Instant.now()));
+		if(closed>0) metrics.counter("lumio.jobs.expired").increment(closed);
+		return closed;
+	}
+
+	@Override public int consecutiveFailures(UUID sourceId) {
+		Integer count=jdbc.queryForObject("SELECT count(*) FROM ingestion_runs WHERE source_id=? AND status='FAILED' AND trigger_type<>'RETRY' AND created_at > COALESCE((SELECT max(created_at) FROM ingestion_runs WHERE source_id=? AND status='COMPLETED'), '-infinity'::timestamptz)",Integer.class,sourceId,sourceId);
+		return count==null?0:count;
 	}
 
 	@Override public UUID trigger(UUID sourceId) { return execute(sourceId,"MANUAL",0); }
