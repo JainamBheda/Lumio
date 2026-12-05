@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { importJob, saveJob, searchJobs, unsaveJob, type Job, type JobFilters, type JobPage } from "@/lib/career-api";
-import { activeFilterCount, freshness, pageCount } from "@/lib/job-search";
+import { activeFilterCount, attribution, freshness, pageCount, sourceOptions } from "@/lib/job-search";
 import { eligibilityLabel, scoreLabel } from "@/lib/match-labels";
 
 const PAGE_SIZE = 20;
@@ -91,7 +91,7 @@ export function JobBrowser() {
           <Select label="Experience asked" value={filters.experienceMax ?? ""} onChange={(v) => change("experienceMax", v)} options={[["", "Any"], ["0", "None or not stated"], ["1", "Up to 1 year"], ["3", "Up to 3 years"], ["5", "Up to 5 years"]]} />
           <Select label="Your batch" value={filters.graduationYear ?? ""} onChange={(v) => change("graduationYear", v)} options={[["", "Any"], ["2025", "2025"], ["2026", "2026"], ["2027", "2027"], ["2028", "2028"]]} />
           <Select label="Posted" value={filters.postedWithinDays ?? ""} onChange={(v) => change("postedWithinDays", v)} options={[["", "Any time"], ["1", "Past day"], ["7", "Past week"], ["30", "Past month"]]} />
-          <Select label="Source" value={filters.source ?? ""} onChange={(v) => change("source", v)} options={[["", "Any"], ["GREENHOUSE", "Greenhouse"], ["LEVER", "Lever"], ["ASHBY", "Ashby"], ["USER_SUBMITTED", "Added by you"]]} />
+          <Select label="Source" value={filters.source ?? ""} onChange={(v) => change("source", v)} options={[["", "Any"], ...sourceOptions]} />
           <Select label="Sort by" value={sort} onChange={(v) => { setSort(v); setPage(0); }} options={[["BEST_MATCH", "Best match"], ["NEWEST", "Newest"], ["VERIFIED", "Recently checked"], ["TITLE", "Title"]]} />
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
@@ -116,7 +116,7 @@ export function JobBrowser() {
                   <h2 className="font-medium"><Link className="hover:underline" href={`/jobs/${job.id}`}>{job.title}</Link></h2>
                   <p className="text-sm text-muted-foreground">{[job.company, job.location, job.employmentType === "UNKNOWN" ? "" : job.employmentType.replaceAll("_", " ").toLowerCase()].filter(Boolean).join(" · ")}</p>
                   <p className="text-sm"><span className="font-medium">{eligibilityLabel(job.eligibility)}</span> · {scoreLabel(job.compatibilityScore)}</p>
-                  <p className={`text-xs ${state.reliable ? "text-muted-foreground" : "text-amber-700 dark:text-amber-300"}`}>{state.label} · {job.source === "USER_SUBMITTED" ? "your link" : job.source.toLowerCase()} · <a className="underline" href={job.sourceUrl} target="_blank" rel="noreferrer">original listing</a></p>
+                  <p className={`text-xs ${state.reliable ? "text-muted-foreground" : "text-amber-700 dark:text-amber-300"}`}>{state.label} · {attribution(job).credit} · <a className="underline" href={attribution(job).href} target="_blank" rel="noreferrer">{attribution(job).linkLabel}</a></p>
                 </div>
                 <Button size="sm" variant={job.saved ? "secondary" : "outline"} disabled={pending === job.id} onClick={() => void toggle(job)} aria-pressed={job.saved} aria-label={`${job.saved ? "Remove saved" : "Save"} ${job.title}`}>
                   <BookmarkIcon aria-hidden="true" /><span className="hidden sm:inline">{job.saved ? "Saved" : "Save"}</span>

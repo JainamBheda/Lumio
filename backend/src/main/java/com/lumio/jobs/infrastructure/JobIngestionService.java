@@ -23,7 +23,7 @@ import com.lumio.jobs.domain.JobNormalizationService;
 import com.lumio.jobs.domain.JobNormalizationService.NormalizedJob;
 import com.lumio.jobs.domain.JobSourceType;
 
-/** Syncs only explicitly configured and policy-approved public job boards. */
+/** Syncs only explicitly configured and policy-approved public job boards and feeds. */
 @Service
 public class JobIngestionService {
 
@@ -95,7 +95,7 @@ public class JobIngestionService {
 
 	private SyncResult apply(UUID id, JobSourceAdapter.Fetched fetched) {
 		JobSourceEntity source = sources.findById(id).orElseThrow();
-		String companyName = companies.name(source.companyId());
+		String boardCompany = companies.name(source.companyId());
 		Instant now = Instant.now();
 		Set<String> seen = new HashSet<>();
 		Map<UUID, JobEntity> changed = new LinkedHashMap<>();
@@ -104,10 +104,20 @@ public class JobIngestionService {
 		int updated = 0;
 		int skipped = 0;
 		for (JobListing listing : fetched.listings()) {
-			boolean outsideRegion = source.indiaOnly() && !IndiaLocations.matches(listing.location());
-			if (blank(listing.externalId()) || blank(listing.title()) || !safeUrl(listing.applyUrl()) || outsideRegion) {
+			boolean outsideRegion = source.indiaOnly() && !IndiaLocations.openToIndia(listing.location(), listing.workMode());
+			// A feed names the employer on each listing; one without a name cannot be attributed.
+			boolean unnamedEmployer = source.provider().feed() && blank(listing.company());
+			if (blank(listing.externalId()) || blank(listing.title()) || !safeUrl(listing.applyUrl()) || outsideRegion
+					|| unnamedEmployer) {
 				skipped++;
 				continue;
+			}
+			UUID companyId = source.companyId();
+			String companyName = boardCompany;
+			if (source.provider().feed()) {
+				var employer = companies.getOrCreate(clean(listing.company(), 200));
+				companyId = employer.id();
+				companyName = employer.name();
 			}
 			processed++;
 			String externalId = clean(listing.externalId(), 240);
@@ -135,7 +145,7 @@ public class JobIngestionService {
 			}
 			else {
 				String status = decision.action() == JobDeduplicationService.Action.NEEDS_REVIEW ? "NEEDS_REVIEW" : "CONFIRMED";
-				JobEntity job = new JobEntity(UUID.randomUUID(), source.companyId(), source.id(), externalId, title,
+				JobEntity job = new JobEntity(UUID.randomUUID(), companyId, source.id(), externalId, title,
 						location, listing.workMode(), listing.employmentType(), description, listing.applyUrl(),
 						originalUrl, listing.publishedAt(), now, normalized, status);
 				job.compensation(clip(listing.compensation(), 300));

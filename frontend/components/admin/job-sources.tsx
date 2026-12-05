@@ -99,6 +99,8 @@ export function JobSources({ onChanged }: { onChanged: () => void }) {
               <option value="LEVER">Lever</option>
               <option value="GREENHOUSE">Greenhouse</option>
               <option value="ASHBY">Ashby</option>
+              <option value="JOBICY">Jobicy feed (board: a region such as india, or all)</option>
+              <option value="REMOTE_OK">Remote OK feed (board: all)</option>
             </select>
             <Input required maxLength={180} aria-label="Board identifier" placeholder="Board identifier" value={form.boardId} onChange={(e) => setForm({ ...form, boardId: e.target.value })} />
             <Input type="url" aria-label="Careers page URL" placeholder="Careers page URL" value={form.careersUrl} onChange={(e) => setForm({ ...form, careersUrl: e.target.value })} />
@@ -106,7 +108,7 @@ export function JobSources({ onChanged }: { onChanged: () => void }) {
             <Input maxLength={120} aria-label="Industry" placeholder="Industry" value={form.industry} onChange={(e) => setForm({ ...form, industry: e.target.value })} />
             <div className="sm:col-span-2">
               <Button type="submit" disabled={pending === "add"}>Add source</Button>
-              <span className="ml-3 text-muted-foreground">Only listings located in India are kept.</span>
+              <span className="ml-3 text-muted-foreground">Only listings in India, or remote roles open to India, are kept. For a feed, enter the feed&apos;s name as the company.</span>
             </div>
           </form>
         </details>

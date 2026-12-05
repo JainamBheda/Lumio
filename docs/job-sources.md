@@ -10,7 +10,7 @@ The machine-readable registry is `backend/src/main/resources/job-source-registry
 2. Read the applicable terms, then approve each source with a note saying what you read and what it allows.
 3. Choose **Sync now**, or wait for the scheduler.
 
-Imported sources keep only listings whose location is in India. Boards set through `LUMIO_JOB_SOURCES` with `true` count as approved by the operator and keep every location.
+Imported sources keep only listings in India, or remote roles whose stated region includes India (Anywhere, Worldwide, Global, APAC or Asia). Boards set through `LUMIO_JOB_SOURCES` with `true` count as approved by the operator and keep every location.
 
 ## Verified boards
 
@@ -38,6 +38,29 @@ Imported sources keep only listings whose location is in India. Boards set throu
 Counts are from the verification request and change daily. India counts there use a short city list and can differ slightly from ingestion.
 
 Ownership was checked by the name the board declares (Greenhouse board record or hosted page title). No company website was checked for a link back to its board.
+
+## Job feeds
+
+Feeds list many employers. Each listing is filed under the employer it names (a listing with no employer is skipped), and the source's own company is the feed. Every job card and job page names the feed ("via Jobicy") and links to the feed's listing, as both feeds' terms require. Checked 2026-12-05.
+
+| Feed | Board | API | At verification | Open to India | Terms in short |
+| --- | --- | --- | ---: | ---: | --- |
+| Jobicy | `india` | `https://jobicy.com/api/jobs?geo=india` | 23 | 23 | Free use including commercial, storing allowed; credit Jobicy and link to its listing; at most one automated pass an hour; mark closed roles unavailable |
+| Jobicy | `anywhere` | `https://jobicy.com/api/jobs?geo=anywhere` | 48 | 48 | Same |
+| Remote OK | `all` | `https://remoteok.com/api` | 100 | 6 | Followed link back to the Remote OK listing and name Remote OK; do not use its logo. Nothing on storage or commercial use |
+
+- Jobicy's board identifier is a region slug from `https://jobicy.com/api/jobs?get=locations`, or `all`. Pages are followed by cursor; more than 20 pages fails the run rather than closing listings from a partial read. The feed covers only the last seven days, so a role older than that closes on the next sync even if the employer still has it open. Listings past `expiryDate` are left out. Pay is stored only as Jobicy states it (range, currency, period).
+- Remote OK returns its latest 100 roles in one array with no filters, so its only board is `all`. Most are limited to the US, UK or Europe. Its salary numbers have no documented currency or period and are not stored. A role closes when it drops out of the latest 100.
+- Both feeds link to their own listing page, not the employer's. Jobicy returns the employer's application link only to paid keys.
+
+Not added:
+
+| Feed | Why |
+| --- | --- |
+| [Remotive](https://remotive.com/remote-jobs/api) | Its [terms of use](https://remotive.com/terms-of-use) section 8 prohibits redistributing listings to third parties, and its API notice forbids using listings to collect sign-ups. |
+| [Arbeitnow](https://www.arbeitnow.com/blog/job-board-api) | Commercial use requires proposing a monthly fee. Mostly German roles. |
+
+Jobicy's general terms (section 4.6) say site material may not be redistributed without consent, which conflicts with its API page; the API page is the more specific and says storing and redistributing with credit is allowed. Confirm this before approving.
 
 ## Pending
 
@@ -80,6 +103,7 @@ Practical conclusion: none of the documents read gives Lumio permission to repub
 - Ashby: unlisted postings are skipped. Pay is stored only when the employer chose to show it.
 - No salary, experience or skill is taken from a field the provider did not send. Requirements are extracted from text by the rules in `JobDescriptionAnalysisService`.
 - `requests_per_minute` is recorded per source but the enforced limit is the shared per-host spacing above.
+- Jobicy and Remote OK are fetched with the same client and spacing. The sync interval is at least one hour for every source, which meets Jobicy's limit.
 - Lumio never submits applications. Apply links open the employer's own page.
 
 ## Fixtures and live check

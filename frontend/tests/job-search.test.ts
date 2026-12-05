@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { activeFilterCount, freshness, pageCount } from "../lib/job-search.ts";
+import { activeFilterCount, attribution, freshness, pageCount, sourceLabel } from "../lib/job-search.ts";
 import { formatInZone, localInputToIso, toLocalInput } from "../lib/time.ts";
 
 const now = Date.parse("2026-12-20T00:00:00Z");
@@ -18,6 +18,14 @@ test("stale, closed and unverified listings are never presented as current", () 
   assert.equal(freshness({ ...job, lastVerifiedAt: "2026-12-01T00:00:00Z" }, now).reliable, false);
   assert.equal(freshness({ ...job, status: "CLOSED" }, now).label, "Closed");
   assert.equal(freshness({ ...job, source: "USER_SUBMITTED" }, now).reliable, false);
+});
+
+test("feed listings name the feed and link to its listing", () => {
+  const remote = attribution({ source: "REMOTE_OK", sourceUrl: "https://remoteok.com/remote-jobs/1" });
+  assert.deepEqual(remote, { credit: "via Remote OK", linkLabel: "View on Remote OK", href: "https://remoteok.com/remote-jobs/1" });
+  assert.equal(attribution({ source: "JOBICY", sourceUrl: "https://jobicy.com/jobs/1" }).credit, "via Jobicy");
+  assert.equal(attribution({ source: "LEVER", sourceUrl: "https://jobs.lever.co/x/1" }).linkLabel, "View original listing");
+  assert.equal(sourceLabel("SOMETHING_NEW"), "something_new");
 });
 
 test("reminder times are shown in the stated zone and survive a round trip", () => {

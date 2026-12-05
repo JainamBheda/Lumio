@@ -233,7 +233,7 @@ public class JobSourceOperationsService {
 		catch (IllegalArgumentException exception) {
 			// Reported below.
 		}
-		throw invalid("Choose Greenhouse, Lever or Ashby.");
+		throw invalid("Choose Greenhouse, Lever, Ashby, Jobicy or Remote OK.");
 	}
 
 	private static String required(String value, int max) {

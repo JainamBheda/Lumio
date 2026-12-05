@@ -57,6 +57,7 @@ class JobIngestionFlowIT {
 	@DynamicPropertySource
 	static void stubProvider(DynamicPropertyRegistry registry) {
 		registry.add("lumio.jobs.greenhouse-url", () -> "http://127.0.0.1:" + BOARD.getAddress().getPort());
+		registry.add("lumio.jobs.remoteok-url", () -> "http://127.0.0.1:" + BOARD.getAddress().getPort());
 	}
 
 	@AfterAll
@@ -233,7 +234,7 @@ class JobIngestionFlowIT {
 	void registryImportAddsOnlyVerifiedBoardsAwaitingReview() {
 		var result = operations.importRegistry("operator@example.com");
 
-		assertThat(result.added()).isEqualTo(18);
+		assertThat(result.added()).isEqualTo(21);
 		assertThat(result.skipped()).isEqualTo(8);
 		assertThat(operations.list()).filteredOn(source -> !source.id().equals(sourceId))
 				.allSatisfy(source -> {
@@ -242,6 +243,35 @@ class JobIngestionFlowIT {
 					assertThat(source.indiaOnly()).isTrue();
 				});
 		assertThat(operations.importRegistry("operator@example.com").added()).isZero();
+	}
+
+	@Test
+	void feedListingsAreCreditedToTheirEmployerAndKeptOnlyWhenOpenToIndia() {
+		var feed = companies.getOrCreate("Remote OK");
+		UUID feedId = sources.save(new JobSourceEntity(UUID.randomUUID(), feed.id(), JobSourceType.REMOTE_OK, "all", true)).id();
+		jdbc.update("UPDATE job_sources SET india_only = true WHERE id = ?", feedId);
+		PAYLOAD.set("""
+				[{"legal":"Link back to Remote OK."},
+				 {"id":"11","position":"Backend Engineer","company":"Alpha Labs","location":"Worldwide",
+				  "url":"https://remoteok.com/remote-jobs/11","apply_url":"https://remoteok.com/remote-jobs/11",
+				  "description":"<p>Build Java services.</p>","date":"2026-12-04T10:00:00+00:00","tags":["java"]},
+				 {"id":"12","position":"Support Lead","company":"Beta Inc","location":"US Only",
+				  "url":"https://remoteok.com/remote-jobs/12","description":"<p>Help customers.</p>"},
+				 {"id":"13","position":"Data Intern","company":"","location":"Asia",
+				  "url":"https://remoteok.com/remote-jobs/13","description":"<p>No employer named.</p>"}]""");
+
+		var run = runs.get(runs.trigger(feedId));
+
+		assertThat(run.status()).isEqualTo("COMPLETED");
+		assertThat(run.created()).isEqualTo(1);
+		assertThat(run.skipped()).isEqualTo(2);
+		assertThat(jobs.search(candidate(), CandidateJobsService.SearchRequest.firstPage()).items())
+				.singleElement().satisfies(job -> {
+					assertThat(job.company()).isEqualTo("Alpha Labs");
+					assertThat(job.source()).isEqualTo("REMOTE_OK");
+					assertThat(job.sourceUrl()).isEqualTo("https://remoteok.com/remote-jobs/11");
+					assertThat(job.workMode()).isEqualTo("REMOTE");
+				});
 	}
 
 	private String candidate() {
