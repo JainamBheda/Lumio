@@ -69,12 +69,8 @@ Before implementing or enabling sign-in:
 
 ## Current feature flag and disabled state
 
-`NEXT_PUBLIC_LINKEDIN_OIDC_ENABLED=false` is the default in `.env.example`.
-The login page displays a disabled LinkedIn button and directs users to email
-or Google sign-in. Setting the flag to `true` only changes the disabled-state
-message; it does not enable an incomplete or unapproved provider flow. Leave it
-false until the setup and implementation gates above are satisfied. The
-existing email/password and Google login paths are unchanged.
+The sign-in and sign-up pages show no LinkedIn control. Add one only after the
+setup and implementation gates above are satisfied.
 
 ## Scope boundary
 

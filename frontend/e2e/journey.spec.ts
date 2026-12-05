@@ -2,25 +2,11 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { textPdf } from "./pdf";
 
-const MAILPIT = process.env.E2E_MAILPIT_URL ?? "http://localhost:8025";
 const SHOTS = process.env.E2E_SCREENSHOT_DIR;
 const password = "JourneyPass12345";
 
 async function shot(page: Page, name: string) {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
-}
-
-/** Reads the one-time token from the local mail catcher. */
-async function verificationToken(page: Page, email: string): Promise<string> {
-  let token = "";
-  await expect.poll(async () => {
-    const list = await (await page.request.get(`${MAILPIT}/api/v1/search?query=to:${encodeURIComponent(email)}`)).json();
-    if (!list.messages?.length) return "";
-    const message = await (await page.request.get(`${MAILPIT}/api/v1/message/${list.messages[0].ID}`)).json();
-    token = /token=([\w-]+)/.exec(message.Text)?.[1] ?? "";
-    return token;
-  }).not.toBe("");
-  return token;
 }
 
 async function noSidewaysScroll(page: Page, where: string) {
@@ -39,20 +25,8 @@ test("a candidate can go from sign-up to a tracked application and a draft", asy
 
   await page.goto("/register");
   await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Password").fill(password);
+  await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByText("check your inbox")).toBeVisible();
-
-  const token = await verificationToken(page, email);
-  await page.goto(`/verify-email?token=${token}`);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Verify email" }).click();
-  await expect(page.getByText("Your email is verified")).toBeVisible();
-
-  await page.goto("/login");
-  await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in" }).click();
 
   // Onboarding
   await expect(page).toHaveURL(/onboarding/);

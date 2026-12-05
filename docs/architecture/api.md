@@ -12,21 +12,19 @@ Process probes stay on Spring Boot Actuator at `GET /actuator/health`. Details a
 
 ## Authentication
 
-All routes are under `/api/v1/auth`. Request bodies are JSON. Email responses are intentionally identical for unknown and existing addresses to prevent account enumeration.
+All routes are under `/api/v1/auth`. Request bodies are JSON. Password reset responses are identical for unknown and existing addresses. Registration is not: it reports an existing address so the user can sign in.
 
 | Method | Path | Request | Success |
 | --- | --- | --- | --- |
 | GET | `/csrf` | — | `{ "token": "..." }`; also sets readable `XSRF-TOKEN` cookie |
-| POST | `/register` | `{ "email", "password" }` | `202` `{ "message": "If the address can be used, an email has been sent." }` |
+| POST | `/register` | `{ "email", "password" }` | `201` `{ "status": "authenticated" }`; sets `JSESSIONID`. `409` `EMAIL_ALREADY_EXISTS` for a registered address |
 | POST | `/login` | `{ "email", "password" }` | `200` `{ "status": "authenticated" }`; sets `JSESSIONID` |
 | POST | `/logout` | — | `204` |
 | GET | `/me` | — | `200` `{ "authenticated": true, "email": "..." }` or `401` |
-| POST | `/verify-email/request` | `{ "email" }` | `202` with the generic email message |
-| POST | `/verify-email` | `{ "token", "password" }` | `200` `{ "status": "verified" }`; `400` `PASSWORD_MISMATCH` leaves the token usable |
 | POST | `/password-reset/request` | `{ "email" }` | `202` `{ "message": "If an account exists, password reset instructions have been sent." }` |
 | POST | `/password-reset/confirm` | `{ "token", "password" }` | `200` `{ "status": "password-updated" }` |
 
-Sign-in requires a verified address: correct credentials on an unverified account return `403` `EMAIL_NOT_VERIFIED`. A password reset also verifies the address, retires outstanding tokens, and ends the account's existing sessions (tracked in process, like the sessions themselves).
+There is no email verification step. Ownership of an address is recorded only by a password reset or Google sign-in, and admin routes require it in addition to the `LUMIO_ADMIN_EMAILS` allowlist. A password reset also retires outstanding tokens and ends the account's existing sessions (tracked in process, like the sessions themselves).
 
 Passwords must be 12–128 characters and include at least one letter and one digit. Emails are normalized to lowercase and trimmed. Invalid credentials return `401` with code `UNAUTHORIZED` and detail `The email or password is incorrect.` Invalid or expired tokens return `400` with code `TOKEN_INVALID` and detail `The link is invalid or has expired.`
 
@@ -34,8 +32,8 @@ Passwords must be 12–128 characters and include at least one letter and one di
 
 - Sessions are server-side `HttpSession` objects. `JSESSIONID` is `HttpOnly`, `SameSite=Lax`, and `Secure` in the `prod` profile.
 - CSRF uses `CookieCsrfTokenRepository.withHttpOnlyFalse()` with Spring Security's XOR masking. `GET /api/v1/auth/csrf` returns the masked token for the `X-CSRF-TOKEN` header while the raw token stays in the readable `XSRF-TOKEN` cookie. Missing or mismatched tokens return `403` with code `FORBIDDEN`.
-- Process-local fixed-window limits apply per client address: 5 login attempts / 15 min, 3 email requests / 60 min, and 10 token confirmations / 60 min. Exceeding a limit returns `429` with code `RATE_LIMITED` and a `Retry-After` header. Multi-instance deployments should replace the in-memory limiter with a shared store.
-- Verification tokens live 24 hours and password reset tokens live 60 minutes by default. Both are 256-bit random values stored only as SHA-256 digests, consumed once under a database lock, and never logged.
+- Process-local fixed-window limits apply per client address: 5 login attempts / 15 min, 3 registration or reset requests / 60 min, and 10 token confirmations / 60 min. Exceeding a limit returns `429` with code `RATE_LIMITED` and a `Retry-After` header. Multi-instance deployments should replace the in-memory limiter with a shared store.
+- Password reset tokens live 60 minutes by default. They are 256-bit random values stored only as SHA-256 digests, consumed once under a database lock, and never logged.
 
 ### Google OpenID Connect
 
@@ -52,8 +50,10 @@ and the URI authorized in Google Cloud Console. Scopes are limited to `openid`,
 | POST | `/api/v1/auth/google/link/start` | `{ "password" }` | `202` with a fixed message; requires an authenticated session and the current password |
 
 Successful and rejected attempts redirect under `LUMIO_AUTH_BASE_URL` to
-`/login?oidc=success`, `/login?oidc=link-required`, `/login?oidc=failed`, or the
+`/dashboard` (success), `/login?oidc=link-required`, `/login?oidc=failed`, or the
 linking equivalents under `/settings` (`linked`, `link-required`, `failed`).
+While the Google credentials are placeholders, the start URL redirects to
+`/login?oidc=unavailable` (or `/settings?oidc=unavailable`) instead of to Google.
 The link token stays in the server-side `HttpSession`; it is never returned in
 a response or URL. Only its SHA-256 digest is stored in `oidc_link_requests`,
 with a default 10-minute expiry and one-time consumption. Issuer, audience,

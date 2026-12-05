@@ -1,10 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { LockKeyhole } from "lucide-react";
+import { EyeIcon, EyeOffIcon, SparklesIcon } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -24,8 +23,6 @@ import {
   login,
   register,
   requestPasswordReset,
-  requestVerification,
-  verifyEmail,
 } from "@/lib/auth-api";
 import {
   type AuthFieldErrors,
@@ -39,8 +36,6 @@ import {
 export type AuthFormVariant =
   | "register"
   | "login"
-  | "request-verification"
-  | "verify-email"
   | "request-reset"
   | "confirm-reset";
 
@@ -60,7 +55,7 @@ type VariantConfig = {
   description: string;
   fields: readonly AuthFieldName[];
   submitLabel: string;
-  successMessage: string;
+  successMessage?: string;
   links: readonly SuccessLink[];
   redirectTo?: string;
   submit: (values: AuthValues) => Promise<unknown>;
@@ -71,49 +66,22 @@ const PASSWORD_REQUIRED = "Enter your password.";
 
 const variants: Record<AuthFormVariant, VariantConfig> = {
   register: {
-    title: "Create an account",
-    description: "Start with your email address and a strong password.",
+    title: "Create your account",
+    description: "Free for students and fresh graduates.",
     fields: ["email", "password"],
     submitLabel: "Create account",
-    successMessage:
-      "If that address can be used, check your inbox for a verification link.",
-    links: [
-      { href: "/login", label: "Sign in" },
-      { href: "/verify-email", label: "Verify email" },
-    ],
+    links: [],
+    redirectTo: "/dashboard",
     submit: ({ email, password }) => register(email, password),
   },
   login: {
-    title: "Welcome Back",
-    description: "Sign in to continue to your Lumio workspace.",
+    title: "Welcome back",
+    description: "Sign in to your Lumio workspace.",
     fields: ["email", "password"],
     submitLabel: "Sign in",
-    successMessage: "Signed in. Taking you to the workspace...",
-    links: [{ href: "/forgot-password", label: "Forgot password?" }],
+    links: [],
     redirectTo: "/dashboard",
     submit: ({ email, password }) => login(email, password),
-  },
-  "request-verification": {
-    title: "Resend verification email",
-    description: "We'll send a fresh link if the address has an account.",
-    fields: ["email"],
-    submitLabel: "Send verification link",
-    successMessage:
-      "If that address has an account, a verification link is on its way.",
-    links: [{ href: "/login", label: "Back to sign in" }],
-    submit: ({ email }) => requestVerification(email),
-  },
-  "verify-email": {
-    title: "Verify email",
-    description: "Enter the token from your link and the password you chose.",
-    fields: ["token", "password"],
-    submitLabel: "Verify email",
-    successMessage: "Your email is verified. You can sign in now.",
-    links: [
-      { href: "/login", label: "Sign in or resend the link" },
-      { href: "/forgot-password", label: "Didn't set this password?" },
-    ],
-    submit: ({ token, password }) => verifyEmail(token, password),
   },
   "request-reset": {
     title: "Reset your password",
@@ -139,7 +107,7 @@ const variants: Record<AuthFormVariant, VariantConfig> = {
 const fieldLabels: Record<AuthFieldName, string> = {
   email: "Email address",
   password: "Password",
-  token: "Verification or reset token",
+  token: "Reset token",
 };
 
 const fieldAutoComplete: Record<AuthFieldName, string> = {
@@ -149,7 +117,7 @@ const fieldAutoComplete: Record<AuthFieldName, string> = {
 };
 
 function autoCompleteFor(field: AuthFieldName, variant: AuthFormVariant): string {
-  if (field === "password" && (variant === "login" || variant === "verify-email")) {
+  if (field === "password" && variant === "login") {
     return "current-password";
   }
   return fieldAutoComplete[field];
@@ -175,13 +143,11 @@ export function AuthForm({
 }) {
   const config = variants[variant];
   const router = useRouter();
-  const linkedinOidcEnabled =
-    process.env.NEXT_PUBLIC_LINKEDIN_OIDC_ENABLED === "true";
   const [fieldErrors, setFieldErrors] = useState<AuthFieldErrors>({});
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -192,7 +158,6 @@ export function AuthForm({
       password: readString(formData.get("password")),
       token: readString(formData.get("token")),
     };
-    clearPasswordField(form);
 
     const errors: AuthFieldErrors = {};
     if (config.fields.includes("email")) {
@@ -203,7 +168,7 @@ export function AuthForm({
     }
     if (config.fields.includes("password")) {
       const error =
-        variant === "login" || variant === "verify-email"
+        variant === "login"
           ? values.password.length === 0
             ? PASSWORD_REQUIRED
             : undefined
@@ -222,7 +187,6 @@ export function AuthForm({
     setFieldErrors(errors);
     setErrorMessage(null);
     setSuccessMessage(null);
-    setUnverifiedEmail(null);
 
     if (Object.keys(errors).length > 0) {
       return;
@@ -231,7 +195,8 @@ export function AuthForm({
     setPending(true);
     try {
       await config.submit(values);
-      setSuccessMessage(config.successMessage);
+      clearPasswordField(form);
+      setSuccessMessage(config.successMessage ?? null);
       if (config.redirectTo) {
         router.push(config.redirectTo);
         router.refresh();
@@ -247,25 +212,7 @@ export function AuthForm({
           : { fieldErrors: {}, message: NETWORK_ERROR };
       setFieldErrors(mapped.fieldErrors);
       setErrorMessage(mapped.message);
-      if (error instanceof AuthApiError && error.code === "EMAIL_NOT_VERIFIED") {
-        setUnverifiedEmail(values.email);
-      }
-    } finally {
       clearPasswordField(form);
-      setPending(false);
-    }
-  }
-
-  async function resendVerification() {
-    if (!unverifiedEmail) return;
-    setPending(true);
-    try {
-      await requestVerification(unverifiedEmail);
-      setErrorMessage(null);
-      setUnverifiedEmail(null);
-      setSuccessMessage(variants["request-verification"].successMessage);
-    } catch {
-      setErrorMessage(NETWORK_ERROR);
     } finally {
       setPending(false);
     }
@@ -274,112 +221,142 @@ export function AuthForm({
   const isAccountPage = variant === "login" || variant === "register";
 
   return (
-    <div className={isAccountPage ? "auth-card-stage w-full max-w-md" : "w-full max-w-md"}>
-    {isAccountPage ? <div className="auth-wordmark" aria-label="Lumio"><span className="auth-wordmark-mark" aria-hidden="true">L</span><span>Lumio</span></div> : null}
-    <Card className={`w-full ${isAccountPage ? "auth-card shadow-2xl shadow-violet-950/10 backdrop-blur-xl" : "max-w-md"}`}>
-      <CardHeader>
-        <CardTitle>{config.title}</CardTitle>
-        <CardDescription>{config.description}</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {errorMessage ? (
-          <Alert variant="destructive" aria-live="assertive">
-            <AlertTitle>Unable to continue</AlertTitle>
-            <AlertDescription>{errorMessage}</AlertDescription>
-          </Alert>
-        ) : null}
+    <div className="auth-card-stage w-full max-w-sm 2xl:max-w-md">
+      <Link href="/" className="auth-wordmark md:hidden" aria-label="Lumio home">
+        <span className="auth-wordmark-mark" aria-hidden="true">
+          <SparklesIcon className="size-5" />
+        </span>
+        <span>Lumio</span>
+      </Link>
+      <Card className="w-full md:overflow-visible md:bg-transparent md:py-0 md:ring-0 md:*:px-0">
+        <CardHeader className="text-center">
+          <CardTitle className="text-xl md:text-3xl md:font-semibold md:tracking-tight">{config.title}</CardTitle>
+          <CardDescription>{config.description}</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {errorMessage ? (
+            <Alert variant="destructive" aria-live="assertive">
+              <AlertTitle>Unable to continue</AlertTitle>
+              <AlertDescription>{errorMessage}</AlertDescription>
+            </Alert>
+          ) : null}
 
-        {successMessage ? (
-          <Alert aria-live="polite">
-            <AlertTitle>Success</AlertTitle>
-            <AlertDescription>{successMessage}</AlertDescription>
-          </Alert>
-        ) : null}
+          {successMessage ? (
+            <Alert aria-live="polite">
+              <AlertTitle>Success</AlertTitle>
+              <AlertDescription>{successMessage}</AlertDescription>
+            </Alert>
+          ) : null}
 
-        {unverifiedEmail ? (
-          <Button type="button" variant="outline" className="w-full" disabled={pending} onClick={() => void resendVerification()}>
-            Send a new verification link
-          </Button>
-        ) : null}
-
-        <form onSubmit={handleSubmit} noValidate className="space-y-4">
-          {config.fields.map((field) => {
-            const error = fieldErrors[field];
-            const inputId = `auth-${field}`;
-            return (
-              <div className="space-y-1.5" key={field}>
-                <Label htmlFor={inputId}>{fieldLabels[field]}</Label>
-                <Input
-                  id={inputId}
-                  name={field}
-                  type={field === "password" ? "password" : field === "email" ? "email" : "text"}
-                  autoComplete={autoCompleteFor(field, variant)}
-                  autoCapitalize={field === "email" ? "none" : undefined}
-                  defaultValue={field === "token" ? initialToken : undefined}
-                  aria-invalid={Boolean(error)}
-                  aria-describedby={error ? `${inputId}-error` : undefined}
-                  disabled={pending}
-                  required
-                />
-                {error ? (
-                  <p id={`${inputId}-error`} className="text-xs text-destructive">
-                    {error}
-                  </p>
-                ) : null}
+          {isAccountPage ? (
+            <>
+              <Button asChild variant="outline" size="lg" className="h-11 w-full">
+                <a href={googleAuthorizationUrl()}>
+                  <GoogleMark />
+                  Continue with Google
+                </a>
+              </Button>
+              <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                <span className="h-px flex-1 bg-border" aria-hidden="true" />
+                or
+                <span className="h-px flex-1 bg-border" aria-hidden="true" />
               </div>
-            );
-          })}
+            </>
+          ) : null}
 
-          <Button type="submit" className="w-full" disabled={pending}>
-            {pending ? "Working..." : config.submitLabel}
-          </Button>
-        </form>
+          <form onSubmit={handleSubmit} noValidate className="space-y-4">
+            {config.fields.map((field) => {
+              const error = fieldErrors[field];
+              const inputId = `auth-${field}`;
+              const isPassword = field === "password";
+              const hint = isPassword && variant !== "login" && !error;
+              return (
+                <div className="space-y-1.5" key={field}>
+                  <div className="flex items-center justify-between gap-3">
+                    <Label htmlFor={inputId}>{fieldLabels[field]}</Label>
+                    {isPassword && variant === "login" ? (
+                      <Link href="/forgot-password" className="text-xs text-muted-foreground hover:text-foreground">
+                        Forgot password?
+                      </Link>
+                    ) : null}
+                  </div>
+                  <div className="relative">
+                    <Input
+                      id={inputId}
+                      name={field}
+                      type={isPassword ? (showPassword ? "text" : "password") : field === "email" ? "email" : "text"}
+                      autoComplete={autoCompleteFor(field, variant)}
+                      autoCapitalize={field === "token" ? undefined : "none"}
+                      spellCheck={false}
+                      defaultValue={field === "token" ? initialToken : undefined}
+                      aria-invalid={Boolean(error)}
+                      aria-describedby={error ? `${inputId}-error` : hint ? `${inputId}-hint` : undefined}
+                      className={isPassword ? "h-11 pr-11" : "h-11"}
+                      disabled={pending}
+                      required
+                    />
+                    {isPassword ? (
+                      <button
+                        type="button"
+                        className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
+                        aria-label={showPassword ? "Hide password" : "Show password"}
+                        aria-pressed={showPassword}
+                        onClick={() => setShowPassword((shown) => !shown)}
+                      >
+                        {showPassword ? <EyeOffIcon className="size-4" aria-hidden="true" /> : <EyeIcon className="size-4" aria-hidden="true" />}
+                      </button>
+                    ) : null}
+                  </div>
+                  {error ? (
+                    <p id={`${inputId}-error`} className="text-xs text-destructive">
+                      {error}
+                    </p>
+                  ) : null}
+                  {hint ? (
+                    <p id={`${inputId}-hint`} className="text-xs text-muted-foreground">
+                      At least 12 characters, with a letter and a number.
+                    </p>
+                  ) : null}
+                </div>
+              );
+            })}
 
-        {isAccountPage ? (
-          <div className="space-y-4 pt-1">
-            <div className="flex items-center gap-3">
-              <span className="h-px flex-1 bg-border" aria-hidden="true" />
-              <span className="text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground">or continue with</span>
-              <span className="h-px flex-1 bg-border" aria-hidden="true" />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <a href={googleAuthorizationUrl()} className="auth-provider-tile" aria-label="Continue with Google" title="Continue with Google">
-                <Image src="https://developers.google.com/static/identity/images/g-logo.png" alt="" width={24} height={24} unoptimized />
-                <span>Google</span>
-              </a>
-              <button type="button" className="auth-provider-tile cursor-not-allowed opacity-55" disabled aria-describedby="linkedin-oidc-status" title="LinkedIn sign-in is unavailable">
-                <span className="auth-linkedin-unavailable" aria-hidden="true"><LockKeyhole size={16} /></span>
-                <span>LinkedIn</span>
-              </button>
-            </div>
-            <p id="linkedin-oidc-status" className="text-center text-xs text-muted-foreground" role="status" aria-live="polite">
-              {linkedinOidcEnabled
-                ? "LinkedIn sign-in is not configured for this app yet."
-                : "LinkedIn sign-in is unavailable. Continue with email or Google."}
+            <Button type="submit" size="lg" className="h-11 w-full" disabled={pending}>
+              {pending ? "Working..." : config.submitLabel}
+            </Button>
+          </form>
+
+          {variant === "login" ? (
+            <p className="text-center text-sm text-muted-foreground">
+              New to Lumio? <Link href="/register" className="font-semibold text-primary hover:underline">Create an account</Link>
             </p>
-          </div>
-        ) : null}
-
-        {variant === "login" ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-4 text-xs">
-            <p className="text-muted-foreground">Don&apos;t have an account? <Link href="/register" className="font-semibold text-primary hover:underline">Sign up now</Link></p>
-            {config.links.map((link) => <Link key={link.href} href={link.href} className="text-muted-foreground transition-colors hover:text-foreground">{link.label}</Link>)}
-          </div>
-        ) : variant === "register" ? (
-          <p className="border-t border-border/70 pt-4 text-center text-xs text-muted-foreground">Already have an account? <Link href="/login" className="font-semibold text-primary hover:underline">Sign in</Link></p>
-        ) : <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground">
-          {config.links.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              className="transition-colors hover:text-foreground"
-            >
-              {link.label}
-            </Link>
-          ))}
-        </div>}
-      </CardContent>
-    </Card>
+          ) : variant === "register" ? (
+            <p className="text-center text-sm text-muted-foreground">
+              Already have an account? <Link href="/login" className="font-semibold text-primary hover:underline">Sign in</Link>
+            </p>
+          ) : (
+            <div className="flex flex-wrap justify-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
+              {config.links.map((link) => (
+                <Link key={link.href} href={link.href} className="transition-colors hover:text-foreground">
+                  {link.label}
+                </Link>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
+  );
+}
+
+/** Google's four-colour mark, inlined so the page makes no third-party request. */
+function GoogleMark() {
+  return (
+    <svg viewBox="0 0 48 48" className="size-5" aria-hidden="true">
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </svg>
   );
 }

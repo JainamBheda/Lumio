@@ -25,13 +25,6 @@ public final class SpringMailAuthNotificationPort implements AuthNotificationPor
 	}
 
 	@Override
-	public void sendEmailVerification(String email, String rawToken) {
-		String link = link("/verify-email", rawToken);
-		send(email, "Verify your Lumio email",
-				"Verify your email address: " + link + "\n\nThis link expires soon and can be used once.");
-	}
-
-	@Override
 	public void sendPasswordReset(String email, String rawToken) {
 		String link = link("/reset-password", rawToken);
 		send(email, "Reset your Lumio password",

@@ -15,11 +15,13 @@ email/password identity forms, candidate onboarding, private resume management, 
 | `/applications` | Candidate-owned application stages and history |
 | `/outreach` | Consent-gated Gemini drafts for manual review |
 | `/settings` | Form, button, and toast pattern preview |
-| `/register` | Create an account and request verification |
+| `/register` | Create an account and sign in |
 | `/login` | Start a server-side session |
 | `/forgot-password` | Request reset instructions |
 | `/reset-password` | Choose a new password from an email link |
-| `/verify-email` | Verify an address from an email link |
+
+The signed-out account pages share `components/auth/auth-shell.tsx`: a card on
+phones, and from 768px wide a brand panel on the left with the form on the right.
 
 The workspace routes live in `frontend/app/(app)`. The route group shares one
 sidebar/topbar layout and does not add a URL segment.

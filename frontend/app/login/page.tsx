@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 
 import { AuthForm } from "@/components/auth/auth-form";
+import { AuthShell } from "@/components/auth/auth-shell";
 import { OidcStatusFromSearchParams } from "@/components/auth/oidc-status-from-search-params";
 
 export const metadata: Metadata = {
@@ -16,25 +16,15 @@ type LoginPageProps = {
 
 export default function LoginPage({ searchParams }: LoginPageProps) {
   return (
-    <main
-      id="main-content"
-      className="auth-page flex flex-1 flex-col items-center justify-center gap-6 px-4 py-12"
-    >
-      <h1 className="sr-only">Sign in</h1>
+    <AuthShell heading="Sign in">
       <Suspense fallback={null}>
         <OidcStatusFromSearchParams
           page="login"
           searchParams={searchParams}
-          className="w-full max-w-md"
+          className="w-full max-w-sm 2xl:max-w-md"
         />
       </Suspense>
       <AuthForm variant="login" />
-      <Link
-        href="/"
-        className="text-xs text-muted-foreground transition-colors hover:text-foreground"
-      >
-        Back to site
-      </Link>
-    </main>
+    </AuthShell>
   );
 }

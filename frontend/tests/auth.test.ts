@@ -1,4 +1,4 @@
-import { clearCsrfTokenCache, login } from "../lib/auth-api.ts";
+import { clearCsrfTokenCache, register } from "../lib/auth-api.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -83,18 +83,18 @@ test("problem mapping never echoes a submitted password value", () => {
   assert.ok(!Object.values(result.fieldErrors).some((message) => message?.includes(password)));
 });
 
-test("an unverified sign-in is reported once, without a CSRF retry", async () => {
+test("signing up with a registered email is reported once, with a clear next step", async () => {
   const originalFetch = globalThis.fetch;
-  let logins = 0;
+  let attempts = 0;
   try {
     clearCsrfTokenCache();
     globalThis.fetch = (async (input: URL | RequestInfo) => {
       if (String(input).endsWith("/auth/csrf")) return Response.json({ token: "csrf" });
-      logins += 1;
-      return Response.json({ code: "EMAIL_NOT_VERIFIED" }, { status: 403 });
+      attempts += 1;
+      return Response.json({ code: "EMAIL_ALREADY_EXISTS" }, { status: 409 });
     }) as typeof fetch;
-    await assert.rejects(login("student@example.com", "StudentPass123"), /Verify your email/);
-    assert.equal(logins, 1);
+    await assert.rejects(register("student@example.com", "StudentPass123"), /already exists/);
+    assert.equal(attempts, 1);
   } finally {
     globalThis.fetch = originalFetch;
     clearCsrfTokenCache();

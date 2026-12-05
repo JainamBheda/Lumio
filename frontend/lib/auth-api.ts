@@ -237,7 +237,6 @@ async function post<T>(
   } catch (error) {
     const isCsrfFailure =
       error instanceof AuthApiError &&
-      error.code !== "EMAIL_NOT_VERIFIED" &&
       (error.status === 403 ||
         error.code === "CSRF_MISMATCH" ||
         error.code === "INVALID_CSRF" ||
@@ -250,8 +249,11 @@ async function post<T>(
   }
 }
 
-export function register(email: string, password: string): Promise<MessageResponse> {
-  return post<MessageResponse>("/register", { email, password });
+export function register(
+  email: string,
+  password: string,
+): Promise<StatusResponse<"authenticated">> {
+  return post<StatusResponse<"authenticated">>("/register", { email, password });
 }
 
 export function login(
@@ -267,17 +269,6 @@ export function logout(): Promise<void> {
 
 export function getSession(): Promise<Session> {
   return request<Session>("/me", { method: "GET" });
-}
-
-export function requestVerification(email: string): Promise<MessageResponse> {
-  return post<MessageResponse>("/verify-email/request", { email });
-}
-
-export function verifyEmail(
-  token: string,
-  password: string,
-): Promise<StatusResponse<"verified">> {
-  return post<StatusResponse<"verified">>("/verify-email", { token, password });
 }
 
 export function requestPasswordReset(email: string): Promise<MessageResponse> {

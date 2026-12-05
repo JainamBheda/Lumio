@@ -6,6 +6,7 @@ export const OIDC_STATUSES = [
   "failed",
   "link-required",
   "linked",
+  "unavailable",
 ] as const;
 
 export type OidcStatus = (typeof OIDC_STATUSES)[number];
@@ -20,8 +21,9 @@ const LOGIN_MESSAGES: Readonly<Record<OidcStatus, string>> = {
   failed:
     "Google sign-in couldn't be completed. Please try again or use your password.",
   "link-required":
-    "That Google address already has a Lumio account. Sign in with your password, then link Google from Settings.",
+    "That Google address already has a Lumio account. Sign in with your password (use Forgot password if you need to), then link Google from Settings.",
   linked: "Google account linked. You can continue to your workspace.",
+  unavailable: "Google sign-in isn't set up yet. Use your email and password.",
 };
 
 const SETTINGS_MESSAGES: Readonly<Record<OidcStatus, string>> = {
@@ -30,6 +32,7 @@ const SETTINGS_MESSAGES: Readonly<Record<OidcStatus, string>> = {
   "link-required":
     "That Google account belongs to another account. Sign in with the matching account, or try another Google account.",
   linked: "Google is now linked to your account.",
+  unavailable: "Google sign-in isn't set up yet, so linking isn't available.",
 };
 
 /** Only exact, allowlisted single values become a status; all others are ignored. */
@@ -68,7 +71,8 @@ export function oidcStatusNoticeCopy(
     return undefined;
   }
 
-  const isFailure = status === "failed" || status === "link-required";
+  const isFailure =
+    status === "failed" || status === "link-required" || status === "unavailable";
   return {
     role: isFailure ? "alert" : "status",
     ariaLive: isFailure ? "assertive" : "polite",
