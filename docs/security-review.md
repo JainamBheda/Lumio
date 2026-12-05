@@ -6,7 +6,7 @@ Reviewed 2026-12-04 by reading the code and adding automated checks. This is not
 
 | Finding | Fix | Check |
 | --- | --- | --- |
-| Unverified accounts could sign in; admin address could be claimed; verification link could activate a stranger's password | Verified email required; password required to verify | `AuthFlowIntegrationIT` |
+| Unverified accounts could sign in; admin address could be claimed; verification link could activate a stranger's password | Later changed on 2026-12-05: sign-up verification removed at the founder's request. Admin access still requires a proven address; unverified password accounts can now sign in (accepted risk) | `AuthFlowIntegrationIT` |
 | Password reset left sessions open | Sessions revoked | `AuthFlowIntegrationIT` |
 | A private import could absorb a public listing | Private jobs excluded from deduplication | `JobIngestionFlowIT` |
 | Any signed-in user could read `/actuator/metrics` | Only health is exposed | `OwnershipAndPrivacyIT` |

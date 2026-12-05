@@ -16,6 +16,7 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
@@ -29,6 +30,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import com.lumio.auth.api.AuthProperties;
 import com.lumio.auth.api.AuthSessionService;
+import com.lumio.auth.api.GoogleOidcProperties;
 
 /** Session-cookie authentication with CSRF protection for the JSON API. */
 @Configuration
@@ -104,11 +106,15 @@ public class SecurityConfig {
 			RestAccessDeniedHandler accessDeniedHandler,
 			GoogleOidcAuthenticationHandler googleOidcHandler,
 			AuthSessionService sessions,
-			AuthRateLimitFilter rateLimit) throws Exception {
+			AuthRateLimitFilter rateLimit,
+			AuthProperties authProperties,
+			GoogleOidcProperties google) throws Exception {
 		http
 				// After CORS, so a browser on another origin can read a "too many requests" reply.
 				.addFilterAfter(rateLimit, CorsFilter.class)
 				.addFilterAfter(new SessionRevocationFilter(sessions), SecurityContextHolderFilter.class)
+				.addFilterBefore(new GoogleOidcAvailabilityFilter(google, authProperties),
+						OAuth2AuthorizationRequestRedirectFilter.class)
 				.csrf(csrf -> csrf.csrfTokenRepository(csrfTokenRepository))
 				.cors(cors -> cors.configurationSource(corsConfigurationSource))
 				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))

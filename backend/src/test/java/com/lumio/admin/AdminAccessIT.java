@@ -13,6 +13,7 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -32,6 +33,9 @@ class AdminAccessIT {
 	@Autowired
 	private MockMvc mockMvc;
 
+	@Autowired
+	private JdbcTemplate jdbc;
+
 	@Test
 	void sourceManagementIsLimitedToAllowlistedOperators() throws Exception {
 		mockMvc.perform(get(SOURCES)).andExpect(status().isUnauthorized());
@@ -42,6 +46,11 @@ class AdminAccessIT {
 				.contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isForbidden());
 		mockMvc.perform(post(SOURCES + "/import-registry").with(user("operator@example.com")))
 				.andExpect(status().isForbidden());
+
+		// An allowlisted address that was only typed into the sign-up form is not enough.
+		jdbc.update("INSERT INTO users (email) VALUES ('operator@example.com')");
+		mockMvc.perform(get(SOURCES).with(user("operator@example.com"))).andExpect(status().isForbidden());
+		jdbc.update("UPDATE users SET email_verified_at = now() WHERE email = 'operator@example.com'");
 
 		mockMvc.perform(get(SOURCES).with(user("operator@example.com"))).andExpect(status().isOk());
 		mockMvc.perform(post(SOURCES).with(user("operator@example.com")).with(csrf())

@@ -1,5 +1,6 @@
 package com.lumio.auth.api;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -14,7 +15,6 @@ import com.lumio.auth.api.AuthRequests.CredentialsRequest;
 import com.lumio.auth.api.AuthRequests.EmailRequest;
 import com.lumio.auth.api.AuthRequests.PasswordRequest;
 import com.lumio.auth.api.AuthRequests.PasswordResetRequest;
-import com.lumio.auth.api.AuthRequests.VerifyEmailRequest;
 import com.lumio.auth.api.AuthResponses.MessageResponse;
 import com.lumio.auth.api.AuthResponses.SessionDetails;
 import com.lumio.auth.api.AuthResponses.SessionResponse;
@@ -28,7 +28,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 
-/** Email/password auth endpoints. All email responses are deliberately generic. */
+/** Email/password auth endpoints. Password reset responses are deliberately generic. */
 @RestController
 @RequestMapping("/api/v1/auth")
 @Tag(name = "auth", description = "Identity and account security")
@@ -49,13 +49,16 @@ public final class AuthController {
 	}
 
 	@PostMapping("/register")
-	@Operation(summary = "Register an email account",
-			description = "Creates an unverified account when eligible and sends a verification link. "
-					+ "The response is the same for every syntactically valid address.")
-	@ApiResponse(responseCode = "202", description = "Request accepted")
-	public ResponseEntity<MessageResponse> register(@Valid @RequestBody CredentialsRequest request) {
+	@Operation(summary = "Register an email account and sign in",
+			description = "Creates the account and sets an HttpOnly session cookie. No email verification step.")
+	@ApiResponse(responseCode = "201", description = "Account created and signed in")
+	@ApiResponse(responseCode = "409", description = "The address already has an account")
+	public ResponseEntity<SessionResponse> register(@Valid @RequestBody CredentialsRequest request,
+			HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
 		service.register(request.email(), request.password());
-		return ResponseEntity.accepted().body(new MessageResponse(AuthService.GENERIC_EMAIL_RESPONSE));
+		Authentication authentication = service.authenticate(request.email(), request.password());
+		sessions.establish(httpRequest, httpResponse, authentication);
+		return ResponseEntity.status(HttpStatus.CREATED).body(new SessionResponse("authenticated"));
 	}
 
 	@PostMapping("/login")
@@ -86,25 +89,6 @@ public final class AuthController {
 			throw new ApiException(401, ErrorCodes.UNAUTHORIZED, "Unauthorized", "Authentication is required.");
 		}
 		return new SessionDetails(true, principal.getUsername(), admins.isAdmin(principal.getUsername()));
-	}
-
-	@PostMapping("/verify-email/request")
-	@Operation(summary = "Send or resend a verification link")
-	@ApiResponse(responseCode = "202", description = "Request accepted")
-	public ResponseEntity<MessageResponse> requestVerification(@Valid @RequestBody EmailRequest request) {
-		service.requestVerification(request.email());
-		return ResponseEntity.accepted().body(new MessageResponse(AuthService.GENERIC_EMAIL_RESPONSE));
-	}
-
-	@PostMapping("/verify-email")
-	@Operation(summary = "Verify an email address",
-			description = "Needs the emailed token and the account password, so a link alone cannot "
-					+ "activate a password that someone else chose.")
-	@ApiResponse(responseCode = "200", description = "Email verified")
-	@ApiResponse(responseCode = "400", description = "Invalid or expired token")
-	public SessionResponse verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
-		service.verifyEmail(request.token(), request.password());
-		return new SessionResponse("verified");
 	}
 
 	@PostMapping("/password-reset/request")

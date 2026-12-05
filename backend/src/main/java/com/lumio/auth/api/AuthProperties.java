@@ -9,6 +9,5 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record AuthProperties(
 		String baseUrl,
 		List<String> allowedOrigins,
-		long verificationTokenMinutes,
 		long passwordResetTokenMinutes) {
 }

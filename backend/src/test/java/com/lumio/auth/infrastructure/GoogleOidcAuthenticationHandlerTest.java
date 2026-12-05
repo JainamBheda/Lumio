@@ -62,7 +62,7 @@ class GoogleOidcAuthenticationHandlerTest {
 		accounts = mock(GoogleOidcAccountService.class);
 		links = mock(GoogleOidcLinkService.class);
 		sessions = mock(AuthSessionService.class);
-		AuthProperties properties = new AuthProperties("http://localhost:3000/", List.of(), 10, 10);
+		AuthProperties properties = new AuthProperties("http://localhost:3000/", List.of(), 10);
 		handler = new GoogleOidcAuthenticationHandler(registrations, claimsValidator, accounts,
 				links, sessions, properties, Clock.fixed(GoogleOidcTestFixtures.NOW, ZoneOffset.UTC));
 		principal = User.withUsername(GoogleOidcTestFixtures.EMAIL).password("").roles("USER").build();
@@ -78,7 +78,7 @@ class GoogleOidcAuthenticationHandlerTest {
 
 		handler.onAuthenticationSuccess(request, response, authentication);
 
-		assertThat(response.getRedirectedUrl()).isEqualTo("http://localhost:3000/login?oidc=success");
+		assertThat(response.getRedirectedUrl()).isEqualTo("http://localhost:3000/dashboard");
 		ArgumentCaptor<Authentication> established = ArgumentCaptor.forClass(Authentication.class);
 		verify(sessions).establish(eq(request), eq(response), established.capture());
 		assertThat(established.getValue()).isInstanceOf(UsernamePasswordAuthenticationToken.class);

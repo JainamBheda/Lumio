@@ -98,7 +98,7 @@ test("oidcStatusMessage renders fixed copy for allowlisted statuses", () => {
   );
   assert.equal(
     oidcStatusMessage("login", "link-required"),
-    "That Google address already has a Lumio account. Sign in with your password, then link Google from Settings.",
+    "That Google address already has a Lumio account. Sign in with your password (use Forgot password if you need to), then link Google from Settings.",
   );
   assert.equal(oidcStatusMessage("login", undefined), undefined);
 });
@@ -220,4 +220,11 @@ test("startGoogleLink failures never echo the submitted password", async () => {
     globalThis.fetch = originalFetch;
     clearCsrfTokenCache();
   }
+});
+
+test("an unconfigured Google sign-in is explained and points to email and password", () => {
+  assert.equal(parseOidcStatus("unavailable"), "unavailable");
+  const notice = oidcStatusNoticeCopy("login", "unavailable");
+  assert.equal(notice?.role, "alert");
+  assert.match(notice?.message ?? "", /email and password/);
 });

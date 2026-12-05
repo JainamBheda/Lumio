@@ -24,8 +24,6 @@ import com.lumio.common.error.ErrorCodes;
 @Service
 public class AuthService {
 
-	public static final String GENERIC_EMAIL_RESPONSE =
-			"If the address can be used, an email has been sent.";
 	public static final String GENERIC_RESET_RESPONSE =
 			"If an account exists, password reset instructions have been sent.";
 
@@ -52,25 +50,26 @@ public class AuthService {
 		this.clock = clock;
 	}
 
+	/**
+	 * Creates a password account. The address is not verified: {@code email_verified_at}
+	 * stays empty until a password reset or Google sign-in proves ownership.
+	 */
 	@Transactional
 	public void register(String submittedEmail, String password) {
 		validator.validateEmail(submittedEmail);
 		validator.validatePassword(password);
 		String email = EmailAddress.normalize(submittedEmail);
-		String passwordHash = passwordEncoder.encode(password);
-
+		if (userRepository.findByEmail(email).isPresent()) {
+			throw emailAlreadyRegistered();
+		}
 		try {
-			UserAccountEntity user = userRepository.findByEmail(email).orElse(null);
-			if (user == null) {
-				user = new UserAccountEntity(UUID.randomUUID(), email, passwordHash, clock.instant());
-				userRepository.saveAndFlush(user);
-			}
-			issueVerificationIfNeeded(user);
+			userRepository.saveAndFlush(new UserAccountEntity(UUID.randomUUID(), email,
+					passwordEncoder.encode(password), clock.instant()));
 		}
 		catch (DataIntegrityViolationException exception) {
 			// A concurrent registration with the same address won. Do not log the
-			// address or the exception: share the same generic response.
-			userRepository.findByEmail(email).ifPresent(this::issueVerificationIfNeeded);
+			// address or the exception.
+			throw emailAlreadyRegistered();
 		}
 	}
 
@@ -80,46 +79,13 @@ public class AuthService {
 			validator.validatePassword(password);
 		}
 		String email = EmailAddress.normalize(submittedEmail);
-		Authentication authentication;
 		try {
-			authentication = authenticationManager.authenticate(
+			return authenticationManager.authenticate(
 					new UsernamePasswordAuthenticationToken(email, password));
 		}
 		catch (AuthenticationException exception) {
 			throw invalidCredentials();
 		}
-		// Checked only after the password matched, so this reveals nothing to a guesser.
-		if (userRepository.findByEmail(email).map(user -> user.emailVerifiedAt() == null).orElse(true)) {
-			throw new ApiException(403, ErrorCodes.EMAIL_NOT_VERIFIED, "Email not verified",
-					"Verify your email address before signing in.");
-		}
-		return authentication;
-	}
-
-	@Transactional
-	public void requestVerification(String submittedEmail) {
-		validator.validateEmail(submittedEmail);
-		String email = EmailAddress.normalize(submittedEmail);
-		userRepository.findByEmail(email).ifPresent(this::issueVerificationIfNeeded);
-	}
-
-	@Transactional
-	public void verifyEmail(String rawToken, String password) {
-		validator.validateToken(rawToken);
-		// Check the password before consuming, so a typo does not burn the link.
-		UUID ownerId = tokenService.peek(rawToken, TokenType.EMAIL_VERIFICATION)
-				.orElseThrow(() -> invalidToken());
-		String storedHash = userRepository.findById(ownerId).map(UserAccountEntity::passwordHash)
-				.orElseThrow(() -> invalidToken());
-		if (storedHash == null || password == null || !passwordEncoder.matches(password, storedHash)) {
-			throw new ApiException(400, ErrorCodes.PASSWORD_MISMATCH, "Password does not match",
-					"That password does not match this account.");
-		}
-		UUID userId = tokenService.consume(rawToken, TokenType.EMAIL_VERIFICATION)
-				.orElseThrow(() -> invalidToken());
-		UserAccountEntity user = userRepository.findById(userId).orElseThrow(() -> invalidToken());
-		user.setEmailVerifiedAt(clock.instant());
-		userRepository.saveAndFlush(user);
 	}
 
 	@Transactional
@@ -144,15 +110,12 @@ public class AuthService {
 		}
 		userRepository.saveAndFlush(user);
 		tokenService.revokeAll(userId, TokenType.PASSWORD_RESET);
-		tokenService.revokeAll(userId, TokenType.EMAIL_VERIFICATION);
 		sessions.revokeAll(user.email());
 	}
 
-	private void issueVerificationIfNeeded(UserAccountEntity user) {
-		if (user.emailVerifiedAt() == null) {
-			tokenService.issue(user, TokenType.EMAIL_VERIFICATION,
-					Duration.ofMinutes(properties.verificationTokenMinutes()));
-		}
+	private static ApiException emailAlreadyRegistered() {
+		return new ApiException(409, ErrorCodes.EMAIL_ALREADY_EXISTS, "Account exists",
+				"An account with this email already exists.");
 	}
 
 	private static ApiException invalidCredentials() {

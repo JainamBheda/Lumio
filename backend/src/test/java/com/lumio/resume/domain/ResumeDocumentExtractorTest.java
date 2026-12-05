@@ -66,6 +66,53 @@ class ResumeDocumentExtractorTest {
 		assertStatus(() -> docx.extract(docx(), 10, 4), ResumeExtractionStatus.MANUAL_REVIEW);
 	}
 
+	@Test
+	void writesOutAddressesThatPdfTextOnlyLinksTo() throws Exception {
+		String text = pdf.extract(linkedPdf("https://github.com/sam/notes"), 10, 10_000);
+		assertThat(text).contains("NOTES APP GitHub | https://github.com/sam/notes\nBuilt a notes application");
+
+		String visibleAlready = pdf.extract(linkedPdf("https://www.notes.example/"), 10, 10_000);
+		assertThat(visibleAlready).doesNotContain("https://");
+	}
+
+	@Test
+	void writesOutAddressesThatDocxTextOnlyLinksTo() throws Exception {
+		try (XWPFDocument document = new XWPFDocument(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+			var paragraph = document.createParagraph();
+			paragraph.createRun().setText("NOTES APP | ");
+			paragraph.createHyperlinkRun("https://github.com/sam/notes").setText("GitHub");
+			document.write(output);
+			assertThat(docx.extract(output.toByteArray(), 10, 10_000))
+					.isEqualTo("NOTES APP | GitHub | https://github.com/sam/notes");
+		}
+	}
+
+	/** Two lines, with a link over the first one only. "notes.example" is shown on that line. */
+	private static byte[] linkedPdf(String url) throws Exception {
+		try (PDDocument document = new PDDocument(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+			PDPage page = new PDPage(PDRectangle.LETTER);
+			document.addPage(page);
+			String first = url.contains("notes.example") ? "NOTES APP notes.example" : "NOTES APP GitHub";
+			try (PDPageContentStream stream = new PDPageContentStream(document, page)) {
+				stream.beginText();
+				stream.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 12);
+				stream.newLineAtOffset(50, 720);
+				stream.showText(first);
+				stream.newLineAtOffset(0, -20);
+				stream.showText("Built a notes application for students");
+				stream.endText();
+			}
+			var action = new org.apache.pdfbox.pdmodel.interactive.action.PDActionURI();
+			action.setURI(url);
+			var link = new org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink();
+			link.setAction(action);
+			link.setRectangle(new PDRectangle(48, 716, 200, 14));
+			page.getAnnotations().add(link);
+			document.save(output);
+			return output.toByteArray();
+		}
+	}
+
 	private static void assertStatus(ThrowingCall call, ResumeExtractionStatus expected) {
 		assertThatThrownBy(call::run).isInstanceOf(ResumeExtractionException.class)
 				.satisfies(error -> assertThat(((ResumeExtractionException) error).status()).isEqualTo(expected));

@@ -106,6 +106,8 @@ Restart the backend after changing any value. The `prod` profile requires
 
 ## Troubleshooting
 
+- `?oidc=unavailable`: the client ID or secret is still the local placeholder, so
+  the app does not send the browser to Google. Set both and restart the backend.
 - `redirect_uri_mismatch` from Google: the URI sent by the backend differs from
   the authorized URI. Compare `LUMIO_GOOGLE_REDIRECT_URI` with Google Cloud
   Console character by character, including scheme, host, port, and path.

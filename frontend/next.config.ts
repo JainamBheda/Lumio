@@ -18,11 +18,11 @@ const nextConfig: NextConfig = {
           { key: "Strict-Transport-Security", value: "max-age=31536000" },
         ],
       },
-      // Pages that carry one-time tokens in the address never send it onwards.
-      ...["/verify-email", "/reset-password"].map((source) => ({
-        source,
+      // The page that carries a one-time token in its address never sends it onwards.
+      {
+        source: "/reset-password",
         headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
-      })),
+      },
     ];
   },
   turbopack: {

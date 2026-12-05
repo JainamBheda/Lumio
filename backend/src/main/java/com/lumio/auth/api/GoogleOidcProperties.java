@@ -10,4 +10,10 @@ public record GoogleOidcProperties(
 		String clientSecret,
 		String redirectUri,
 		long linkTokenMinutes) {
+
+	/** False while the local placeholders from {@code application.yml} are still in place. */
+	public boolean configured() {
+		return !"local-google-client-id".equals(clientId) && !"local-google-client-secret".equals(clientSecret);
+	}
+
 }

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
+import { ResumeAutofill } from "@/components/profile/resume-autofill";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,7 +11,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getCandidateProfile, ProfileApiError, saveCandidateProfile } from "@/lib/profile-api";
-import { EMPTY_PROFILE, EMPLOYMENT_OPTIONS, EXPERIENCE_OPTIONS, ONBOARDING_STEPS, profileCompleteness, validateOnboardingStep, WORK_MODE_OPTIONS, type OnboardingProfile } from "@/lib/profile-onboarding";
+import type { ReviewData } from "@/lib/resume-extraction-api";
+import { EMPTY_PROFILE, EMPLOYMENT_OPTIONS, EXPERIENCE_OPTIONS, ONBOARDING_STEPS, parseTargetRoles, profileCompleteness, profileFromResume, validateOnboardingStep, WORK_MODE_OPTIONS, type OnboardingProfile } from "@/lib/profile-onboarding";
 
 export function CandidateProfileOnboarding() {
   const router = useRouter();
@@ -21,6 +23,8 @@ export function CandidateProfileOnboarding() {
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [rolesText, setRolesText] = useState("");
+  const [importing, setImporting] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -40,6 +44,7 @@ export function CandidateProfileOnboarding() {
           preferredWorkModes: saved.preferredWorkModes,
           savedStep: saved.savedStep,
         });
+        setRolesText(saved.targetRoles.join(", "));
         setEditing(saved.complete);
         setStep(saved.complete ? 0 : saved.savedStep);
       })
@@ -58,6 +63,15 @@ export function CandidateProfileOnboarding() {
   function toggle(key: "employmentTypes" | "preferredWorkModes", value: string, checked: boolean) {
     const values = profile[key];
     change(key, checked ? [...values, value] : values.filter((item) => item !== value));
+  }
+
+  // The fields are disabled while a resume is read, so `profile` is still current here.
+  function applyResume(review: ReviewData): string[] {
+    const result = profileFromResume(profile, review);
+    setProfile(result.profile);
+    setRolesText(result.profile.targetRoles.join(", "));
+    setFieldErrors({});
+    return result.filled;
   }
 
   async function save(nextStep: number, finish = false) {
@@ -132,19 +146,20 @@ export function CandidateProfileOnboarding() {
         </CardHeader>
         <CardContent className="space-y-5">
           {error ? <Alert variant="destructive"><AlertTitle>{Object.keys(fieldErrors).length ? "Review your details" : "Unable to save"}</AlertTitle><AlertDescription>{error}</AlertDescription></Alert> : null}
+          {step === 0 && !editing ? <ResumeAutofill onBusyChange={setImporting} onDetails={applyResume} /> : null}
           {step === 0 ? (
-            <div className="grid gap-4 sm:grid-cols-2">
+            <fieldset disabled={importing} className="grid min-w-0 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5 sm:col-span-2">{label("fullName", "Name")}<Input id="fullName" autoComplete="name" value={profile.fullName} maxLength={120} onChange={(event) => change("fullName", event.target.value)} aria-invalid={Boolean(fieldErrors.fullName)} />{errorText("fullName")}</div>
               <div className="space-y-1.5">{label("graduationYear", "Graduation year")}<Input id="graduationYear" type="number" min={1950} max={2100} value={profile.graduationYear ?? ""} onChange={(event) => change("graduationYear", event.target.value ? Number(event.target.value) : null)} aria-invalid={Boolean(fieldErrors.graduationYear)} />{errorText("graduationYear")}</div>
               <div className="space-y-1.5">{label("degree", "Degree")}<Input id="degree" value={profile.degree} maxLength={120} placeholder="e.g. Bachelor of Science" onChange={(event) => change("degree", event.target.value)} aria-invalid={Boolean(fieldErrors.degree)} />{errorText("degree")}</div>
               <div className="space-y-1.5">{label("fieldOfStudy", "Field of study")}<Input id="fieldOfStudy" value={profile.fieldOfStudy} maxLength={120} placeholder="e.g. Computer Science" onChange={(event) => change("fieldOfStudy", event.target.value)} aria-invalid={Boolean(fieldErrors.fieldOfStudy)} />{errorText("fieldOfStudy")}</div>
               <div className="space-y-1.5">{label("institution", "Institution", true)}<Input id="institution" value={profile.institution ?? ""} maxLength={160} onChange={(event) => change("institution", event.target.value)} /></div>
               <div className="space-y-1.5 sm:col-span-2">{label("location", "Location", true)}<Input id="location" autoComplete="address-level2" value={profile.location ?? ""} maxLength={160} placeholder="City or region" onChange={(event) => change("location", event.target.value)} /></div>
-            </div>
+            </fieldset>
           ) : null}
           {step === 1 ? (
             <div className="space-y-5">
-              <div className="space-y-1.5">{label("targetRoles", "Target roles")}<Input id="targetRoles" maxLength={809} value={profile.targetRoles.join(", ")} placeholder="e.g. Product analyst, UX researcher" onChange={(event) => change("targetRoles", event.target.value.split(",").map((role) => role.trim()).filter(Boolean).slice(0, 10))} aria-invalid={Boolean(fieldErrors.targetRoles)} /><p className="text-xs text-muted-foreground">Separate up to 10 roles with commas.</p>{errorText("targetRoles")}</div>
+              <div className="space-y-1.5">{label("targetRoles", "Target roles")}<Input id="targetRoles" maxLength={809} value={rolesText} placeholder="e.g. Product analyst, UX researcher" onChange={(event) => { setRolesText(event.target.value); change("targetRoles", parseTargetRoles(event.target.value)); }} aria-invalid={Boolean(fieldErrors.targetRoles)} /><p className="text-xs text-muted-foreground">Separate up to 10 roles with commas.</p>{errorText("targetRoles")}</div>
               <fieldset className="space-y-2"><legend className="text-sm font-medium">Employment types</legend><div className="grid gap-2 sm:grid-cols-2">{EMPLOYMENT_OPTIONS.map(([value, title]) => <label key={value} className="flex items-center gap-2 text-sm"><Checkbox checked={profile.employmentTypes.includes(value)} onCheckedChange={(checked) => toggle("employmentTypes", value, checked === true)} />{title}</label>)}</div>{errorText("employmentTypes")}</fieldset>
               <div className="space-y-1.5"><Label htmlFor="experienceBand">Experience band</Label><select id="experienceBand" className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm" value={profile.experienceBand} onChange={(event) => change("experienceBand", event.target.value)} aria-invalid={Boolean(fieldErrors.experienceBand)}><option value="">Choose a band</option>{EXPERIENCE_OPTIONS.map(([value, title]) => <option key={value} value={value}>{title}</option>)}</select>{errorText("experienceBand")}</div>
               <fieldset className="space-y-2"><legend className="text-sm font-medium">Preferred work modes</legend><div className="flex flex-wrap gap-4">{WORK_MODE_OPTIONS.map(([value, title]) => <label key={value} className="flex items-center gap-2 text-sm"><Checkbox checked={profile.preferredWorkModes.includes(value)} onCheckedChange={(checked) => toggle("preferredWorkModes", value, checked === true)} />{title}</label>)}</div>{errorText("preferredWorkModes")}</fieldset>
@@ -157,8 +172,8 @@ export function CandidateProfileOnboarding() {
             </dl>
           ) : null}
           <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-            <Button type="button" variant="outline" disabled={pending || step === 0} onClick={() => setStep((current) => current - 1)}>Back</Button>
-            <div className="flex gap-2"><Button type="button" variant="outline" disabled={pending} onClick={() => void save(step)}>Save progress</Button><Button type="button" disabled={pending} onClick={() => void continueStep()}>{pending ? "Saving…" : step === 2 ? (editing ? "Save changes" : "Finish profile") : "Continue"}</Button></div>
+            <Button type="button" variant="outline" disabled={pending || importing || step === 0} onClick={() => setStep((current) => current - 1)}>Back</Button>
+            <div className="flex gap-2"><Button type="button" variant="outline" disabled={pending || importing} onClick={() => void save(step)}>Save progress</Button><Button type="button" disabled={pending || importing} onClick={() => void continueStep()}>{pending ? "Saving…" : step === 2 ? (editing ? "Save changes" : "Finish profile") : "Continue"}</Button></div>
           </div>
         </CardContent>
       </Card>

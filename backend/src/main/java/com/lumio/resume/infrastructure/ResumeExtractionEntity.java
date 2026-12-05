@@ -59,6 +59,15 @@ public class ResumeExtractionEntity {
 		this.reviewStatus = status.name();
 		this.reviewData = reviewData;
 	}
+	/** Replaces parser output that the candidate has not saved or confirmed. */
+	public void reparse(tools.jackson.databind.JsonNode extractedData, tools.jackson.databind.JsonNode reviewData) {
+		if (ReviewStatus.CONFIRMED.name().equals(reviewStatus) || ReviewStatus.IN_REVIEW.name().equals(reviewStatus)) return;
+		this.extractedData = extractedData;
+		this.reviewData = reviewData;
+		this.extractionStatus = "COMPLETED";
+		this.reviewStatus = ReviewStatus.PENDING_REVIEW.name();
+		this.errorCode = null;
+	}
 	/** Lets the candidate correct a confirmed review. Verified facts stay until it is confirmed again. */
 	public void reopen() {
 		if (!ReviewStatus.CONFIRMED.name().equals(reviewStatus)) return;

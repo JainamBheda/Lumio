@@ -43,7 +43,7 @@ On Windows, use `mvnw.cmd`. The API listens on port 8080.
 - OpenAPI: `GET /api/v1/openapi`
 - Swagger UI: `GET /api/v1/docs`
 - Process health: `GET /actuator/health` (SMTP health is off by default; set `LUMIO_MAIL_HEALTH_ENABLED=true` to include it)
-- Identity: register, login, logout, session details, verification, and password reset under `/api/v1/auth`; Google OIDC sign-in starts at `/oauth2/authorization/google`
+- Identity: register, login, logout, session details, and password reset under `/api/v1/auth`; Google OIDC sign-in starts at `/oauth2/authorization/google`
 - Candidate profile: `GET` and `PUT /api/v1/profile/me` save private onboarding details and progress
 - Resume: authenticated `GET`, `POST`, `PUT`, `DELETE /api/v1/resume/me` and `GET /api/v1/resume/me/download`; accepts validated PDF/DOCX files only
 - Jobs: authenticated search and detail under `/api/v1/jobs`; save and unsave jobs with `PUT` and `DELETE /api/v1/jobs/{id}/saved`; manually import a public link at `POST /api/v1/jobs/imports` (Lumio does not fetch the supplied URL)
@@ -79,8 +79,7 @@ source control. Console setup, validation, and account-linking rules are in
 
 LinkedIn OIDC is currently disabled. The app-specific product approval and
 credentials have not been verified, and the server-side sign-in flow has not
-been implemented. Keep `NEXT_PUBLIC_LINKEDIN_OIDC_ENABLED=false`; setting it to
-`true` does not enable sign-in. See
+been implemented, so the app shows no LinkedIn control. See
 [docs/linkedin-oidc-spike.md](docs/linkedin-oidc-spike.md) for eligibility,
 scope, setup, and implementation constraints.
 
@@ -96,8 +95,7 @@ npm run dev
 The app serves a responsive marketing page at `http://localhost:3000`, a
 development workspace at `/dashboard`, `/jobs`, `/resume`, `/applications`,
 `/outreach`, `/settings`, and `/admin`, and real identity forms at
-`/register`, `/login`, `/forgot-password`, `/reset-password`, and
-`/verify-email`. The resume page has private upload, replace, download, and delete flows. No sample candidate data is loaded. See
+`/register`, `/login`, `/forgot-password`, and `/reset-password`. The resume page has private upload, replace, download, and delete flows. No sample candidate data is loaded. See
 [docs/architecture/frontend.md](docs/architecture/frontend.md) for the route map,
 design tokens, auth client behavior, and placeholder policy.
 
