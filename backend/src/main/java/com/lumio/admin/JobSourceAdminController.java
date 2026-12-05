@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.lumio.common.error.ApiException;
 import com.lumio.common.error.ErrorCodes;
 import com.lumio.common.security.AdminAuthorizationService;
+import com.lumio.jobs.api.BoardDiscoveryService;
 import com.lumio.jobs.api.IngestionOperations;
 import com.lumio.jobs.api.JobSourceOperationsService;
 import com.lumio.jobs.api.JobSourceOperationsService.AuditEntry;
@@ -37,9 +38,11 @@ public class JobSourceAdminController {
 	private final AdminAuthorizationService authorization;
 	private final JobSourceOperationsService operations;
 	private final IngestionOperations runs;
+	private final BoardDiscoveryService discovery;
 
 	public JobSourceAdminController(AdminAuthorizationService authorization, JobSourceOperationsService operations,
-			IngestionOperations runs) {
+			IngestionOperations runs, BoardDiscoveryService discovery) {
+		this.discovery = discovery;
 		this.authorization = authorization;
 		this.operations = operations;
 		this.runs = runs;
@@ -62,6 +65,16 @@ public class JobSourceAdminController {
 			@RequestBody SourceRequest request) {
 		return operations.update(admin(user), id, request);
 	}
+
+	/** Finds job boards a careers page links to, or its structured job data. Stores nothing. */
+	@PostMapping("/discover")
+	public BoardDiscoveryService.Discovery discover(@AuthenticationPrincipal UserDetails user,
+			@RequestBody DiscoverRequest request) {
+		admin(user);
+		return discovery.discover(request.careersUrl());
+	}
+
+	public record DiscoverRequest(String careersUrl) { }
 
 	@PostMapping("/import-registry")
 	public ImportResult importRegistry(@AuthenticationPrincipal UserDetails user) {

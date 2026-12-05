@@ -42,7 +42,7 @@ import com.lumio.jobs.infrastructure.JobSourceRepository;
 
 /** A configured board is fetched from a local stub and its listings reach candidates. */
 @SpringBootTest(properties = {"lumio.jobs.initial-delay-ms=3600000", "lumio.jobs.retry-poll-ms=3600000",
-		"lumio.jobs.min-request-interval-ms=0", "lumio.jobs.retry-backoff-ms=0"})
+		"lumio.jobs.min-request-interval-ms=0", "lumio.jobs.retry-backoff-ms=0", "lumio.jobs.allow-private-hosts=true"})
 @Testcontainers
 class JobIngestionFlowIT {
 
@@ -274,6 +274,33 @@ class JobIngestionFlowIT {
 				});
 	}
 
+	@Test
+	void careersPageSourceKeepsTheEmployersStructuredPostingsAndNeedsAPageAddress() {
+		String page = "http://127.0.0.1:" + BOARD.getAddress().getPort() + "/careers";
+		assertThatThrownBy(() -> operations.create("operator@example.com", new JobSourceOperationsService.SourceRequest(
+				"Acme", "CAREERS_PAGE", "acme", null, null, null, true, null, null))).isInstanceOf(ApiException.class);
+		var created = operations.create("operator@example.com", new JobSourceOperationsService.SourceRequest(
+				"Acme", "CAREERS_PAGE", page, null, null, null, true, null, null));
+		jdbc.update("UPDATE job_sources SET policy_status='APPROVED', terms_reviewed=true WHERE id=?", created.id());
+		PAYLOAD.set("""
+				<html><script type="application/ld+json">[
+				 {"@type":"JobPosting","title":"Graduate Engineer","identifier":"G-1","description":"Java.",
+				  "jobLocation":{"address":{"addressLocality":"Pune","addressCountry":"IN"}}},
+				 {"@type":"JobPosting","title":"Sales Lead","identifier":"S-1",
+				  "jobLocation":{"address":{"addressLocality":"Austin","addressCountry":"US"}}}]</script></html>""");
+
+		var run = runs.get(runs.trigger(created.id()));
+
+		assertThat(run.status()).isEqualTo("COMPLETED");
+		assertThat(run.created()).isEqualTo(1);
+		assertThat(jobs.search(candidate(), CandidateJobsService.SearchRequest.firstPage()).items())
+				.filteredOn(job -> job.source().equals("CAREERS_PAGE")).singleElement().satisfies(job -> {
+					assertThat(job.title()).isEqualTo("Graduate Engineer");
+					assertThat(job.company()).isEqualTo("Acme");
+					assertThat(job.location()).isEqualTo("Pune, India");
+				});
+	}
+
 	private String candidate() {
 		String email = "candidate-" + UUID.randomUUID() + "@example.com";
 		users.save(new UserAccountEntity(UUID.randomUUID(), email, null, Instant.now()));
@@ -296,7 +323,7 @@ class JobIngestionFlowIT {
 			HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
 			server.createContext("/", exchange -> {
 				byte[] body = PAYLOAD.get().getBytes(StandardCharsets.UTF_8);
-				exchange.getResponseHeaders().add("Content-Type", "application/json");
+				exchange.getResponseHeaders().add("Content-Type", PAYLOAD.get().startsWith("<") ? "text/html" : "application/json");
 				exchange.sendResponseHeaders(200, body.length);
 				try (var out = exchange.getResponseBody()) {
 					out.write(body);

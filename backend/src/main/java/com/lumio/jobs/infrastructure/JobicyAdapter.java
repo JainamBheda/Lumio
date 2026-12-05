@@ -2,12 +2,10 @@ package com.lumio.jobs.infrastructure;
 
 import static com.lumio.jobs.infrastructure.JobSourceAdapter.text;
 
-import java.text.NumberFormat;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -87,20 +85,7 @@ public class JobicyAdapter implements JobSourceAdapter {
 
 	/** Only the range, currency and period Jobicy sent; nothing is converted or guessed. */
 	static String salary(JsonNode row) {
-		long min = row.path("salaryMin").asLong(0);
-		long max = row.path("salaryMax").asLong(0);
-		String currency = text(row, "salaryCurrency");
-		if (min <= 0 && max <= 0 || currency.isEmpty()) return null;
-		NumberFormat number = NumberFormat.getIntegerInstance(Locale.ENGLISH);
-		String amount = min > 0 && max > 0 && min != max ? number.format(min) + "–" + number.format(max)
-				: number.format(Math.max(min, max));
-		String period = switch (text(row, "salaryPeriod").toLowerCase(Locale.ROOT)) {
-			case "yearly" -> " a year";
-			case "monthly" -> " a month";
-			case "weekly" -> " a week";
-			case "hourly" -> " an hour";
-			default -> "";
-		};
-		return currency + " " + amount + period;
+		return JobSourceAdapter.pay(text(row, "salaryCurrency"), row.path("salaryMin").asLong(0),
+				row.path("salaryMax").asLong(0), text(row, "salaryPeriod"));
 	}
 }

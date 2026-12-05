@@ -74,6 +74,10 @@ export const syncSource = (id:string) => api<IngestionRun>(`/admin/job-sources/$
 export const createSource = (source:{company:string;provider:string;boardId:string;careersUrl?:string;website?:string;industry?:string}) => api<SourceHealth>("/admin/job-sources",{method:"POST",body:JSON.stringify(source)});
 export const verifySource = (id:string) => api<SourceHealth>(`/admin/job-sources/${id}/verify`,{method:"POST"});
 export const reviewSource = (id:string,decision:"APPROVED"|"REJECTED"|"PENDING",note:string) => api<SourceHealth>(`/admin/job-sources/${id}/review`,{method:"POST",body:JSON.stringify({decision,note})});
+export type BoardCandidate = { provider: string; boardId: string; postings: number | null; error: string | null };
+export type BoardDiscovery = { pageUrl: string; candidates: BoardCandidate[]; note: string | null };
+/** Reads a careers page and the boards it links to. Stores nothing. */
+export const discoverBoards = (careersUrl: string) => api<BoardDiscovery>("/admin/job-sources/discover", { method: "POST", body: JSON.stringify({ careersUrl }) });
 export const importSourceRegistry = () => api<{added:number;skipped:number}>("/admin/job-sources/import-registry",{method:"POST"});
 export const sourceAudit = (id:string) => api<SourceAudit[]>(`/admin/job-sources/${id}/audit`);
 export type ReadinessDeduction = { key: string; message: string; evidence: string | null };

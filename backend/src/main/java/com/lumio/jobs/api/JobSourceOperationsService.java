@@ -62,6 +62,9 @@ public class JobSourceOperationsService {
 	public SourceHealth create(String actor, SourceRequest request) {
 		JobSourceType provider = provider(request.provider());
 		String boardId = required(request.boardId(), 180);
+		if (provider == JobSourceType.CAREERS_PAGE && webUrl(boardId) == null) {
+			throw invalid("For a careers page, the board identifier is the page address starting with https://.");
+		}
 		if (sources.findByProviderAndBoardId(provider, boardId).isPresent()) {
 			throw new ApiException(409, ErrorCodes.CONFLICT, "Source exists", "That board is already configured.");
 		}
@@ -233,7 +236,7 @@ public class JobSourceOperationsService {
 		catch (IllegalArgumentException exception) {
 			// Reported below.
 		}
-		throw invalid("Choose Greenhouse, Lever, Ashby, Jobicy or Remote OK.");
+		throw invalid("Choose Greenhouse, Lever, Ashby, Jobicy, Remote OK or a careers page.");
 	}
 
 	private static String required(String value, int max) {

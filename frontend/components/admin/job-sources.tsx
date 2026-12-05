@@ -10,15 +10,18 @@ import {
   adminSources,
   createSource,
   disableSource,
+  discoverBoards,
   enableSource,
   importSourceRegistry,
   reviewSource,
   sourceAudit,
   syncSource,
   verifySource,
+  type BoardDiscovery,
   type SourceAudit,
   type SourceHealth,
 } from "@/lib/career-api";
+import { sourceLabel } from "@/lib/job-search";
 import { sourceState } from "@/lib/job-sources";
 
 const when = (value: string | null) => (value ? new Date(value).toLocaleString() : "never");
@@ -30,6 +33,8 @@ export function JobSources({ onChanged }: { onChanged: () => void }) {
   const [pending, setPending] = useState("");
   const [message, setMessage] = useState("");
   const [form, setForm] = useState(emptySource);
+  const [lookup, setLookup] = useState({ company: "", careersUrl: "" });
+  const [found, setFound] = useState<BoardDiscovery | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -68,6 +73,17 @@ export function JobSources({ onChanged }: { onChanged: () => void }) {
     });
   }
 
+  async function discover(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFound(null);
+    await run("discover", async () => {
+      const result = await discoverBoards(lookup.careersUrl);
+      setFound(result);
+      const usable = result.candidates.filter((candidate) => candidate.postings !== null).length;
+      return usable ? `${usable} readable source${usable === 1 ? "" : "s"} found.` : "No readable source found.";
+    });
+  }
+
   return (
     <Card>
       <CardHeader>
@@ -92,6 +108,37 @@ export function JobSources({ onChanged }: { onChanged: () => void }) {
         </div>
 
         <details className="text-sm">
+          <summary className="cursor-pointer font-medium">Find job boards from a careers page</summary>
+          <form onSubmit={discover} className="mt-3 grid gap-3 sm:grid-cols-2">
+            <Input required maxLength={200} aria-label="Company name for discovery" placeholder="Company name" value={lookup.company} onChange={(e) => setLookup({ ...lookup, company: e.target.value })} />
+            <Input required type="url" aria-label="Careers page to inspect" placeholder="https://company.com/careers" value={lookup.careersUrl} onChange={(e) => setLookup({ ...lookup, careersUrl: e.target.value })} />
+            <div className="sm:col-span-2">
+              <Button type="submit" disabled={pending === "discover"}>{pending === "discover" ? "Reading the page…" : "Find boards"}</Button>
+              <span className="ml-3 text-muted-foreground">Reads the page only where its robots.txt allows. Reading job pages one by one can take a minute.</span>
+            </div>
+          </form>
+          {found ? (
+            <div className="mt-3 space-y-2">
+              {found.candidates.map((candidate) => (
+                <div key={`${candidate.provider}-${candidate.boardId}`} className="flex flex-wrap items-center gap-3 rounded-lg border p-3">
+                  <p className="min-w-0 flex-1 break-all">
+                    <span className="font-medium">{sourceLabel(candidate.provider)}</span> · {candidate.boardId} ·{" "}
+                    {candidate.postings !== null ? `${candidate.postings} open postings` : candidate.error}
+                  </p>
+                  {candidate.postings !== null ? (
+                    <Button size="sm" variant="outline" disabled={pending === "add" || !lookup.company.trim()} onClick={() => void run("add", async () => {
+                      await createSource({ company: lookup.company.trim(), provider: candidate.provider, boardId: candidate.boardId, careersUrl: found.pageUrl });
+                      return "Source added. It stays inactive until you approve its policy review.";
+                    })}>Add as source</Button>
+                  ) : null}
+                </div>
+              ))}
+              {found.note ? <p className="text-muted-foreground">{found.note}</p> : null}
+            </div>
+          ) : null}
+        </details>
+
+        <details className="text-sm">
           <summary className="cursor-pointer font-medium">Add a source</summary>
           <form onSubmit={add} className="mt-3 grid gap-3 sm:grid-cols-2">
             <Input required maxLength={200} aria-label="Company name" placeholder="Company name" value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} />
@@ -101,6 +148,7 @@ export function JobSources({ onChanged }: { onChanged: () => void }) {
               <option value="ASHBY">Ashby</option>
               <option value="JOBICY">Jobicy feed (board: a region such as india, or all)</option>
               <option value="REMOTE_OK">Remote OK feed (board: all)</option>
+              <option value="CAREERS_PAGE">Company careers page (board: the page address)</option>
             </select>
             <Input required maxLength={180} aria-label="Board identifier" placeholder="Board identifier" value={form.boardId} onChange={(e) => setForm({ ...form, boardId: e.target.value })} />
             <Input type="url" aria-label="Careers page URL" placeholder="Careers page URL" value={form.careersUrl} onChange={(e) => setForm({ ...form, careersUrl: e.target.value })} />

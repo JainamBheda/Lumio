@@ -62,6 +62,29 @@ Not added:
 
 Jobicy's general terms (section 4.6) say site material may not be redistributed without consent, which conflicts with its API page; the API page is the more specific and says storing and redistributing with credit is allowed. Confirm this before approving.
 
+## Finding boards and reading careers pages
+
+On `/admin`, **Find job boards from a careers page** takes a company's careers page address and stores nothing:
+
+1. It reads the page (see the rules below) and looks for Greenhouse, Lever and Ashby boards in its address, links, embeds and API calls (`jobs.lever.co/<board>`, `boards.greenhouse.io/embed/job_board?for=<board>`, `jobs.ashbyhq.com/<board>` and similar). Up to five boards are each read once through the normal adapter to show how many postings they hold.
+2. If no board is linked, it tries the page itself as a **Company careers page** source.
+3. **Add as source** creates the source pending policy review, like any other.
+
+Lever's EU service (`jobs.eu.lever.co`) and other applicant tracking systems are not recognised.
+
+A **Company careers page** source (`CAREERS_PAGE`) has the page address as its board identifier (at most 180 characters). Each sync reads the schema.org `JobPosting` JSON-LD that sites publish for search engines:
+
+- The page's own postings are used. If it has none, up to 25 same-site links whose path looks like one opening (`/careers/<slug>`, `/jobs/<id>` and similar) are read instead. More than 25 such links fails the run; use the site's job board instead.
+- Only stated fields are kept: title, description, `datePosted`, `employmentType`, `jobLocation` (country codes `IN`/`IND` become "India"), `jobLocationType: TELECOMMUTE` for remote work, `applicantLocationRequirements`, `baseSalary` as stated, and `url`. A posting past `validThrough` is left out. The posting's `identifier` identifies it, else its own URL, else a hash of its title and location.
+- A page with no postings fails the run (`NO_STRUCTURED_JOBS`) instead of closing every listing. A linked job page that returns 404 or 410 is skipped; any other failure stops the run.
+- JavaScript is not run, so pages that build their job list in the browser cannot be read.
+
+Rules for every page request (careers pages and discovery, not the provider APIs):
+
+- **robots.txt** is read per site and cached for a day, and matched as RFC 9309 describes, for the product token `LumioJobDiscovery` or else `*`. A missing file (4xx) allows everything; a server error or timeout allows nothing. `Crawl-delay` is honoured up to 60 seconds. Each redirect hop is checked again.
+- Only `http` and `https` addresses that resolve to public IP addresses are fetched (no loopback, private, link-local or unique-local ranges). `LUMIO_JOB_ALLOW_PRIVATE_HOSTS` (property `lumio.jobs.allow-private-hosts`) exists for tests only.
+- At most five redirects, 30 second timeouts, 5 MB per page, at least one second between requests to a host, and no cookies, logins, CAPTCHAs or other access controls are ever attempted. A site's terms can forbid automated reading even where robots.txt allows it: check them during policy review.
+
 ## Pending
 
 | Company | Platform | Board tried | Why |

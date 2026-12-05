@@ -53,7 +53,7 @@ class IdentitySchemaMigrationIT {
 				SELECT version FROM flyway_schema_history
 				WHERE success = true
 				ORDER BY installed_rank
-				""")).contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16");
+				""")).contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17");
 	}
 
 	@Test
@@ -92,7 +92,7 @@ class IdentitySchemaMigrationIT {
 		assertThat(indexNames("job_source_audit")).contains("idx_job_source_audit_source");
 		assertThat(queryStrings("""
 				SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'job_sources_provider_check'
-				""")).singleElement().asString().contains("'JOBICY'", "'REMOTE_OK'", "'USER_SUBMITTED'");
+				""")).singleElement().asString().contains("'JOBICY'", "'REMOTE_OK'", "'CAREERS_PAGE'", "'USER_SUBMITTED'");
 	}
 
 	@Test

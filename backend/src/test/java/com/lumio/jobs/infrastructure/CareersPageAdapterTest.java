@@ -1,0 +1,164 @@
+package com.lumio.jobs.infrastructure;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import com.sun.net.httpserver.HttpServer;
+
+import com.lumio.jobs.domain.JobListing;
+import com.lumio.jobs.domain.JobSourceType;
+
+import tools.jackson.databind.json.JsonMapper;
+
+/** Careers pages and discovery against a local site, with robots.txt, redirects and failures. */
+class CareersPageAdapterTest {
+
+	private static final Clock NOW = Clock.fixed(Instant.parse("2026-12-05T12:00:00Z"), ZoneOffset.UTC);
+
+	/** path → "STATUS[|Location] body"; an absent path is a 404. */
+	private final Map<String, String> site = new ConcurrentHashMap<>();
+	private final List<String> requests = new CopyOnWriteArrayList<>();
+	private final JsonMapper mapper = new JsonMapper();
+	private final ProviderClient client = new ProviderClient(mapper, 0, 0);
+	private HttpServer server;
+	private String base;
+
+	@BeforeEach
+	void start() throws IOException {
+		server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+		server.createContext("/", exchange -> {
+			String path = exchange.getRequestURI().toString();
+			requests.add(path);
+			String reply = site.getOrDefault(path, "404 missing");
+			String[] parts = reply.split(" ", 2);
+			String[] status = parts[0].split("\\|");
+			if (status.length > 1) exchange.getResponseHeaders().add("Location", status[1]);
+			exchange.getResponseHeaders().add("Content-Type", path.endsWith(".txt") ? "text/plain" : "text/html; charset=utf-8");
+			byte[] body = parts[1].getBytes(StandardCharsets.UTF_8);
+			exchange.sendResponseHeaders(Integer.parseInt(status[0]), body.length);
+			try (var out = exchange.getResponseBody()) {
+				out.write(body);
+			}
+		});
+		server.start();
+		base = "http://127.0.0.1:" + server.getAddress().getPort();
+	}
+
+	@AfterEach
+	void stop() {
+		server.stop(0);
+	}
+
+	@Test
+	void readsPostingsOnTheCareersPageAfterARedirect() {
+		site.put("/careers", "301|/careers/ moved");
+		site.put("/careers/", "200 " + posting("Backend Engineer", "BE-1"));
+
+		var listings = adapter(true).fetch(base + "/careers").listings();
+
+		assertThat(listings).extracting(JobListing::externalId).containsExactly("id:BE-1");
+		assertThat(requests).contains("/robots.txt", "/careers", "/careers/");
+	}
+
+	@Test
+	void followsJobLinksWhenTheIndexHasNoPostingsAndSkipsVanishedOrDisallowedPages() {
+		site.put("/robots.txt", "200 User-agent: *\nDisallow: /careers/internal");
+		site.put("/careers", "200 <a href='/careers/a'>A</a><a href='/careers/gone'>Gone</a><a href='/careers/internal'>I</a>");
+		site.put("/careers/a", "200 " + posting("Analyst", "A-1"));
+		site.put("/careers/internal", "200 " + posting("Internal", "I-1"));
+
+		var listings = adapter(true).fetch(base + "/careers").listings();
+
+		assertThat(listings).extracting(JobListing::title).containsExactly("Analyst");
+		assertThat(requests).doesNotContain("/careers/internal");
+	}
+
+	@Test
+	void robotsDisallowStopsTheReadAndAnUnreachableRobotsFileMeansDisallow() {
+		site.put("/robots.txt", "200 User-agent: LumioJobDiscovery\nDisallow: /");
+		site.put("/careers", "200 " + posting("Engineer", "E-1"));
+
+		assertThatThrownBy(() -> adapter(true).fetch(base + "/careers")).hasMessage("ROBOTS_DISALLOWED");
+		assertThat(requests).containsExactly("/robots.txt");
+
+		site.put("/robots.txt", "503 down");
+		assertThatThrownBy(() -> adapter(true).fetch(base + "/careers")).hasMessage("ROBOTS_DISALLOWED");
+	}
+
+	@Test
+	void anEmptyPageOrAFailedJobPageFailsTheRunInsteadOfClosingListings() {
+		site.put("/careers", "200 <p>We are hiring soon.</p>");
+		assertThatThrownBy(() -> adapter(true).fetch(base + "/careers")).hasMessage("NO_STRUCTURED_JOBS");
+
+		site.put("/careers", "200 <a href='/jobs/1'>One</a>");
+		site.put("/jobs/1", "403 forbidden");
+		assertThatThrownBy(() -> adapter(true).fetch(base + "/careers")).hasMessage("HTTP_403");
+	}
+
+	@Test
+	void privateAddressesAndOtherSchemesAreRefused() {
+		site.put("/careers", "200 " + posting("Engineer", "E-1"));
+
+		assertThatThrownBy(() -> adapter(false).fetch(base + "/careers")).hasMessage("UNSAFE_ADDRESS");
+		assertThatThrownBy(() -> adapter(true).fetch("file:///etc/passwd")).hasMessage("UNSAFE_ADDRESS");
+		assertThat(requests).isEmpty();
+	}
+
+	@Test
+	void redirectLoopsStop() {
+		site.put("/loop", "302|/loop again");
+
+		assertThatThrownBy(() -> adapter(true).fetch(base + "/loop")).hasMessage("TOO_MANY_REDIRECTS");
+	}
+
+	@Test
+	void discoveryChecksLinkedBoardsAndFallsBackToThePageItself() {
+		site.put("/careers", "200 <a href='https://boards.greenhouse.io/acme'>Openings</a>"
+				+ "<a href='https://boards.greenhouse.io/missing'>Old</a>");
+		site.put("/v1/boards/acme/jobs?content=true", "200 {\"jobs\":[{\"id\":1,\"title\":\"A\"},{\"id\":2,\"title\":\"B\"}]}");
+		site.put("/own", "200 " + posting("Engineer", "E-1"));
+		var fetcher = new WebPageFetcher(client, true);
+		var discovery = new com.lumio.jobs.api.BoardDiscoveryService(fetcher, List.of(
+				new GreenhouseAdapter(client, base), new CareersPageAdapter(fetcher, new JobPostingParser(mapper), NOW)));
+
+		var linked = discovery.discover(base + "/careers");
+		var own = discovery.discover(base + "/own");
+
+		assertThat(linked.candidates()).extracting(c -> c.provider() + ":" + c.boardId() + ":" + c.postings())
+				.containsExactly("GREENHOUSE:acme:2", "GREENHOUSE:missing:null");
+		assertThat(linked.candidates().get(1).error()).isEqualTo("The page or board does not exist.");
+		assertThat(linked.note()).isNull();
+		assertThat(own.candidates()).singleElement().satisfies(c -> {
+			assertThat(c.provider()).isEqualTo(JobSourceType.CAREERS_PAGE.name());
+			assertThat(c.boardId()).isEqualTo(base + "/own");
+			assertThat(c.postings()).isEqualTo(1);
+		});
+		assertThat(discovery.discover(base + "/nothing").note()).isNotNull();
+	}
+
+	private CareersPageAdapter adapter(boolean allowPrivate) {
+		return new CareersPageAdapter(new WebPageFetcher(client, allowPrivate), new JobPostingParser(mapper), NOW);
+	}
+
+	private static String posting(String title, String id) {
+		return "<script type=\"application/ld+json\">{\"@type\":\"JobPosting\",\"title\":\"" + title
+				+ "\",\"identifier\":\"" + id + "\"}</script>";
+	}
+
+}

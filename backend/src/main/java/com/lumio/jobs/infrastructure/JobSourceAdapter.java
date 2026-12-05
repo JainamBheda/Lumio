@@ -67,6 +67,26 @@ public interface JobSourceAdapter {
 		return v.contains("ONSITE") ? "ONSITE" : "UNKNOWN";
 	}
 
+	/**
+	 * Pay exactly as a provider stated it: currency, amount or range and period.
+	 * Null without a currency or a positive amount; nothing is converted.
+	 */
+	static String pay(String currency, long min, long max, String period) {
+		if (currency == null || currency.isBlank() || (min <= 0 && max <= 0)) return null;
+		java.text.NumberFormat number = java.text.NumberFormat.getIntegerInstance(Locale.ENGLISH);
+		String amount = min > 0 && max > 0 && min != max ? number.format(min) + "–" + number.format(max)
+				: number.format(Math.max(min, max));
+		String unit = switch (period == null ? "" : period.toLowerCase(Locale.ROOT)) {
+			case "yearly", "year" -> " a year";
+			case "monthly", "month" -> " a month";
+			case "weekly", "week" -> " a week";
+			case "daily", "day" -> " a day";
+			case "hourly", "hour" -> " an hour";
+			default -> "";
+		};
+		return currency.strip().toUpperCase(Locale.ROOT) + " " + amount + unit;
+	}
+
 	/** Maps only wording that clearly names an employment type; anything else stays UNKNOWN. */
 	static String employmentType(String value) {
 		String v = value == null ? "" : value.toLowerCase(Locale.ROOT).replaceAll("[^a-z]+", " ").strip();

@@ -15,6 +15,7 @@ const SOURCE_LABELS: Record<string, string> = {
   ASHBY: "Ashby",
   JOBICY: "Jobicy",
   REMOTE_OK: "Remote OK",
+  CAREERS_PAGE: "Company careers page",
   USER_SUBMITTED: "Added by you",
 };
 
