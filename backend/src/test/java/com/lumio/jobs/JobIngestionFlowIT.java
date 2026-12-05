@@ -35,6 +35,7 @@ import com.lumio.jobs.api.CandidateJobsService;
 import com.lumio.jobs.api.CandidateJobsService.JobImportRequest;
 import com.lumio.jobs.api.JobResponses;
 import com.lumio.jobs.api.JobSourceOperationsService;
+import com.lumio.jobs.api.JobSupplyOverviewService;
 import com.lumio.jobs.domain.JobSourceType;
 import com.lumio.jobs.infrastructure.IngestionRunService;
 import com.lumio.jobs.infrastructure.JobSourceEntity;
@@ -72,6 +73,7 @@ class JobIngestionFlowIT {
 	@Autowired private JobSourceOperationsService operations;
 	@Autowired private UserAccountRepository users;
 	@Autowired private JdbcTemplate jdbc;
+	@Autowired private JobSupplyOverviewService supply;
 
 	private UUID sourceId;
 
@@ -335,6 +337,44 @@ class JobIngestionFlowIT {
 		assertThat(recovered.health()).isEqualTo("HEALTHY");
 		assertThat(recovered.consecutiveFailures()).isZero();
 		assertThat(recovered.jobsAddedLast7Days()).isEqualTo(1);
+	}
+
+	@Test
+	void theDashboardOverviewCountsWhatCandidatesSeeAndWhatFailed() {
+		runs.trigger(sourceId);
+		PAYLOAD.set(board(listing(1, "Junior Analyst", "Pune", LISTING_URL),
+				listing(2, "Data Intern", "Mumbai", "https://careers.example/jobs/2")));
+		runs.trigger(sourceId);
+		jdbc.update("UPDATE jobs SET expires_at = now() + interval '2 days' WHERE title='Data Intern'");
+		jdbc.update("UPDATE jobs SET last_verified_at = now() - interval '10 days' WHERE title='Junior Analyst'");
+		jobs.importJob(candidate(), new JobImportRequest("https://elsewhere.example/1", "Private Role", "Other Co",
+				"Pune", "FULL_TIME", "ONSITE", "Private."));
+		PAYLOAD.set("{\"message\":\"maintenance\"}");
+		runs.trigger(sourceId);
+
+		var overview = supply.overview();
+
+		assertThat(overview.listings().visible()).isEqualTo(2);
+		assertThat(overview.listings().addedLast7Days()).isEqualTo(2);
+		assertThat(overview.listings().expiringNext7Days()).isEqualTo(1);
+		assertThat(overview.freshness()).isEqualTo(new JobSupplyOverviewService.Freshness(1, 0, 1));
+		assertThat(overview.providers()).singleElement()
+				.isEqualTo(new JobSupplyOverviewService.ProviderCount("GREENHOUSE", 1, 2));
+		assertThat(overview.sourceHealth()).containsEntry("DEGRADED", 1).containsEntry("HEALTHY", 0);
+		assertThat(overview.days()).hasSize(14);
+		var today = overview.days().getLast();
+		assertThat(today.added()).isEqualTo(2);
+		assertThat(today.runsSucceeded()).isEqualTo(2);
+		assertThat(today.runsFailed()).isEqualTo(1);
+		assertThat(overview.recentFailures()).singleElement().satisfies(failure -> {
+			assertThat(failure.sourceId()).isEqualTo(sourceId);
+			assertThat(failure.errorSummary()).isNotBlank();
+		});
+
+		PAYLOAD.set(board(listing(1, "Junior Analyst", "Pune", LISTING_URL)));
+		runs.trigger(sourceId);
+		assertThat(supply.overview().listings().closedLast7Days()).isEqualTo(1);
+		assertThat(supply.overview().days().getLast().closed()).isEqualTo(1);
 	}
 
 	private String candidate() {

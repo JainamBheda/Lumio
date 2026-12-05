@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { adminMetrics, approveListing, createVerifiedContact, listingsNeedingReview, type AdminMetrics, type ReviewListing } from "@/lib/career-api";
 import { JobSources } from "@/components/admin/job-sources";
+import { SupplyDashboard } from "@/components/admin/supply-dashboard";
 import { Moderation } from "@/components/admin/moderation";
 import { PageHeader } from "@/components/common/page-header";
 import { LoadingPanel } from "@/components/common/loading-panel";
@@ -32,10 +33,11 @@ export default function AdminPage() {
   async function addContact(event: FormEvent<HTMLFormElement>) { event.preventDefault(); setPending("contact"); setContactMessage(""); try { await createVerifiedContact({ ...contact, confidence: Number(contact.confidence), publicEmail: contact.publicEmail || undefined, displayName: contact.displayName || undefined, role: contact.role || undefined, publicProfileUrl: contact.publicProfileUrl || undefined }); setContact(blankContact); setContactMessage("Verified contact provenance saved."); } catch (e) { setContactMessage(e instanceof Error ? e.message : "Contact could not be saved."); } finally { setPending(""); } }
 
   return <div className="space-y-6">
-    <PageHeader eyebrow="Operations" title="Admin source health" description="Review configured boards, verified contact evidence, and aggregate beta metrics. Admin APIs require an allowlist entry." />
+    <PageHeader eyebrow="Operations" title="Admin" description="Job supply, source health, moderation, verified contacts and beta metrics. Admin APIs require an allowlist entry." />
     {error ? <ErrorState title="Admin workspace unavailable" description={error} retry={<Button variant="outline" onClick={() => void load()}>Retry</Button>} /> : null}
     {loading ? <LoadingPanel /> : <>
       {metrics ? <section className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">{Object.entries({ Accounts: metrics.accounts, Jobs: metrics.jobs, Sources: metrics.sources, Applications: metrics.applications, Feedback: metrics.feedbackResponses, "Verified contacts": metrics.verifiedContactRecords, "AI calls": metrics.aiCalls, "AI input tokens": metrics.aiInputTokens, "AI output tokens": metrics.aiOutputTokens, "Estimated AI cost": metrics.aiEstimatedCost }).map(([label, value]) => <Card key={label}><CardHeader><CardDescription>{label}</CardDescription><CardTitle>{value}</CardTitle></CardHeader></Card>)}</section> : null}
+      <SupplyDashboard />
       <JobSources onChanged={refreshReview} />
       <Moderation />
       <Card><CardHeader><CardTitle>Listings awaiting duplicate review</CardTitle><CardDescription>Hidden from candidates until you confirm each one is a separate opening.</CardDescription></CardHeader><CardContent className="space-y-3">{review.length === 0 ? <p className="text-sm text-muted-foreground">Nothing is waiting for review.</p> : review.map(item => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm"><div className="space-y-1"><p className="font-medium">{item.title} · {item.company}</p><p className="text-muted-foreground">{item.location || "Location not stated"}</p><a className="text-primary underline" href={item.sourceUrl} target="_blank" rel="noreferrer">Original listing</a></div><Button variant="outline" disabled={pending === item.id} onClick={() => void approve(item.id)}>Show to candidates</Button></div>)}</CardContent></Card>

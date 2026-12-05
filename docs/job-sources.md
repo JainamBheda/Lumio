@@ -96,6 +96,17 @@ When `LUMIO_CRAWLER_URL` points at the render worker in `crawler/` (see its READ
 - **Health.** Each source on `/admin` shows one state: healthy, degraded (one or two failed runs in a row), failing (three or more), stale (no failure but no success for over twice its interval), not synced yet, awaiting review or disabled. It also shows failed runs in a row, listings added in the last seven days and the next sync.
 - **Backoff.** After each failed run in a row a source waits twice as long, up to a week, before the scheduler tries again; the first success resets it. Automatic retries of one run (429, 5xx and connection errors, up to three) do not count as extra failures.
 
+## Admin dashboard
+
+The top of `/admin` (`GET /api/v1/admin/job-sources/overview`, allowlisted operators only) shows:
+
+- listings candidates can find (open, confirmed, public, not past their closing date), added and closed in the last seven days, closing within seven days, and held for duplicate review;
+- freshness: visible listings confirmed by their source in the last day, the last week, or not for over a week;
+- listings added and closed, and sync runs succeeded and failed, per day for 14 days in India time;
+- sources by health state, visible listings by provider, and the eight latest failed syncs.
+
+Private imports are never counted. "Show as tables" lists every charted value. The per-source list, sync controls and policy review sit below it.
+
 ## Pending
 
 | Company | Platform | Board tried | Why |

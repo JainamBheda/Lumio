@@ -66,6 +66,17 @@ export const listingsNeedingReview = () => api<ReviewListing[]>("/admin/job-sour
 export const approveListing = (id:string) => api<void>(`/admin/job-sources/needs-review/${id}/approve`,{method:"POST"});
 export const disableSource = (id:string) => api<void>(`/admin/job-sources/${id}/disable`,{method:"POST"});
 export const adminMetrics = () => api<AdminMetrics>("/admin/metrics");
+export type SupplyDay = { date: string; added: number; closed: number; runsSucceeded: number; runsFailed: number };
+export type SupplyOverview = {
+  generatedAt: string;
+  listings: { visible: number; awaitingReview: number; addedLast7Days: number; closedLast7Days: number; expiringNext7Days: number };
+  freshness: { checkedLastDay: number; checkedLastWeek: number; unconfirmed: number };
+  providers: { provider: string; sources: number; visibleListings: number }[];
+  sourceHealth: Record<string, number>;
+  days: SupplyDay[];
+  recentFailures: { runId: string; sourceId: string; sourceName: string; errorSummary: string | null; at: string }[];
+};
+export const jobSupplyOverview = () => api<SupplyOverview>("/admin/job-sources/overview");
 export type SourceRun = {id:string;status:string;discovered:number;created:number;updated:number;closed:number;skipped:number;failed:number;durationMs:number|null;rateLimitResponses:number;completedAt:string|null;errorSummary:string|null};
 export type SourceHealth = {id:string;company:string;website:string|null;industry:string|null;careersUrl:string|null;provider:string;boardId:string;enabled:boolean;termsReviewed:boolean;indiaOnly:boolean;policyStatus:string;policyNote:string|null;verificationStatus:string;lastVerifiedAt:string|null;lastVerifiedCount:number|null;lastSuccessfulRunAt:string|null;lastError:string|null;activeJobs:number;lastRun:SourceRun|null;health:string;consecutiveFailures:number;jobsAddedLast7Days:number;nextSyncAt:string|null};
 export type SourceAudit = {actor:string;action:string;detail:string|null;createdAt:string};

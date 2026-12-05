@@ -29,6 +29,7 @@ import com.lumio.jobs.api.JobSourceOperationsService.ReviewItem;
 import com.lumio.jobs.api.JobSourceOperationsService.ReviewRequest;
 import com.lumio.jobs.api.JobSourceOperationsService.SourceHealth;
 import com.lumio.jobs.api.JobSourceOperationsService.SourceRequest;
+import com.lumio.jobs.api.JobSupplyOverviewService;
 
 /** Allowlist-only job source operations. */
 @RestController
@@ -39,10 +40,12 @@ public class JobSourceAdminController {
 	private final JobSourceOperationsService operations;
 	private final IngestionOperations runs;
 	private final BoardDiscoveryService discovery;
+	private final JobSupplyOverviewService overview;
 
 	public JobSourceAdminController(AdminAuthorizationService authorization, JobSourceOperationsService operations,
-			IngestionOperations runs, BoardDiscoveryService discovery) {
+			IngestionOperations runs, BoardDiscoveryService discovery, JobSupplyOverviewService overview) {
 		this.discovery = discovery;
+		this.overview = overview;
 		this.authorization = authorization;
 		this.operations = operations;
 		this.runs = runs;
@@ -52,6 +55,13 @@ public class JobSourceAdminController {
 	public List<SourceHealth> list(@AuthenticationPrincipal UserDetails user) {
 		admin(user);
 		return operations.list();
+	}
+
+	/** Job supply at a glance: visible listings, freshness, providers, source health, daily changes, failed syncs. */
+	@GetMapping("/overview")
+	public JobSupplyOverviewService.Overview overview(@AuthenticationPrincipal UserDetails user) {
+		admin(user);
+		return overview.overview();
 	}
 
 	@PostMapping

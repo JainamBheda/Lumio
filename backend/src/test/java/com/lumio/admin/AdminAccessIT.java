@@ -40,6 +40,7 @@ class AdminAccessIT {
 	void sourceManagementIsLimitedToAllowlistedOperators() throws Exception {
 		mockMvc.perform(get(SOURCES)).andExpect(status().isUnauthorized());
 		mockMvc.perform(get(SOURCES).with(user("candidate@example.com"))).andExpect(status().isForbidden());
+		mockMvc.perform(get(SOURCES + "/overview").with(user("candidate@example.com"))).andExpect(status().isForbidden());
 		mockMvc.perform(post(SOURCES + "/import-registry").with(user("candidate@example.com")).with(csrf()))
 				.andExpect(status().isForbidden());
 		mockMvc.perform(post(SOURCES).with(user("candidate@example.com")).with(csrf())
@@ -53,6 +54,7 @@ class AdminAccessIT {
 		jdbc.update("UPDATE users SET email_verified_at = now() WHERE email = 'operator@example.com'");
 
 		mockMvc.perform(get(SOURCES).with(user("operator@example.com"))).andExpect(status().isOk());
+		mockMvc.perform(get(SOURCES + "/overview").with(user("operator@example.com"))).andExpect(status().isOk());
 		mockMvc.perform(post(SOURCES).with(user("operator@example.com")).with(csrf())
 				.contentType(MediaType.APPLICATION_JSON).content("{\"provider\":\"LINKEDIN\"}"))
 				.andExpect(status().isBadRequest());
