@@ -55,6 +55,7 @@ public class JobSearchRepository {
 	private static String where(Filter filter, List<Object> arguments) {
 		StringBuilder sql = new StringBuilder("FROM jobs j JOIN job_sources s ON s.id = j.source_id "
 				+ "WHERE j.status = 'ACTIVE' AND j.deduplication_status = 'CONFIRMED' "
+				+ "AND (j.expires_at IS NULL OR j.expires_at > now()) "
 				+ "AND (j.owner_user_id IS NULL OR j.owner_user_id = ?)");
 		arguments.add(filter.owner());
 		if (filter.query() != null) {

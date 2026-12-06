@@ -21,7 +21,7 @@ Reviewed 2026-12-04 by reading the code and adding automated checks. This is not
 
 - **Ownership:** another account receives 404 for each job, application, reminder, draft and readiness id tried (`OwnershipAndPrivacyIT`). Resume and profile routes take no id: they use the session.
 - **CSRF:** state-changing routes need the token. **CORS:** an explicit origin list on `/api/v1/**`.
-- **OIDC:** state, nonce, PKCE, issuer, audience, signature and expiry; no merge by email.
+- **OIDC:** state, nonce, PKCE, issuer, audience, signature and expiry; merge by email only for addresses Google runs, dropping unverified passwords.
 - **Uploads:** type, signature and structure checks, size and zip limits, hardened XML parsing, server-made keys.
 - **SSRF:** imported and contact URLs are never fetched. Provider hosts come from configuration; board identifiers are encoded.
 - **XSS:** React escaping; listing text is rendered as text; links must be http or https.

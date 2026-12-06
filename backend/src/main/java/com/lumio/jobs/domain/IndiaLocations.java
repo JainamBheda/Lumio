@@ -2,7 +2,7 @@ package com.lumio.jobs.domain;
 
 import java.util.regex.Pattern;
 
-/** Recognises listing locations in India, for sources limited to Indian openings. */
+/** Recognises listings a candidate in India can take, for sources limited to Indian openings. */
 public final class IndiaLocations {
 
 	private static final Pattern INDIA = Pattern.compile("(?i)\\b(india|bengaluru|bangalore|hyderabad|secunderabad|pune|mumbai|"
@@ -10,10 +10,22 @@ public final class IndiaLocations {
 			+ "trivandrum|thiruvananthapuram|coimbatore|indore|chandigarh|mohali|nagpur|vadodara|surat|lucknow|"
 			+ "bhubaneswar|visakhapatnam|mysuru|mysore|karnataka|maharashtra|telangana|tamil nadu|haryana)\\b");
 
+	/** Regions that include India, as job feeds write them for remote roles. */
+	private static final Pattern OPEN_REGION = Pattern.compile("(?i)\\b(anywhere|worldwide|global|apac|asia)\\b");
+
 	private IndiaLocations() {
 	}
 
 	public static boolean matches(String location) {
 		return location != null && INDIA.matcher(location).find();
+	}
+
+	/**
+	 * An Indian location, or a remote role whose stated hiring region includes India.
+	 * A remote role limited to another country ("US Only") is not open.
+	 */
+	public static boolean openToIndia(String location, String workMode) {
+		return matches(location)
+				|| ("REMOTE".equals(workMode) && location != null && OPEN_REGION.matcher(location).find());
 	}
 }

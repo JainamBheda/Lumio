@@ -10,7 +10,7 @@ The machine-readable registry is `backend/src/main/resources/job-source-registry
 2. Read the applicable terms, then approve each source with a note saying what you read and what it allows.
 3. Choose **Sync now**, or wait for the scheduler.
 
-Imported sources keep only listings whose location is in India. Boards set through `LUMIO_JOB_SOURCES` with `true` count as approved by the operator and keep every location.
+Imported sources keep only listings in India, or remote roles whose stated region includes India (Anywhere, Worldwide, Global, APAC or Asia). Boards set through `LUMIO_JOB_SOURCES` with `true` count as approved by the operator and keep every location.
 
 ## Verified boards
 
@@ -38,6 +38,74 @@ Imported sources keep only listings whose location is in India. Boards set throu
 Counts are from the verification request and change daily. India counts there use a short city list and can differ slightly from ingestion.
 
 Ownership was checked by the name the board declares (Greenhouse board record or hosted page title). No company website was checked for a link back to its board.
+
+## Job feeds
+
+Feeds list many employers. Each listing is filed under the employer it names (a listing with no employer is skipped), and the source's own company is the feed. Every job card and job page names the feed ("via Jobicy") and links to the feed's listing, as both feeds' terms require. Checked 2026-12-05.
+
+| Feed | Board | API | At verification | Open to India | Terms in short |
+| --- | --- | --- | ---: | ---: | --- |
+| Jobicy | `india` | `https://jobicy.com/api/jobs?geo=india` | 23 | 23 | Free use including commercial, storing allowed; credit Jobicy and link to its listing; at most one automated pass an hour; mark closed roles unavailable |
+| Jobicy | `anywhere` | `https://jobicy.com/api/jobs?geo=anywhere` | 48 | 48 | Same |
+| Remote OK | `all` | `https://remoteok.com/api` | 100 | 6 | Followed link back to the Remote OK listing and name Remote OK; do not use its logo. Nothing on storage or commercial use |
+
+- Jobicy's board identifier is a region slug from `https://jobicy.com/api/jobs?get=locations`, or `all`. Pages are followed by cursor; more than 20 pages fails the run rather than closing listings from a partial read. The feed covers only the last seven days, so a role older than that closes on the next sync even if the employer still has it open. Listings past `expiryDate` are left out. Pay is stored only as Jobicy states it (range, currency, period).
+- Remote OK returns its latest 100 roles in one array with no filters, so its only board is `all`. Most are limited to the US, UK or Europe. Its salary numbers have no documented currency or period and are not stored. A role closes when it drops out of the latest 100.
+- Both feeds link to their own listing page, not the employer's. Jobicy returns the employer's application link only to paid keys.
+
+Not added:
+
+| Feed | Why |
+| --- | --- |
+| [Remotive](https://remotive.com/remote-jobs/api) | Its [terms of use](https://remotive.com/terms-of-use) section 8 prohibits redistributing listings to third parties, and its API notice forbids using listings to collect sign-ups. |
+| [Arbeitnow](https://www.arbeitnow.com/blog/job-board-api) | Commercial use requires proposing a monthly fee. Mostly German roles. |
+
+Jobicy's general terms (section 4.6) say site material may not be redistributed without consent, which conflicts with its API page; the API page is the more specific and says storing and redistributing with credit is allowed. Confirm this before approving.
+
+## Finding boards and reading careers pages
+
+On `/admin`, **Find job boards from a careers page** takes a company's careers page address and stores nothing:
+
+1. It reads the page (see the rules below) and looks for Greenhouse, Lever and Ashby boards in its address, links, embeds and API calls (`jobs.lever.co/<board>`, `boards.greenhouse.io/embed/job_board?for=<board>`, `jobs.ashbyhq.com/<board>` and similar). Up to five boards are each read once through the normal adapter to show how many postings they hold.
+2. If no board is linked, it tries the page itself as a **Company careers page** source.
+3. **Add as source** creates the source pending policy review, like any other.
+
+Lever's EU service (`jobs.eu.lever.co`) and other applicant tracking systems are not recognised.
+
+A **Company careers page** source (`CAREERS_PAGE`) has the page address as its board identifier (at most 180 characters). Each sync reads the schema.org `JobPosting` JSON-LD that sites publish for search engines:
+
+- The page's own postings are used. If it has none, up to 25 same-site links whose path looks like one opening (`/careers/<slug>`, `/jobs/<id>` and similar) are read instead. More than 25 such links fails the run; use the site's job board instead.
+- Only stated fields are kept: title, description, `datePosted`, `employmentType`, `jobLocation` (country codes `IN`/`IND` become "India"), `jobLocationType: TELECOMMUTE` for remote work, `applicantLocationRequirements`, `baseSalary` as stated, and `url`. A posting past `validThrough` is left out. The posting's `identifier` identifies it, else its own URL, else a hash of its title and location.
+- A page with no postings fails the run (`NO_STRUCTURED_JOBS`) instead of closing every listing. A linked job page that returns 404 or 410 is skipped; any other failure stops the run.
+- JavaScript is not run, so pages that build their job list in the browser cannot be read.
+
+Rules for every page request (careers pages and discovery, not the provider APIs):
+
+- **robots.txt** is read per site and cached for a day, and matched as RFC 9309 describes, for the product token `LumioJobDiscovery` or else `*`. A missing file (4xx) allows everything; a server error or timeout allows nothing. `Crawl-delay` is honoured up to 60 seconds. Each redirect hop is checked again.
+- Only `http` and `https` addresses that resolve to public IP addresses are fetched (no loopback, private, link-local or unique-local ranges). `LUMIO_JOB_ALLOW_PRIVATE_HOSTS` (property `lumio.jobs.allow-private-hosts`) exists for tests only.
+- At most five redirects, 30 second timeouts, 5 MB per page, at least one second between requests to a host, and no cookies, logins, CAPTCHAs or other access controls are ever attempted. A site's terms can forbid automated reading even where robots.txt allows it: check them during policy review.
+
+### Pages built with JavaScript
+
+When `LUMIO_CRAWLER_URL` points at the render worker in `crawler/` (see its README), a careers page whose plain HTML has neither postings nor job links is opened in headless Chromium and parsed again; so is a linked job page without postings, at most 10 renders per sync. Discovery renders a page when its HTML names no board, and also searches the addresses the page requested while loading. robots.txt is checked for the requested page and again for the page the browser ended on. Without the worker these pages fail with `NO_STRUCTURED_JOBS` as before.
+
+## Freshness and source health
+
+- **Closing dates.** A listing keeps the closing date its source states (schema.org `validThrough`, Jobicy `expiryDate`) in `jobs.expires_at`. Search hides it once the date passes, and the scheduler closes it within a minute; `job_status_history` records the change. Lever, Greenhouse, Ashby and Remote OK state no closing date, so their listings close only when they leave the board.
+- **Last checked.** Every successful sync updates `last_verified_at`; job cards say "Status unconfirmed" after seven days without a check.
+- **Health.** Each source on `/admin` shows one state: healthy, degraded (one or two failed runs in a row), failing (three or more), stale (no failure but no success for over twice its interval), not synced yet, awaiting review or disabled. It also shows failed runs in a row, listings added in the last seven days and the next sync.
+- **Backoff.** After each failed run in a row a source waits twice as long, up to a week, before the scheduler tries again; the first success resets it. Automatic retries of one run (429, 5xx and connection errors, up to three) do not count as extra failures.
+
+## Admin dashboard
+
+The top of `/admin` (`GET /api/v1/admin/job-sources/overview`, allowlisted operators only) shows:
+
+- listings candidates can find (open, confirmed, public, not past their closing date), added and closed in the last seven days, closing within seven days, and held for duplicate review;
+- freshness: visible listings confirmed by their source in the last day, the last week, or not for over a week;
+- listings added and closed, and sync runs succeeded and failed, per day for 14 days in India time;
+- sources by health state, visible listings by provider, and the eight latest failed syncs.
+
+Private imports are never counted. "Show as tables" lists every charted value. The per-source list, sync controls and policy review sit below it.
 
 ## Pending
 
@@ -80,6 +148,7 @@ Practical conclusion: none of the documents read gives Lumio permission to repub
 - Ashby: unlisted postings are skipped. Pay is stored only when the employer chose to show it.
 - No salary, experience or skill is taken from a field the provider did not send. Requirements are extracted from text by the rules in `JobDescriptionAnalysisService`.
 - `requests_per_minute` is recorded per source but the enforced limit is the shared per-host spacing above.
+- Jobicy and Remote OK are fetched with the same client and spacing. The sync interval is at least one hour for every source, which meets Jobicy's limit.
 - Lumio never submits applications. Apply links open the employer's own page.
 
 ## Fixtures and live check

@@ -35,6 +35,7 @@ import com.lumio.jobs.api.CandidateJobsService;
 import com.lumio.jobs.api.CandidateJobsService.JobImportRequest;
 import com.lumio.jobs.api.JobResponses;
 import com.lumio.jobs.api.JobSourceOperationsService;
+import com.lumio.jobs.api.JobSupplyOverviewService;
 import com.lumio.jobs.domain.JobSourceType;
 import com.lumio.jobs.infrastructure.IngestionRunService;
 import com.lumio.jobs.infrastructure.JobSourceEntity;
@@ -42,7 +43,7 @@ import com.lumio.jobs.infrastructure.JobSourceRepository;
 
 /** A configured board is fetched from a local stub and its listings reach candidates. */
 @SpringBootTest(properties = {"lumio.jobs.initial-delay-ms=3600000", "lumio.jobs.retry-poll-ms=3600000",
-		"lumio.jobs.min-request-interval-ms=0", "lumio.jobs.retry-backoff-ms=0"})
+		"lumio.jobs.min-request-interval-ms=0", "lumio.jobs.retry-backoff-ms=0", "lumio.jobs.allow-private-hosts=true"})
 @Testcontainers
 class JobIngestionFlowIT {
 
@@ -57,6 +58,7 @@ class JobIngestionFlowIT {
 	@DynamicPropertySource
 	static void stubProvider(DynamicPropertyRegistry registry) {
 		registry.add("lumio.jobs.greenhouse-url", () -> "http://127.0.0.1:" + BOARD.getAddress().getPort());
+		registry.add("lumio.jobs.remoteok-url", () -> "http://127.0.0.1:" + BOARD.getAddress().getPort());
 	}
 
 	@AfterAll
@@ -71,6 +73,7 @@ class JobIngestionFlowIT {
 	@Autowired private JobSourceOperationsService operations;
 	@Autowired private UserAccountRepository users;
 	@Autowired private JdbcTemplate jdbc;
+	@Autowired private JobSupplyOverviewService supply;
 
 	private UUID sourceId;
 
@@ -233,7 +236,7 @@ class JobIngestionFlowIT {
 	void registryImportAddsOnlyVerifiedBoardsAwaitingReview() {
 		var result = operations.importRegistry("operator@example.com");
 
-		assertThat(result.added()).isEqualTo(18);
+		assertThat(result.added()).isEqualTo(21);
 		assertThat(result.skipped()).isEqualTo(8);
 		assertThat(operations.list()).filteredOn(source -> !source.id().equals(sourceId))
 				.allSatisfy(source -> {
@@ -242,6 +245,136 @@ class JobIngestionFlowIT {
 					assertThat(source.indiaOnly()).isTrue();
 				});
 		assertThat(operations.importRegistry("operator@example.com").added()).isZero();
+	}
+
+	@Test
+	void feedListingsAreCreditedToTheirEmployerAndKeptOnlyWhenOpenToIndia() {
+		var feed = companies.getOrCreate("Remote OK");
+		UUID feedId = sources.save(new JobSourceEntity(UUID.randomUUID(), feed.id(), JobSourceType.REMOTE_OK, "all", true)).id();
+		jdbc.update("UPDATE job_sources SET india_only = true WHERE id = ?", feedId);
+		PAYLOAD.set("""
+				[{"legal":"Link back to Remote OK."},
+				 {"id":"11","position":"Backend Engineer","company":"Alpha Labs","location":"Worldwide",
+				  "url":"https://remoteok.com/remote-jobs/11","apply_url":"https://remoteok.com/remote-jobs/11",
+				  "description":"<p>Build Java services.</p>","date":"2026-12-04T10:00:00+00:00","tags":["java"]},
+				 {"id":"12","position":"Support Lead","company":"Beta Inc","location":"US Only",
+				  "url":"https://remoteok.com/remote-jobs/12","description":"<p>Help customers.</p>"},
+				 {"id":"13","position":"Data Intern","company":"","location":"Asia",
+				  "url":"https://remoteok.com/remote-jobs/13","description":"<p>No employer named.</p>"}]""");
+
+		var run = runs.get(runs.trigger(feedId));
+
+		assertThat(run.status()).isEqualTo("COMPLETED");
+		assertThat(run.created()).isEqualTo(1);
+		assertThat(run.skipped()).isEqualTo(2);
+		assertThat(jobs.search(candidate(), CandidateJobsService.SearchRequest.firstPage()).items())
+				.singleElement().satisfies(job -> {
+					assertThat(job.company()).isEqualTo("Alpha Labs");
+					assertThat(job.source()).isEqualTo("REMOTE_OK");
+					assertThat(job.sourceUrl()).isEqualTo("https://remoteok.com/remote-jobs/11");
+					assertThat(job.workMode()).isEqualTo("REMOTE");
+				});
+	}
+
+	@Test
+	void careersPageSourceKeepsTheEmployersStructuredPostingsAndNeedsAPageAddress() {
+		String page = "http://127.0.0.1:" + BOARD.getAddress().getPort() + "/careers";
+		assertThatThrownBy(() -> operations.create("operator@example.com", new JobSourceOperationsService.SourceRequest(
+				"Acme", "CAREERS_PAGE", "acme", null, null, null, true, null, null))).isInstanceOf(ApiException.class);
+		var created = operations.create("operator@example.com", new JobSourceOperationsService.SourceRequest(
+				"Acme", "CAREERS_PAGE", page, null, null, null, true, null, null));
+		jdbc.update("UPDATE job_sources SET policy_status='APPROVED', terms_reviewed=true WHERE id=?", created.id());
+		PAYLOAD.set("""
+				<html><script type="application/ld+json">[
+				 {"@type":"JobPosting","title":"Graduate Engineer","identifier":"G-1","description":"Java.",
+				  "validThrough":"2099-01-31T00:00:00Z",
+				  "jobLocation":{"address":{"addressLocality":"Pune","addressCountry":"IN"}}},
+				 {"@type":"JobPosting","title":"Sales Lead","identifier":"S-1",
+				  "jobLocation":{"address":{"addressLocality":"Austin","addressCountry":"US"}}}]</script></html>""");
+
+		var run = runs.get(runs.trigger(created.id()));
+
+		assertThat(run.status()).isEqualTo("COMPLETED");
+		assertThat(run.created()).isEqualTo(1);
+		assertThat(jobs.search(candidate(), CandidateJobsService.SearchRequest.firstPage()).items())
+				.filteredOn(job -> job.source().equals("CAREERS_PAGE")).singleElement().satisfies(job -> {
+					assertThat(job.title()).isEqualTo("Graduate Engineer");
+					assertThat(job.company()).isEqualTo("Acme");
+					assertThat(job.location()).isEqualTo("Pune, India");
+				});
+		assertThat(jdbc.queryForObject("SELECT expires_at FROM jobs WHERE external_id='id:G-1'", java.sql.Timestamp.class))
+				.isEqualTo(java.sql.Timestamp.from(Instant.parse("2099-01-31T00:00:00Z")));
+	}
+
+	@Test
+	void listingsPastTheirClosingDateLeaveSearchAndAreClosed() {
+		runs.trigger(sourceId);
+		jdbc.update("UPDATE jobs SET expires_at = now() - interval '1 minute'");
+
+		assertThat(jobs.search(candidate(), CandidateJobsService.SearchRequest.firstPage()).items()).isEmpty();
+		assertThat(runs.closeExpired()).isEqualTo(1);
+		assertThat(jdbc.queryForList("SELECT status FROM job_status_history ORDER BY id", String.class))
+				.containsExactly("ACTIVE", "CLOSED");
+		assertThat(runs.closeExpired()).isZero();
+	}
+
+	@Test
+	void failuresInARowDegradeASourceAndPostponeItsNextSyncUntilASuccess() {
+		PAYLOAD.set("{\"message\":\"maintenance\"}");
+		runs.trigger(sourceId);
+		runs.trigger(sourceId);
+
+		var failing = operations.list().stream().filter(source -> source.id().equals(sourceId)).findFirst().orElseThrow();
+		assertThat(failing.health()).isEqualTo("DEGRADED");
+		assertThat(failing.consecutiveFailures()).isEqualTo(2);
+		// Six hours doubled twice.
+		assertThat(failing.nextSyncAt()).isAfter(Instant.now().plusSeconds(23 * 3600));
+
+		PAYLOAD.set(board(listing(1, "Junior Analyst", "Pune", LISTING_URL)));
+		runs.trigger(sourceId);
+
+		var recovered = operations.list().stream().filter(source -> source.id().equals(sourceId)).findFirst().orElseThrow();
+		assertThat(recovered.health()).isEqualTo("HEALTHY");
+		assertThat(recovered.consecutiveFailures()).isZero();
+		assertThat(recovered.jobsAddedLast7Days()).isEqualTo(1);
+	}
+
+	@Test
+	void theDashboardOverviewCountsWhatCandidatesSeeAndWhatFailed() {
+		runs.trigger(sourceId);
+		PAYLOAD.set(board(listing(1, "Junior Analyst", "Pune", LISTING_URL),
+				listing(2, "Data Intern", "Mumbai", "https://careers.example/jobs/2")));
+		runs.trigger(sourceId);
+		jdbc.update("UPDATE jobs SET expires_at = now() + interval '2 days' WHERE title='Data Intern'");
+		jdbc.update("UPDATE jobs SET last_verified_at = now() - interval '10 days' WHERE title='Junior Analyst'");
+		jobs.importJob(candidate(), new JobImportRequest("https://elsewhere.example/1", "Private Role", "Other Co",
+				"Pune", "FULL_TIME", "ONSITE", "Private."));
+		PAYLOAD.set("{\"message\":\"maintenance\"}");
+		runs.trigger(sourceId);
+
+		var overview = supply.overview();
+
+		assertThat(overview.listings().visible()).isEqualTo(2);
+		assertThat(overview.listings().addedLast7Days()).isEqualTo(2);
+		assertThat(overview.listings().expiringNext7Days()).isEqualTo(1);
+		assertThat(overview.freshness()).isEqualTo(new JobSupplyOverviewService.Freshness(1, 0, 1));
+		assertThat(overview.providers()).singleElement()
+				.isEqualTo(new JobSupplyOverviewService.ProviderCount("GREENHOUSE", 1, 2));
+		assertThat(overview.sourceHealth()).containsEntry("DEGRADED", 1).containsEntry("HEALTHY", 0);
+		assertThat(overview.days()).hasSize(14);
+		var today = overview.days().getLast();
+		assertThat(today.added()).isEqualTo(2);
+		assertThat(today.runsSucceeded()).isEqualTo(2);
+		assertThat(today.runsFailed()).isEqualTo(1);
+		assertThat(overview.recentFailures()).singleElement().satisfies(failure -> {
+			assertThat(failure.sourceId()).isEqualTo(sourceId);
+			assertThat(failure.errorSummary()).isNotBlank();
+		});
+
+		PAYLOAD.set(board(listing(1, "Junior Analyst", "Pune", LISTING_URL)));
+		runs.trigger(sourceId);
+		assertThat(supply.overview().listings().closedLast7Days()).isEqualTo(1);
+		assertThat(supply.overview().days().getLast().closed()).isEqualTo(1);
 	}
 
 	private String candidate() {
@@ -266,7 +399,7 @@ class JobIngestionFlowIT {
 			HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
 			server.createContext("/", exchange -> {
 				byte[] body = PAYLOAD.get().getBytes(StandardCharsets.UTF_8);
-				exchange.getResponseHeaders().add("Content-Type", "application/json");
+				exchange.getResponseHeaders().add("Content-Type", PAYLOAD.get().startsWith("<") ? "text/html" : "application/json");
 				exchange.sendResponseHeaders(200, body.length);
 				try (var out = exchange.getResponseBody()) {
 					out.write(body);

@@ -66,14 +66,29 @@ export const listingsNeedingReview = () => api<ReviewListing[]>("/admin/job-sour
 export const approveListing = (id:string) => api<void>(`/admin/job-sources/needs-review/${id}/approve`,{method:"POST"});
 export const disableSource = (id:string) => api<void>(`/admin/job-sources/${id}/disable`,{method:"POST"});
 export const adminMetrics = () => api<AdminMetrics>("/admin/metrics");
+export type SupplyDay = { date: string; added: number; closed: number; runsSucceeded: number; runsFailed: number };
+export type SupplyOverview = {
+  generatedAt: string;
+  listings: { visible: number; awaitingReview: number; addedLast7Days: number; closedLast7Days: number; expiringNext7Days: number };
+  freshness: { checkedLastDay: number; checkedLastWeek: number; unconfirmed: number };
+  providers: { provider: string; sources: number; visibleListings: number }[];
+  sourceHealth: Record<string, number>;
+  days: SupplyDay[];
+  recentFailures: { runId: string; sourceId: string; sourceName: string; errorSummary: string | null; at: string }[];
+};
+export const jobSupplyOverview = () => api<SupplyOverview>("/admin/job-sources/overview");
 export type SourceRun = {id:string;status:string;discovered:number;created:number;updated:number;closed:number;skipped:number;failed:number;durationMs:number|null;rateLimitResponses:number;completedAt:string|null;errorSummary:string|null};
-export type SourceHealth = {id:string;company:string;website:string|null;industry:string|null;careersUrl:string|null;provider:string;boardId:string;enabled:boolean;termsReviewed:boolean;indiaOnly:boolean;policyStatus:string;policyNote:string|null;verificationStatus:string;lastVerifiedAt:string|null;lastVerifiedCount:number|null;lastSuccessfulRunAt:string|null;lastError:string|null;activeJobs:number;lastRun:SourceRun|null};
+export type SourceHealth = {id:string;company:string;website:string|null;industry:string|null;careersUrl:string|null;provider:string;boardId:string;enabled:boolean;termsReviewed:boolean;indiaOnly:boolean;policyStatus:string;policyNote:string|null;verificationStatus:string;lastVerifiedAt:string|null;lastVerifiedCount:number|null;lastSuccessfulRunAt:string|null;lastError:string|null;activeJobs:number;lastRun:SourceRun|null;health:string;consecutiveFailures:number;jobsAddedLast7Days:number;nextSyncAt:string|null};
 export type SourceAudit = {actor:string;action:string;detail:string|null;createdAt:string};
 export type IngestionRun = {id:string;sourceId:string;status:string;created:number;updated:number;errorSummary:string|null};
 export const syncSource = (id:string) => api<IngestionRun>(`/admin/job-sources/${id}/sync`,{method:"POST"});
 export const createSource = (source:{company:string;provider:string;boardId:string;careersUrl?:string;website?:string;industry?:string}) => api<SourceHealth>("/admin/job-sources",{method:"POST",body:JSON.stringify(source)});
 export const verifySource = (id:string) => api<SourceHealth>(`/admin/job-sources/${id}/verify`,{method:"POST"});
 export const reviewSource = (id:string,decision:"APPROVED"|"REJECTED"|"PENDING",note:string) => api<SourceHealth>(`/admin/job-sources/${id}/review`,{method:"POST",body:JSON.stringify({decision,note})});
+export type BoardCandidate = { provider: string; boardId: string; postings: number | null; error: string | null };
+export type BoardDiscovery = { pageUrl: string; candidates: BoardCandidate[]; note: string | null };
+/** Reads a careers page and the boards it links to. Stores nothing. */
+export const discoverBoards = (careersUrl: string) => api<BoardDiscovery>("/admin/job-sources/discover", { method: "POST", body: JSON.stringify({ careersUrl }) });
 export const importSourceRegistry = () => api<{added:number;skipped:number}>("/admin/job-sources/import-registry",{method:"POST"});
 export const sourceAudit = (id:string) => api<SourceAudit[]>(`/admin/job-sources/${id}/audit`);
 export type ReadinessDeduction = { key: string; message: string; evidence: string | null };

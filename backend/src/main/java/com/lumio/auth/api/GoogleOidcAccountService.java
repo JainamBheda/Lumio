@@ -21,7 +21,7 @@ import com.lumio.auth.infrastructure.UserAccountRepository;
 import com.lumio.common.error.ApiException;
 import com.lumio.common.error.ErrorCodes;
 
-/** Maps a verified Google identity to a local account without merging by email. */
+/** Maps a verified Google identity to a local account. */
 @Service
 public class GoogleOidcAccountService {
 
@@ -30,10 +30,12 @@ public class GoogleOidcAccountService {
 	private final UserAccountRepository userRepository;
 	private final AuthUserDetailsService userDetailsService;
 	private final Clock clock;
+	private final AuthSessionService sessions;
 
 	public GoogleOidcAccountService(GoogleOidcClaimsValidator claimsValidator,
 			ExternalIdentityRepository identityRepository, UserAccountRepository userRepository,
-			AuthUserDetailsService userDetailsService, Clock clock) {
+			AuthUserDetailsService userDetailsService, Clock clock, AuthSessionService sessions) {
+		this.sessions = sessions;
 		this.claimsValidator = claimsValidator;
 		this.identityRepository = identityRepository;
 		this.userRepository = userRepository;
@@ -42,9 +44,9 @@ public class GoogleOidcAccountService {
 	}
 
 	/**
-	 * Resolves a Google subject to an existing identity or creates a new account
-	 * only when the verified email is not already registered. An existing email
-	 * always requires explicit linking instead of an implicit merge.
+	 * Signs up or signs in with Google. A known subject signs in directly, an
+	 * unregistered email gets a new account, and a registered email is linked to
+	 * its account when Google is authoritative for the address.
 	 */
 	@Transactional
 	public UserDetails signIn(OidcUser user, ClientRegistration registration) {
@@ -57,8 +59,10 @@ public class GoogleOidcAccountService {
 		if (linked.isPresent()) {
 			return principal(linked.get().userId());
 		}
-		if (userRepository.findByEmail(email).isPresent()) {
-			throw linkRequired();
+		Optional<UserAccountEntity> registered = userRepository.findByEmail(email);
+		if (registered.isPresent()) {
+			attachGoogle(registered.get(), user);
+			return principal(registered.get().id());
 		}
 
 		try {
@@ -67,7 +71,7 @@ public class GoogleOidcAccountService {
 		}
 		catch (DataIntegrityViolationException exception) {
 			// A concurrent request may have linked the subject or registered the
-			// email. Never log the values or merge into the email match.
+			// email. Never log the values.
 			return identityRepository
 					.findByProviderAndSubject(GoogleOidcClaimsValidator.PROVIDER, subject)
 					.map(identity -> principal(identity.userId()))
@@ -99,6 +103,37 @@ public class GoogleOidcAccountService {
 			userRepository.saveAndFlush(account);
 		}
 		return principal(userId);
+	}
+
+	/**
+	 * Links Google to the account that already uses this email. Registration does
+	 * not verify addresses, so an unproven password may have been set by someone
+	 * else: it is removed and that account's sessions end. The owner can set a new
+	 * one with "Forgot password". An address already proven keeps its password.
+	 */
+	private void attachGoogle(UserAccountEntity account, OidcUser user) {
+		boolean otherGoogleLinked = identityRepository.findByUserId(account.id()).stream()
+				.anyMatch(identity -> GoogleOidcClaimsValidator.PROVIDER.equals(identity.provider()));
+		if (otherGoogleLinked || !authoritativeFor(user)) {
+			throw linkRequired();
+		}
+		identityRepository.saveAndFlush(new ExternalIdentityEntity(UUID.randomUUID(), account.id(),
+				GoogleOidcClaimsValidator.PROVIDER, user.getSubject()));
+		if (account.emailVerifiedAt() == null) {
+			account.setPasswordHash(null);
+			account.setEmailVerifiedAt(clock.instant());
+			userRepository.saveAndFlush(account);
+			sessions.revokeAll(account.email());
+		}
+	}
+
+	/**
+	 * Google runs the mailbox for Gmail and Workspace ({@code hd}) addresses. For
+	 * other addresses it only checked ownership once, so those need the password.
+	 */
+	private static boolean authoritativeFor(OidcUser user) {
+		return EmailAddress.normalize(user.getEmail()).endsWith("@gmail.com")
+				|| user.getClaimAsString("hd") != null;
 	}
 
 	private UserAccountEntity createAccount(String email, String subject) {

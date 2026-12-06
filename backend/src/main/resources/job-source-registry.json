@@ -338,6 +338,45 @@
       "status": "PENDING",
       "policyReviewStatus": "PENDING",
       "note": "Guessed identifier returned HTTP 404. The correct board, if any, is unknown."
+    },
+    {
+      "company": "Jobicy",
+      "platform": "JOBICY",
+      "boardId": "india",
+      "careersUrl": "https://jobicy.com/remote-jobs",
+      "apiEndpoint": "https://jobicy.com/api/jobs?count=100&geo=india",
+      "lastSuccessfulVerification": "2026-12-05T17:30:00Z",
+      "postingsAtVerification": 23,
+      "indiaPostingsAtVerification": 23,
+      "status": "VERIFIED",
+      "policyReviewStatus": "PENDING",
+      "note": "Remote roles whose hiring region includes India, from the last seven days. Jobicy API terms allow storing and commercial use with credit and a link to the Jobicy listing; polling at most hourly."
+    },
+    {
+      "company": "Jobicy",
+      "platform": "JOBICY",
+      "boardId": "anywhere",
+      "careersUrl": "https://jobicy.com/remote-jobs",
+      "apiEndpoint": "https://jobicy.com/api/jobs?count=100&geo=anywhere",
+      "lastSuccessfulVerification": "2026-12-05T17:30:00Z",
+      "postingsAtVerification": 48,
+      "indiaPostingsAtVerification": 48,
+      "status": "VERIFIED",
+      "policyReviewStatus": "PENDING",
+      "note": "Remote roles open to any country. Same terms as the india board."
+    },
+    {
+      "company": "Remote OK",
+      "platform": "REMOTE_OK",
+      "boardId": "all",
+      "careersUrl": "https://remoteok.com",
+      "apiEndpoint": "https://remoteok.com/api",
+      "lastSuccessfulVerification": "2026-12-05T17:30:00Z",
+      "postingsAtVerification": 100,
+      "indiaPostingsAtVerification": 6,
+      "status": "VERIFIED",
+      "policyReviewStatus": "PENDING",
+      "note": "Most recent 100 remote roles; only those marked Worldwide or Asia are kept (6 at verification). Terms require a followed link back and naming Remote OK; they say nothing on storage or commercial use."
     }
   ]
 }

@@ -92,9 +92,16 @@ lumio:
     sources: ${LUMIO_JOB_SOURCES:}
     initial-delay-ms: ${LUMIO_JOB_SYNC_INITIAL_DELAY_MS:15000}
     sync-delay-ms: ${LUMIO_JOB_SYNC_DELAY_MS:60000}
+    # Careers pages on loopback or private addresses are refused. Only tests turn this on.
+    allow-private-hosts: ${LUMIO_JOB_ALLOW_PRIVATE_HOSTS:false}
     retry-poll-ms: ${LUMIO_JOB_RETRY_POLL_MS:30000}
     max-retries: ${LUMIO_JOB_MAX_RETRIES:3}
     lock-seconds: ${LUMIO_JOB_LOCK_SECONDS:21600}
+  crawler:
+    # Optional Playwright worker in crawler/ for pages built with JavaScript. Empty turns rendering off.
+    url: ${LUMIO_CRAWLER_URL:}
+    token: ${LUMIO_CRAWLER_TOKEN:}
+    timeout-ms: ${LUMIO_CRAWLER_TIMEOUT_MS:30000}
   ai:
     # AI stays off until the switch, a key and both review flags for the chosen provider are set.
     enabled: ${LUMIO_AI_ENABLED:false}

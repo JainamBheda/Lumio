@@ -81,13 +81,18 @@ Restart the backend after changing any value. The `prod` profile requires
   ID), expiry, a non-blank nonce, a valid subject, a valid email, and
   `email_verified: true`. `LUMIO_GOOGLE_ISSUER` must stay
   `https://accounts.google.com`.
-- **First-login account creation.** A known `(google, sub)` identity signs in
-  directly. Otherwise a local account is created only if no user with that
-  normalized email exists; the new account has no password and its email is
-  marked verified. An existing email never triggers an implicit merge.
-- **Explicit account linking.** If the email already belongs to a local
-  account, sign-in is rejected with `ACCOUNT_LINK_REQUIRED` (a 409 at the
-  account layer) and the browser is redirected to `?oidc=link-required`.
+- **Sign-up and sign-in.** "Continue with Google" does both. A known
+  `(google, sub)` identity signs in directly. An unregistered email gets a new
+  account with no password and a verified address.
+- **Existing email.** The Google identity is linked to that account and signed
+  in when Google is authoritative for the address (`@gmail.com`, or a Workspace
+  account with an `hd` claim). If the address was never verified, the stored
+  password is removed and the account's sessions end, because registration does
+  not prove who set it; "Forgot password" sets a new one. A verified account
+  keeps its password.
+- **Explicit account linking.** Other addresses, and accounts already linked to a
+  different Google identity, are rejected with `ACCOUNT_LINK_REQUIRED` (a 409 at
+  the account layer) and redirected to `?oidc=link-required`.
   Sign in with the password first, then
   `POST /api/v1/auth/google/link/start` with `{ "password" }` from an
   authenticated session. The backend re-checks the password, generates an
@@ -111,7 +116,8 @@ Restart the backend after changing any value. The `prod` profile requires
 - `redirect_uri_mismatch` from Google: the URI sent by the backend differs from
   the authorized URI. Compare `LUMIO_GOOGLE_REDIRECT_URI` with Google Cloud
   Console character by character, including scheme, host, port, and path.
-- `?oidc=link-required`: an account with that email already exists. Sign in
+- `?oidc=link-required`: an account with that email exists and could not be
+  linked automatically (see above). Sign in
   with the password and use the explicit link flow; do not create a second
   account.
 - `?oidc=failed` after linking: the link token was missing, expired, already

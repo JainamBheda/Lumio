@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import java.time.Clock;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -19,16 +20,19 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 
+import com.lumio.auth.api.AuthSessionService;
 import com.lumio.auth.api.GoogleOidcAccountService;
 import com.lumio.common.error.ApiException;
 import com.lumio.common.error.ErrorCodes;
 
-/** Verifies safe first login and explicit-only linking for Google identities. */
+/** Verifies Google sign-up, sign-in to existing accounts and explicit linking. */
 class GoogleOidcAccountServiceTest {
 
 	private ExternalIdentityRepository identityRepository;
 	private UserAccountRepository userRepository;
+	private AuthSessionService sessions;
 	private GoogleOidcAccountService service;
 
 	@BeforeEach
@@ -36,6 +40,7 @@ class GoogleOidcAccountServiceTest {
 		GoogleOidcClaimsValidator validator = mock(GoogleOidcClaimsValidator.class);
 		identityRepository = mock(ExternalIdentityRepository.class);
 		userRepository = mock(UserAccountRepository.class);
+		sessions = mock(AuthSessionService.class);
 		AuthUserDetailsService userDetailsService = mock(AuthUserDetailsService.class);
 		when(userDetailsService.loadUserByUsername(anyString())).thenReturn(
 				User.withUsername(GoogleOidcTestFixtures.EMAIL).password("").roles("USER").build());
@@ -43,7 +48,7 @@ class GoogleOidcAccountServiceTest {
 				new UserAccountEntity(invocation.getArgument(0), GoogleOidcTestFixtures.EMAIL, null,
 						GoogleOidcTestFixtures.NOW)));
 		service = new GoogleOidcAccountService(validator, identityRepository, userRepository,
-				userDetailsService, Clock.fixed(GoogleOidcTestFixtures.NOW, ZoneOffset.UTC));
+				userDetailsService, Clock.fixed(GoogleOidcTestFixtures.NOW, ZoneOffset.UTC), sessions);
 	}
 
 	@Test
@@ -74,16 +79,57 @@ class GoogleOidcAccountServiceTest {
 	}
 
 	@Test
-	void firstLoginNeverMergesIntoAnExistingEmailAccount() {
-		when(identityRepository.findByProviderAndSubject("google", GoogleOidcTestFixtures.SUBJECT))
-				.thenReturn(Optional.empty());
-		when(userRepository.findByEmail(GoogleOidcTestFixtures.EMAIL))
-				.thenReturn(Optional.of(new UserAccountEntity(UUID.randomUUID(),
-						GoogleOidcTestFixtures.EMAIL, "stored-hash", GoogleOidcTestFixtures.NOW)));
+	void googleSignInLinksAProvenAccountAndKeepsItsPassword() {
+		UserAccountEntity account = existingAccount();
+		account.setEmailVerifiedAt(GoogleOidcTestFixtures.NOW);
 
-		assertThatThrownBy(() -> service.signIn(
-				GoogleOidcTestFixtures.oidcUser(GoogleOidcTestFixtures.idToken()),
-				GoogleOidcTestFixtures.registration()))
+		service.signIn(GoogleOidcTestFixtures.workspaceUser(), GoogleOidcTestFixtures.registration());
+
+		ArgumentCaptor<ExternalIdentityEntity> identity = ArgumentCaptor.forClass(ExternalIdentityEntity.class);
+		verify(identityRepository).saveAndFlush(identity.capture());
+		assertThat(identity.getValue().userId()).isEqualTo(account.id());
+		assertThat(identity.getValue().subject()).isEqualTo(GoogleOidcTestFixtures.SUBJECT);
+		assertThat(account.passwordHash()).isEqualTo("stored-hash");
+		verify(sessions, never()).revokeAll(anyString());
+	}
+
+	@Test
+	void googleSignInRemovesAnUnprovenPasswordAndEndsItsSessions() {
+		UserAccountEntity account = existingAccount();
+
+		service.signIn(GoogleOidcTestFixtures.workspaceUser(), GoogleOidcTestFixtures.registration());
+
+		verify(identityRepository).saveAndFlush(any(ExternalIdentityEntity.class));
+		assertThat(account.passwordHash()).isNull();
+		assertThat(account.emailVerifiedAt()).isEqualTo(GoogleOidcTestFixtures.NOW);
+		verify(sessions).revokeAll(GoogleOidcTestFixtures.EMAIL);
+	}
+
+	@Test
+	void addressGoogleDoesNotRunStillNeedsThePassword() {
+		existingAccount();
+
+		assertLinkRequired(GoogleOidcTestFixtures.oidcUser(GoogleOidcTestFixtures.idToken()));
+	}
+
+	@Test
+	void accountAlreadyLinkedToAnotherGoogleSubjectIsNotRelinked() {
+		UserAccountEntity account = existingAccount();
+		when(identityRepository.findByUserId(account.id())).thenReturn(List.of(
+				new ExternalIdentityEntity(UUID.randomUUID(), account.id(), "google", "another-subject")));
+
+		assertLinkRequired(GoogleOidcTestFixtures.workspaceUser());
+	}
+
+	private UserAccountEntity existingAccount() {
+		UserAccountEntity account = new UserAccountEntity(UUID.randomUUID(), GoogleOidcTestFixtures.EMAIL,
+				"stored-hash", GoogleOidcTestFixtures.NOW);
+		when(userRepository.findByEmail(GoogleOidcTestFixtures.EMAIL)).thenReturn(Optional.of(account));
+		return account;
+	}
+
+	private void assertLinkRequired(OidcUser user) {
+		assertThatThrownBy(() -> service.signIn(user, GoogleOidcTestFixtures.registration()))
 				.isInstanceOf(ApiException.class)
 				.satisfies(exception -> assertThat(((ApiException) exception).code())
 						.isEqualTo(ErrorCodes.ACCOUNT_LINK_REQUIRED));

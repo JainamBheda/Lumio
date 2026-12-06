@@ -26,5 +26,23 @@ services:
       - "${MAILPIT_SMTP_PORT:-1025}:1025"
       - "${MAILPIT_UI_PORT:-8025}:8025"
 
+  # Optional: renders JavaScript careers pages. Start with --profile crawler.
+  crawler:
+    build: ./crawler
+    container_name: lumio-crawler
+    profiles: ["crawler"]
+    environment:
+      # The worker refuses to start unless this is 16+ characters.
+      LUMIO_CRAWLER_TOKEN: ${LUMIO_CRAWLER_TOKEN:-}
+      LUMIO_CRAWLER_CONCURRENCY: ${LUMIO_CRAWLER_CONCURRENCY:-2}
+    ports:
+      - "127.0.0.1:${LUMIO_CRAWLER_PORT:-8090}:8090"
+    networks: [crawler]
+    shm_size: "1gb"
+
+networks:
+  # Its own network, so the browser cannot reach the database or mail containers.
+  crawler: {}
+
 volumes:
   lumio_postgres_data:

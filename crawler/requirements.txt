@@ -1,0 +1,4 @@
+# Pinned to match the base image mcr.microsoft.com/playwright/python:v1.65.3-noble.
+playwright==1.65.3
+fastapi==0.165.2
+uvicorn==0.55.0

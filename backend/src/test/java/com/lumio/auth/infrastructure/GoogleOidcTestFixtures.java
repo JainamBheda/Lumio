@@ -76,6 +76,13 @@ final class GoogleOidcTestFixtures {
 		return new OidcIdToken("test-id-token", issuedAt, expiresAt, claims);
 	}
 
+	/** A Google Workspace identity: {@code hd} marks Google as running the mailbox. */
+	static OidcUser workspaceUser() {
+		Map<String, Object> claims = new HashMap<>(idToken().getClaims());
+		claims.put("hd", "example.com");
+		return oidcUser(new OidcIdToken("test-id-token", NOW, NOW.plusSeconds(3600), claims));
+	}
+
 	static OidcUser oidcUser(OidcIdToken idToken) {
 		return new DefaultOidcUser(List.of(), idToken);
 	}

@@ -27,7 +27,9 @@ class LiveSourceCheckTest {
 		var mapper = new JsonMapper();
 		var client = new ProviderClient(mapper, 1000, 2000);
 		var adapters = List.of(new GreenhouseAdapter(client, "https://boards-api.greenhouse.io"),
-				new LeverAdapter(client, "https://api.lever.co", 100), new AshbyAdapter(client, "https://api.ashbyhq.com"));
+				new LeverAdapter(client, "https://api.lever.co", 100), new AshbyAdapter(client, "https://api.ashbyhq.com"),
+				new JobicyAdapter(client, "https://jobicy.com", java.time.Clock.systemUTC()),
+				new RemoteOkAdapter(client, "https://remoteok.com"));
 		var normalization = new JobNormalizationService();
 		var analysis = new JobDescriptionAnalysisService();
 		JsonNode registry = mapper.readTree(getClass().getResourceAsStream("/job-source-registry.json").readAllBytes());
@@ -39,7 +41,7 @@ class LiveSourceCheckTest {
 					.findFirst().orElseThrow();
 			try {
 				var listings = adapter.fetch(board).listings();
-				var india = listings.stream().filter(job -> IndiaLocations.matches(job.location())).toList();
+				var india = listings.stream().filter(job -> IndiaLocations.openToIndia(job.location(), job.workMode())).toList();
 				var results = india.stream().map(job -> analysis.analyze(job.title(), job.location(), job.employmentType(),
 						normalization.readableDescription(job.description()))).toList();
 				System.out.printf("LIVE %-10s %-12s total=%d india=%d exp=%d degree=%d batch=%d reqSkills=%d over5y=%d%n",
