@@ -28,6 +28,11 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  task:
+    scheduling:
+      pool:
+        # Resume cleanup, reminders and the job source polls and lock heartbeat must not queue behind each other.
+        size: ${LUMIO_SCHEDULER_THREADS:3}
   mail:
     host: ${LUMIO_SMTP_HOST:localhost}
     port: ${LUMIO_SMTP_PORT:1025}
@@ -90,13 +95,22 @@ lumio:
       s3-endpoint: ${LUMIO_RESUME_S3_ENDPOINT:}
   jobs:
     sources: ${LUMIO_JOB_SOURCES:}
+    # Providers the operator approves as a whole, e.g. GREENHOUSE,LEVER,ASHBY. Their pending sources are
+    # approved (and audited) at startup and when added, unless a person already reviewed them. Empty approves nothing.
+    approved-providers: ${LUMIO_JOB_APPROVED_PROVIDERS:}
+    # Adds verified boards from job-source-registry.json that are missing, as pending sources, at startup.
+    import-registry-on-startup: ${LUMIO_JOB_IMPORT_REGISTRY_ON_STARTUP:true}
+    # Sources synced at the same time. 0 syncs on the scheduler thread (tests only).
+    sync-concurrency: ${LUMIO_JOB_SYNC_CONCURRENCY:3}
     initial-delay-ms: ${LUMIO_JOB_SYNC_INITIAL_DELAY_MS:15000}
     sync-delay-ms: ${LUMIO_JOB_SYNC_DELAY_MS:60000}
     # Careers pages on loopback or private addresses are refused. Only tests turn this on.
     allow-private-hosts: ${LUMIO_JOB_ALLOW_PRIVATE_HOSTS:false}
     retry-poll-ms: ${LUMIO_JOB_RETRY_POLL_MS:30000}
     max-retries: ${LUMIO_JOB_MAX_RETRIES:3}
-    lock-seconds: ${LUMIO_JOB_LOCK_SECONDS:21600}
+    # Lock lease per running sync, renewed every heartbeat. After a crash the source is free again within this time.
+    lock-seconds: ${LUMIO_JOB_LOCK_SECONDS:300}
+    lock-heartbeat-ms: ${LUMIO_JOB_LOCK_HEARTBEAT_MS:60000}
   crawler:
     # Optional Playwright worker in crawler/ for pages built with JavaScript. Empty turns rendering off.
     url: ${LUMIO_CRAWLER_URL:}

@@ -2,13 +2,19 @@
 
 The machine-readable registry is `backend/src/main/resources/job-source-registry.json`. It holds the company, platform, board identifier, careers URL, API endpoint, last successful verification, status and policy review status of every source considered. This page summarises it as of 2026-12-04.
 
-**No source is approved.** `VERIFIED` means only that the public API answered and a posting page was reachable. It says nothing about permission.
+`VERIFIED` means only that the public API answered and a posting page was reachable. It says nothing about permission.
+
+**Approval by provider (decided 2026-12-06).** The founder chose to approve Greenhouse, Lever, Ashby, Jobicy and Remote OK as whole providers, through `LUMIO_JOB_APPROVED_PROVIDERS=GREENHOUSE,LEVER,ASHBY,JOBICY,REMOTE_OK` in their local `.env`. The setting is empty in `.env.example`, so any other deployment approves nothing until its operator sets it. The open questions in the policy review record below still stand; get legal advice before a public launch.
 
 ## Using a source
 
-1. On `/admin`, choose **Import verified registry**. Sources arrive pending review and are never ingested in that state.
-2. Read the applicable terms, then approve each source with a note saying what you read and what it allows.
-3. Choose **Sync now**, or wait for the scheduler.
+Nobody has to open Admin for listings to appear:
+
+1. At startup, missing verified boards from the registry are added as pending sources (`LUMIO_JOB_IMPORT_REGISTRY_ON_STARTUP`, on by default).
+2. Pending sources whose provider is in `LUMIO_JOB_APPROVED_PROVIDERS` are approved, at startup and whenever one is added. The audit trail names the actor `setting:LUMIO_JOB_APPROVED_PROVIDERS`. A source a person already reviewed in Admin (approved, rejected or put back to pending) is never changed by the setting.
+3. The scheduler polls every minute (`LUMIO_JOB_SYNC_DELAY_MS`). An approved source that has never synced is synced on the first poll, about 15 seconds after startup; after that, once per its interval (six hours by default). Up to `LUMIO_JOB_SYNC_CONCURRENCY` sources (3) sync at once, so a slow or failing source never holds up the rest.
+
+To approve a single source instead, read the applicable terms and approve it on `/admin` with a note saying what you read and what it allows. **Sync now** starts an immediate sync in the background; the list refreshes until it finishes.
 
 Imported sources keep only listings in India, or remote roles whose stated region includes India (Anywhere, Worldwide, Global, APAC or Asia). Boards set through `LUMIO_JOB_SOURCES` with `true` count as approved by the operator and keep every location.
 
@@ -95,6 +101,13 @@ When `LUMIO_CRAWLER_URL` points at the render worker in `crawler/` (see its READ
 - **Last checked.** Every successful sync updates `last_verified_at`; job cards say "Status unconfirmed" after seven days without a check.
 - **Health.** Each source on `/admin` shows one state: healthy, degraded (one or two failed runs in a row), failing (three or more), stale (no failure but no success for over twice its interval), not synced yet, awaiting review or disabled. It also shows failed runs in a row, listings added in the last seven days and the next sync.
 - **Backoff.** After each failed run in a row a source waits twice as long, up to a week, before the scheduler tries again; the first success resets it. Automatic retries of one run (429, 5xx and connection errors, up to three) do not count as extra failures.
+- **Honest outcomes.** A run is `COMPLETED` only when the provider answered and its listings were saved. A failed fetch, a failure while saving, or a source disabled between scheduling and running is `FAILED`, with the reason on the run and on the source. "Last successful sync" is the end of the latest `COMPLETED` run and stays empty until there is one.
+- **Interrupted runs.** A running sync holds a lock lease of `LUMIO_JOB_LOCK_SECONDS` (five minutes), renewed every minute. If the backend stops mid-sync, the lease lapses and the next poll records the run as failed ("Execution lease expired after application interruption"), so a restart never blocks a source for long.
+- **Logs.** Every run logs one line: completed (fetched, created, updated, closed, skipped, duration) at INFO, failed (reason, next retry) at WARN. A source with three or more failures in a row logs a warning each time it is tried again.
+
+## Google Jobs
+
+Google offers no public API for reading Google Jobs listings: the Cloud Talent Solution API searches only jobs you upload yourself, and the Indexing API only submits your own pages. Third-party "Google Jobs" APIs work by scraping Google's results pages, which Google's terms do not allow, so Lumio does not use them. The legitimate equivalent is the data Google Jobs itself reads: schema.org `JobPosting` markup on employers' own careers pages. Lumio reads exactly that through `CAREERS_PAGE` sources (see "Finding boards and reading careers pages" above), with robots.txt respected.
 
 ## Admin dashboard
 

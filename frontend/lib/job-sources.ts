@@ -26,5 +26,18 @@ export function sourceState(source: SourceHealth): SourceState {
   return byHealth[source.health] ?? (source.lastSuccessfulRunAt ? "Healthy" : "Not synced yet");
 }
 
+/** A sync of this source is under way (the server answers a sync request with a RUNNING run). */
+export const isSyncing = (source: SourceHealth) =>
+  source.lastRun?.status === "RUNNING" || source.lastRun?.status === "QUEUED";
+
+/** Why "Sync now" is unavailable, or null when the source can be synced. */
+export function syncBlocker(source: SourceHealth): string | null {
+  if (!source.enabled) return "Enable the source to sync it.";
+  if (source.policyStatus === "REJECTED") return "The policy review rejected this source.";
+  if (source.policyStatus !== "APPROVED" || !source.termsReviewed) return "Approve the policy review below to sync it.";
+  if (isSyncing(source)) return "A sync is running.";
+  return null;
+}
+
 /** States that need an operator's attention. */
 export const needsAttention = (state: SourceState) => state === "Failing" || state === "Degraded" || state === "Stale";

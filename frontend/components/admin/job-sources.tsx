@@ -22,7 +22,7 @@ import {
   type SourceHealth,
 } from "@/lib/career-api";
 import { sourceLabel } from "@/lib/job-search";
-import { needsAttention, sourceState } from "@/lib/job-sources";
+import { isSyncing, needsAttention, sourceState, syncBlocker } from "@/lib/job-sources";
 
 const when = (value: string | null) => (value ? new Date(value).toLocaleString() : "never");
 const emptySource = { company: "", provider: "LEVER", boardId: "", careersUrl: "", website: "", industry: "" };
@@ -49,6 +49,16 @@ export function JobSources({ onChanged }: { onChanged: () => void }) {
     const timer = setTimeout(() => void load(), 0);
     return () => clearTimeout(timer);
   }, [load]);
+  // Syncs run in the background: while one is under way, refresh every few seconds to show its outcome.
+  const syncing = sources.some(isSyncing);
+  useEffect(() => {
+    if (!syncing) return;
+    const timer = setInterval(() => {
+      void load();
+      onChanged();
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [syncing, load, onChanged]);
 
   /** Runs one operator action, then reloads so the health figures are current. */
   async function run(key: string, action: () => Promise<string>) {
@@ -67,9 +77,11 @@ export function JobSources({ onChanged }: { onChanged: () => void }) {
   async function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     await run("add", async () => {
-      await createSource(form);
+      const created = await createSource(form);
       setForm(emptySource);
-      return "Source added. It stays inactive until you approve its policy review.";
+      return created.policyStatus === "APPROVED"
+        ? "Source added and approved by the provider setting. It syncs on the next scheduler pass."
+        : "Source added. It stays inactive until you approve its policy review.";
     });
   }
 
@@ -89,7 +101,9 @@ export function JobSources({ onChanged }: { onChanged: () => void }) {
       <CardHeader>
         <CardTitle>Job sources</CardTitle>
         <CardDescription>
-          A source is ingested only after you approve its policy review. Candidates always apply on the employer&apos;s own page.
+          A source is ingested only after its policy review is approved, here or for its whole provider through
+          LUMIO_JOB_APPROVED_PROVIDERS. Approved sources sync automatically on their schedule; Sync now is only for
+          an immediate refresh. Candidates always apply on the employer&apos;s own page.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -180,6 +194,8 @@ function SourceRow({ source, busy, run }: {
   const [audit, setAudit] = useState<SourceAudit[] | null>(null);
   const state = sourceState(source);
   const last = source.lastRun;
+  const blocker = syncBlocker(source);
+  const syncing = isSyncing(source);
 
   const act = (action: () => Promise<string>) => void run(source.id, action);
   const decide = (decision: "APPROVED" | "REJECTED") =>
@@ -214,6 +230,7 @@ function SourceRow({ source, busy, run }: {
             {source.lastVerifiedAt ? ` on ${when(source.lastVerifiedAt)}` : ""}
             {source.lastVerifiedCount === null ? "" : ` (${source.lastVerifiedCount} postings)`}
           </p>
+          {blocker && !syncing ? <p className="text-xs text-muted-foreground">Sync unavailable: {blocker}</p> : null}
           {source.careersUrl ? <a className="text-primary underline" href={source.careersUrl} target="_blank" rel="noreferrer">Careers page</a> : null}
         </div>
         <div className="flex flex-wrap gap-2">
@@ -221,10 +238,12 @@ function SourceRow({ source, busy, run }: {
             const checked = await verifySource(source.id);
             return checked.verificationStatus === "VERIFIED" ? `${source.company}: board answered.` : `${source.company}: check failed (${checked.lastError}).`;
           })}>Check board</Button>
-          <Button size="sm" disabled={busy || !source.enabled || !source.termsReviewed} onClick={() => act(async () => {
+          <Button size="sm" disabled={busy || blocker !== null} title={blocker ?? undefined} onClick={() => act(async () => {
             const result = await syncSource(source.id);
-            return `${source.company}: sync ${result.status.toLowerCase()}.`;
-          })}>{busy ? "Working…" : "Sync now"}</Button>
+            return result.status === "RUNNING"
+              ? `${source.company}: sync started. This list updates when it finishes.`
+              : `${source.company}: sync ${result.status.toLowerCase()}.`;
+          })}>{busy ? "Working…" : syncing ? "Syncing…" : "Sync now"}</Button>
           <Button size="sm" variant={source.enabled ? "destructive" : "outline"} disabled={busy} onClick={() => act(async () => {
             await (source.enabled ? disableSource(source.id) : enableSource(source.id));
             return `${source.company} ${source.enabled ? "disabled" : "enabled"}.`;

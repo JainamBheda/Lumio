@@ -8,11 +8,15 @@ import { MobileNav } from "@/components/app/mobile-nav";
 import { ThemeToggle } from "@/components/app/theme-toggle";
 import { SessionActions } from "@/components/auth/session-actions";
 import { Button } from "@/components/ui/button";
+import { useAdminAccess } from "@/components/admin/use-admin-access";
+import { visibleSections } from "@/lib/admin-access";
 import { site } from "@/lib/site";
 
 export function AppTopbar() {
   const pathname = usePathname();
-  const current = site.appNav.find(
+  const admin = useAdminAccess() === "admin";
+  // A non-administrator on an admin address sees a plain "not found" page, so the title must not name it.
+  const current = visibleSections(site.appNav, admin).find(
     (item) =>
       pathname === item.href || pathname?.startsWith(`${item.href}/`) === true,
   );

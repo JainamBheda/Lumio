@@ -1,7 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { getSession } from "@/lib/auth-api";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -14,6 +12,8 @@ import {
   ActivityIcon,
 } from "lucide-react";
 
+import { useAdminAccess } from "@/components/admin/use-admin-access";
+import { visibleSections } from "@/lib/admin-access";
 import { site, type AppSection } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
@@ -50,12 +50,8 @@ export function AppNav({
   className?: string;
 }) {
   const pathname = usePathname();
-  const [admin, setAdmin] = useState(false);
-  useEffect(() => {
-    getSession().then((session) => setAdmin(session.admin === true)).catch(() => setAdmin(false));
-  }, []);
-  // Hiding the link is a convenience; the API enforces access.
-  const sections = site.appNav.filter((item) => item.href !== "/admin" || admin);
+  // Only a confirmed administrator sees the link; the backend enforces access to every admin API.
+  const sections = visibleSections(site.appNav, useAdminAccess() === "admin");
 
   return (
     <nav aria-label="Application sections" className={cn("w-full", className)}>

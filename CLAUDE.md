@@ -1,0 +1,100 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Lumio is a privacy-conscious job discovery and application workspace for Indian students and fresh graduates: a modular monolith with Java 21 / Spring Boot 4 in `backend/`, Next.js 16 / TypeScript in `frontend/`, and PostgreSQL as the only system of record. Product and engineering rules are imported below.
+
+@.cursor/rules/Lumio.mdc
+
+@frontend/AGENTS.md
+
+## Commands
+
+Local services (PostgreSQL on 5432, Mailpit SMTP on 1025 with its UI on 8025), from the repo root:
+
+```bash
+docker compose up -d
+```
+
+Backend, from `backend/` (`mvnw.cmd` on Windows):
+
+```bash
+./mvnw spring-boot:run                      # API on :8080, applies Flyway migrations on startup
+./mvnw test                                 # *Test only, including ArchUnit; no Docker
+./mvnw verify                               # also runs *IT tests (Testcontainers, needs Docker); what CI runs
+./mvnw test -Dtest=MatchServiceTest         # one unit test class (Class#method for one method)
+./mvnw verify -Dit.test=CareerJourneyIT -Dtest=NoSuchTest -Dsurefire.failIfNoSpecifiedTests=false   # one IT, skipping unit tests
+./mvnw flyway:info                          # also flyway:validate, flyway:migrate
+```
+
+Swagger UI is at `/api/v1/docs`.
+
+Frontend, from `frontend/` (Node 26):
+
+```bash
+npm ci
+npm run dev                                 # :3000
+npm test
+npm run lint
+npm run build
+npx tsc --noEmit                            # after a build: some types are generated
+node --experimental-strip-types --test tests/auth.test.ts      # one file; add --test-name-pattern="..." for one test
+```
+
+CI runs `./mvnw -B verify`, then `npm ci && npm test && npm run lint && npm run build`.
+
+## Backend architecture
+
+Modules are packages under `com.lumio`, normally split into `api/` (controllers, DTOs, and the services other modules call), `domain/` (rules, no adapters) and `infrastructure/` (JPA, external clients). `ModuleArchitectureTest` enforces:
+
+- No module reads another module's `domain` or `infrastructure`; cross-module calls go through its `api` package.
+- No cycles between modules, `domain` never depends on `api`/`infrastructure`/`common.web`, and `common` never depends on a product module.
+- A class with `@Transactional` methods must not be `final`.
+- A new module must be added to the `MODULES` set in that test, or its boundaries go unchecked.
+
+The package tree does not fully match the module list:
+
+- `contacts` and `reminders` hold only `package-info.java`. Public hiring contacts live in `company`, reminders in `applications/reminders`.
+- Eligibility and scoring rules are in `matching/domain`, called through `matching/api/MatchService`. Their input and output types are in `common/matching`, and skill names come from `common/skills/SkillCatalog`.
+- Preferences (employment type, work mode, location) must never affect eligibility.
+- `admin`, `feedback`, `metrics`, `applications/reminders` and `jobs/analysis` keep classes outside the three-layer split.
+- `docs/architecture/overview.md` still calls contacts, reminders and administration placeholders; they are implemented.
+
+Request conventions:
+
+- Sessions are server-side `HttpSession` for both password and Google sign-in. Controllers take `@AuthenticationPrincipal UserDetails`, whose username is the email, and pass it to the service. The service resolves the owner UUID (`AccountIdentityService.requireUserId`) and scopes repository queries to it.
+- Everything not explicitly permitted in `auth/infrastructure/SecurityConfig` requires authentication. State-changing requests need `X-CSRF-TOKEN`. CORS allows only GET, POST, PUT, DELETE and OPTIONS.
+- An administrator is an allowlisted (`LUMIO_ADMIN_EMAILS`) account whose address is proven. `SecurityConfig.ADMIN_PATHS` (`/api/v1/admin/**`, `/api/v1/contacts/admin/**`) are refused in the security chain to everyone else, unknown paths included; controllers also call `AdminAuthorizationService.requireAdmin`. Put new admin endpoints under those paths. The frontend shows `/admin` and its nav link only when `/api/v1/auth/me` says `admin: true` (`components/admin/admin-gate.tsx`).
+- Expected failures throw `common.error.ApiException` with a code from `ErrorCodes` and a fixed client-safe detail; responses are RFC 9457 problem JSON.
+- Add a `PiiRedactor` rule and test for any new class of sensitive data.
+- JSON is Jackson 3 (`tools.jackson.*`), not `com.fasterxml.jackson.databind`.
+
+Cross-file flows:
+
+- **Search**: `JobSearchRepository` filters and pages in SQL; eligibility and best match are computed in `CandidateJobsService`. Stored requirement columns come from `JobRequirementsIndexer`, so bump `JobDescriptionAnalysisService.VERSION` when extraction changes.
+- **Jobs**: at startup `JobSourceStartup` imports missing registry boards and approves pending sources of providers listed in `LUMIO_JOB_APPROVED_PROVIDERS` (the operator's decision, audited; never overrides a person's review). `IngestionRunService` polls every minute and syncs due sources on a small worker pool (history, database lock leases renewed by a heartbeat; tests set `lumio.jobs.sync-concurrency=0` to run inline) → `JobIngestionService` fetches through a `JobSourceAdapter` (company boards Greenhouse, Lever, Ashby; multi-employer feeds Jobicy, Remote OK, which must be credited with a link back) only for sources whose policy review is approved → `JobNormalizationService` → `JobDeduplicationService`. Never mark a source approved on the founder's behalf; see `docs/job-sources.md`. One canonical job row can have several source references. User-imported links are private to their owner and are never fetched. Job cards are scored at read time by `CandidateJobsService` calling `MatchService`.
+- **Resume**: file validation → private object storage (local or S3) with upload intents and a cleanup outbox → deterministic extraction → candidate review → explicit confirmation promotes facts to the profile. Matching uses only confirmed facts. See `docs/resume-extraction.md`.
+- **Outreach AI**: only through `ai/api/AiGateway`, with one configured provider (Groq or Gemini), `LUMIO_AI_ENABLED`, that provider's review flags and per-request consent. Output passes `outreach/domain/DraftGuard` or a template is used. Never set review flags for the founder.
+- **Account data**: a new table holding candidate data must be added to `auth/api/AccountDataService` (export and deletion).
+- Frontend API clients must send the CSRF token on every non-GET request, body or not.
+- `npm run e2e` (Playwright) needs the running stack; see `docs/runbook.md`.
+
+Schema changes are new `V<n>__snake_case.sql` files in `backend/src/main/resources/db/migration`; never edit an applied one. Hibernate only validates. Add or update a migration test under `backend/src/test/java/com/lumio/db`.
+
+Spring imports the root `.env` when run from `backend/`. New settings go in `application.yml` and `.env.example`.
+
+## Frontend architecture
+
+- Signed-in pages are under `app/(app)/` and share one layout; auth pages sit directly under `app/`.
+- All backend calls go through `lib/*-api.ts`, which send `credentials: "include"` and the cached CSRF token from `lib/auth-api.ts`. The API origin is `NEXT_PUBLIC_API_BASE_URL` (default `http://localhost:8080`).
+- Tests run on Node's built-in runner with type stripping, against `lib/` logic with a stubbed `fetch`. Modules they import must use relative paths with `.ts` extensions (not `@/`).
+- `npm test` lists test files explicitly in `package.json`; add new test files there or they will not run.
+- `next.config.ts` enables `cacheComponents` and `partialPrefetching`.
+
+## Page renderer
+
+`crawler/` is an optional Python 3.12 worker (Playwright, FastAPI) that renders JavaScript careers pages for `jobs/infrastructure/PageRenderer`. It renders only; robots.txt, address checks and spacing stay in `WebPageFetcher`. Never add stealth, fingerprinting or CAPTCHA handling to it. Tests: `cd crawler && pytest` (needs `python -m playwright install chromium` for the browser tests). Start it with `docker compose --profile crawler up -d crawler`.
+
+## Further docs
+
+`docs/architecture/` (API contract, data, modules, logging, frontend), `docs/deployment.md`, `docs/google-oidc.md`. LinkedIn sign-in is not implemented (`docs/linkedin-oidc-spike.md`). Record major dependency upgrades in `docs/dependencies.md`.
