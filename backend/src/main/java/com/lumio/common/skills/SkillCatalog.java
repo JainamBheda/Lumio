@@ -7,6 +7,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -20,7 +21,9 @@ public final class SkillCatalog {
 
 	private static final Map<String, List<String>> SKILLS = new LinkedHashMap<>();
 	private static final Map<String, String> BY_ALIAS = new LinkedHashMap<>();
-	private static final Set<String> AMBIGUOUS = Set.of("C", "Go", "Rust", "Swift", "Excel", "Express", "Spring", "REST");
+	private static final Map<String, Pattern> PATTERNS = new ConcurrentHashMap<>();
+	private static final Set<String> AMBIGUOUS = Set.of("C", "Go", "Rust", "Swift", "Excel", "Express", "Spring", "REST",
+			"Spark", "Snowflake", "Bootstrap", "Tally", "Helm", "Looker", "Unity");
 
 	static {
 		add("Java"); add("Python"); add("C"); add("C++"); add("C#"); add("JavaScript", "JS"); add("TypeScript");
@@ -35,6 +38,39 @@ public final class SkillCatalog {
 		add("GraphQL"); add("REST", "REST API", "REST APIs", "RESTful"); add("Machine Learning");
 		add("TensorFlow"); add("PyTorch"); add("Pandas"); add("NumPy"); add("Power BI", "PowerBI"); add("Tableau");
 		add("Figma"); add("Excel", "MS Excel", "Microsoft Excel"); add("Agile");
+		// Languages and frameworks
+		add("Scala"); add("Dart"); add("Objective-C"); add("MATLAB"); add("Perl"); add("Bash", "Shell Scripting");
+		add("Redux"); add("jQuery"); add("Bootstrap"); add("Tailwind CSS", "Tailwind", "TailwindCSS"); add("Svelte");
+		add("NestJS", "Nest.js"); add("Laravel"); add("Ruby on Rails"); add("Hibernate"); add("Microservices");
+		add("gRPC"); add("WebSockets", "WebSocket");
+		// Mobile
+		add("React Native"); add("Flutter"); add("Android"); add("iOS"); add("SwiftUI"); add("Jetpack Compose");
+		// Data and analytics
+		add("Spark", "Apache Spark", "PySpark"); add("Hadoop"); add("Airflow", "Apache Airflow"); add("dbt");
+		add("Snowflake"); add("BigQuery"); add("Redshift"); add("ETL"); add("Data Analysis");
+		add("Data Visualization", "Data Visualisation"); add("Statistics"); add("Looker"); add("Google Sheets");
+		add("Elasticsearch"); add("Cassandra"); add("DynamoDB"); add("Firebase"); add("Supabase");
+		add("Google Analytics"); add("Data Science");
+		// Machine learning and AI
+		add("Deep Learning"); add("NLP", "Natural Language Processing"); add("Computer Vision");
+		add("scikit-learn", "sklearn"); add("Keras"); add("LLM", "LLMs", "Large Language Models");
+		add("Generative AI", "GenAI"); add("LangChain"); add("Hugging Face", "HuggingFace"); add("OpenCV");
+		// Cloud, DevOps and operations
+		add("CI/CD"); add("GitHub Actions"); add("GitLab"); add("Ansible"); add("Prometheus"); add("Grafana");
+		add("Nginx"); add("Helm"); add("Serverless"); add("Unix");
+		// Testing
+		add("Selenium"); add("Cypress"); add("Playwright"); add("JUnit"); add("Jest"); add("pytest");
+		add("Postman"); add("Appium"); add("JMeter"); add("Manual Testing");
+		add("Test Automation", "Automation Testing"); add("API Testing");
+		// Design and product
+		add("Adobe XD"); add("Photoshop", "Adobe Photoshop"); add("Illustrator", "Adobe Illustrator");
+		add("UX Design", "UI/UX", "UX"); add("User Research"); add("Wireframing"); add("Product Management");
+		add("Jira"); add("Confluence"); add("Scrum"); add("Kanban");
+		// Business, security, hardware and other fields common in Indian listings
+		add("SEO"); add("Digital Marketing"); add("Salesforce"); add("SAP"); add("Tally", "Tally ERP");
+		add("Cybersecurity", "Cyber Security"); add("Penetration Testing"); add("Blockchain"); add("IoT");
+		add("Embedded Systems", "Embedded C"); add("Verilog"); add("VLSI"); add("AutoCAD"); add("SolidWorks");
+		add("Unity"); add("Arduino");
 	}
 
 	private SkillCatalog() {
@@ -60,14 +96,21 @@ public final class SkillCatalog {
 	public static Optional<Integer> locate(String text, String name) {
 		if (text == null || name == null || name.isBlank()) return Optional.empty();
 		boolean ambiguous = AMBIGUOUS.contains(name);
-		String boundaryAfter = ambiguous ? "(?![\\p{L}\\p{N}+#&'-]|\\.\\p{L})" : "(?![\\p{L}\\p{N}+#]|\\.\\p{L})";
-		Pattern pattern = Pattern.compile("(?<![\\p{L}\\p{N}+#.&-])" + Pattern.quote(name) + boundaryAfter,
-				ambiguous ? 0 : Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+		// Catalog names are compiled once; other names (a candidate's own skills) each time.
+		Pattern pattern = BY_ALIAS.containsKey(name.toLowerCase(Locale.ROOT))
+				? PATTERNS.computeIfAbsent(name, SkillCatalog::compile) : compile(name);
 		Matcher matcher = pattern.matcher(text);
 		while (matcher.find()) {
 			if (!ambiguous || usedAsSkill(text, matcher.start(), matcher.end())) return Optional.of(matcher.start());
 		}
 		return Optional.empty();
+	}
+
+	private static Pattern compile(String name) {
+		boolean ambiguous = AMBIGUOUS.contains(name);
+		String boundaryAfter = ambiguous ? "(?![\\p{L}\\p{N}+#&'-]|\\.\\p{L})" : "(?![\\p{L}\\p{N}+#]|\\.\\p{L})";
+		return Pattern.compile("(?<![\\p{L}\\p{N}+#.&-])" + Pattern.quote(name) + boundaryAfter,
+				ambiguous ? 0 : Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 	}
 
 	private static boolean usedAsSkill(String text, int start, int end) {

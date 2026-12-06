@@ -24,12 +24,14 @@ public final class CandidateProfileController {
 
 	private final com.lumio.common.analytics.ProductEvents events;
 	private final com.lumio.auth.api.AccountIdentityService identity;
+	private final MatchProfileService matchProfiles;
 
 	public CandidateProfileController(CandidateProfileService service, com.lumio.common.analytics.ProductEvents events,
-			com.lumio.auth.api.AccountIdentityService identity) {
+			com.lumio.auth.api.AccountIdentityService identity, MatchProfileService matchProfiles) {
 		this.service = service;
 		this.events = events;
 		this.identity = identity;
+		this.matchProfiles = matchProfiles;
 	}
 
 	@GetMapping
@@ -55,5 +57,18 @@ public final class CandidateProfileController {
 	@Operation(summary = "Get candidate-confirmed resume facts")
 	public JsonNode resumeFacts(@AuthenticationPrincipal UserDetails principal) {
 		return service.getVerifiedResumeFacts(principal == null ? null : principal.getUsername());
+	}
+
+	@GetMapping("/match-profile")
+	@Operation(summary = "Get the profile used for matching: confirmed resume facts, derived values and your changes")
+	public MatchProfileService.MatchProfile matchProfile(@AuthenticationPrincipal UserDetails principal) {
+		return matchProfiles.get(principal == null ? null : principal.getUsername());
+	}
+
+	@PutMapping("/match-profile")
+	@Operation(summary = "Save your changes to the profile used for matching")
+	public MatchProfileService.MatchProfile saveMatchProfile(@AuthenticationPrincipal UserDetails principal,
+			@Valid @RequestBody MatchProfileService.SaveRequest request) {
+		return matchProfiles.save(principal == null ? null : principal.getUsername(), request);
 	}
 }

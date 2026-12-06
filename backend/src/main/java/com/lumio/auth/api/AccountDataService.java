@@ -47,6 +47,9 @@ public class AccountDataService {
 		SECTIONS.put("contactReports", "SELECT reason, note, created_at FROM contact_reports WHERE user_id=?");
 		SECTIONS.put("dismissedSuggestions", "SELECT item_key, created_at FROM readiness_dismissals WHERE user_id=?");
 		SECTIONS.put("usageEvents", "SELECT name, created_at FROM product_events WHERE user_id=?");
+		SECTIONS.put("credits", "SELECT plan, balance, created_at, updated_at FROM credit_accounts WHERE user_id=?");
+		SECTIONS.put("creditHistory", "SELECT delta, kind, reason, draft_id, created_at FROM credit_transactions WHERE user_id=?");
+		SECTIONS.put("creditHolds", "SELECT draft_id, reason, status, expires_at, created_at, settled_at, release_reason FROM credit_reservations WHERE user_id=?");
 	}
 
 	private final JdbcTemplate jdbc;

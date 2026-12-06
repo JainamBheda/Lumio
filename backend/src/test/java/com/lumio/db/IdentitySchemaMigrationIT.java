@@ -53,7 +53,45 @@ class IdentitySchemaMigrationIT {
 				SELECT version FROM flyway_schema_history
 				WHERE success = true
 				ORDER BY installed_rank
-				""")).contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17");
+				""")).contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17",
+						"18", "19");
+	}
+
+	@Test
+	void matchingProfileEditsAreStoredApartFromConfirmedFacts() throws SQLException {
+		Map<String, ColumnInfo> profiles = columns("candidate_profiles");
+		assertThat(profiles.get("match_overrides").dataType()).isEqualTo("jsonb");
+		assertThat(profiles.get("match_overrides").nullable()).isEqualTo("NO");
+		assertThat(profiles.get("preferred_locations").nullable()).isEqualTo("NO");
+	}
+
+	@Test
+	void creditLedgerRefusesNegativeBalancesAndReusedKeys() throws SQLException {
+		assertThat(columns("credit_transactions").keySet()).contains("user_id", "delta", "kind", "reason", "draft_id",
+				"reservation_id", "idempotency_key", "created_at");
+		assertThat(columns("credit_reservations").keySet()).contains("user_id", "draft_id", "status", "expires_at",
+				"settled_at", "release_reason", "idempotency_key");
+		assertThat(indexNames("credit_reservations")).contains("idx_credit_reservations_active", "idx_credit_reservations_expiry");
+		try (Connection connection = DriverManager.getConnection(jdbcUrl, username, password)) {
+			UUID userId = UUID.randomUUID();
+			insertUser(connection, userId, "ledger-" + userId + "@example.com");
+			try (Statement statement = connection.createStatement()) {
+				statement.executeUpdate("INSERT INTO credit_accounts (user_id, balance) VALUES ('" + userId + "', 1)");
+				assertThatThrownBy(() -> statement.executeUpdate(
+						"UPDATE credit_accounts SET balance = -1 WHERE user_id = '" + userId + "'"))
+						.isInstanceOf(SQLException.class);
+				statement.executeUpdate("INSERT INTO credit_transactions (id, user_id, delta, kind, reason, idempotency_key) "
+						+ "VALUES (gen_random_uuid(), '" + userId + "', 1, 'GRANT', 'Free plan', 'k-1')");
+				assertThatThrownBy(() -> statement.executeUpdate(
+						"INSERT INTO credit_transactions (id, user_id, delta, kind, reason, idempotency_key) "
+								+ "VALUES (gen_random_uuid(), '" + userId + "', 1, 'GRANT', 'Free plan', 'k-1')"))
+						.isInstanceOf(SQLException.class);
+				assertThatThrownBy(() -> statement.executeUpdate(
+						"INSERT INTO credit_reservations (id, user_id, reason, idempotency_key, status, expires_at, settled_at) "
+								+ "VALUES (gen_random_uuid(), '" + userId + "', 'Draft', 'r-1', 'RESERVED', now(), now())"))
+						.isInstanceOf(SQLException.class);
+			}
+		}
 	}
 
 	@Test
@@ -64,7 +102,7 @@ class IdentitySchemaMigrationIT {
 				WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
 				ORDER BY table_name
 				""")).containsExactly("ai_usage", "application_events", "application_reminders", "applications", "auth_tokens", "candidate_feedback", "candidate_profiles", "companies", "contact_reports",
-					"external_identities", "flyway_schema_history", "ingestion_runs", "ingestion_source_locks", "job_reports", "job_skills", "job_source_audit", "job_source_references", "job_sources", "job_status_history", "jobs", "oidc_link_requests", "outreach_drafts", "product_events",
+					"credit_accounts", "credit_reservations", "credit_transactions", "external_identities", "flyway_schema_history", "ingestion_runs", "ingestion_source_locks", "job_reports", "job_skills", "job_source_audit", "job_source_references", "job_sources", "job_status_history", "jobs", "oidc_link_requests", "outreach_drafts", "product_events",
 					"public_hiring_contacts", "readiness_dismissals", "readiness_rubrics", "reminder_notifications", "reminder_preferences", "resume_extractions", "resume_storage_cleanup", "resume_upload_intents", "resumes", "saved_jobs", "users");
 	}
 

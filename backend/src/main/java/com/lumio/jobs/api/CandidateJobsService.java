@@ -38,10 +38,7 @@ import com.lumio.jobs.infrastructure.JobSourceRepository;
 import com.lumio.jobs.infrastructure.SavedJobEntity;
 import com.lumio.jobs.infrastructure.SavedJobRepository;
 import com.lumio.matching.api.MatchService;
-import com.lumio.profile.api.CandidateProfileResponses.ProfileResponse;
-import com.lumio.profile.api.CandidateProfileService;
-
-import tools.jackson.databind.JsonNode;
+import com.lumio.profile.api.MatchProfileService;
 
 /** Job discovery, saving and private imports for the signed-in candidate. */
 @Service
@@ -58,7 +55,7 @@ public class CandidateJobsService {
 	private final JobSourceReferenceRepository sourceReferences;
 	private final SavedJobRepository saved;
 	private final AccountIdentityService identity;
-	private final CandidateProfileService profiles;
+	private final MatchProfileService matchProfiles;
 	private final MatchService matching;
 	private final JobDescriptionAnalysisService analysis;
 	private final JobNormalizationService normalization;
@@ -66,7 +63,7 @@ public class CandidateJobsService {
 	private final JobRequirementsIndexer indexer;
 
 	public CandidateJobsService(JobRepository jobs, CompanyDirectoryService companies, JobSourceRepository sources,
-			SavedJobRepository saved, AccountIdentityService identity, CandidateProfileService profiles,
+			SavedJobRepository saved, AccountIdentityService identity, MatchProfileService matchProfiles,
 			MatchService matching, JobDescriptionAnalysisService analysis, JobNormalizationService normalization,
 			JobSourceReferenceRepository sourceReferences, JobSearchRepository search, JobRequirementsIndexer indexer) {
 		this.jobs = jobs;
@@ -74,7 +71,7 @@ public class CandidateJobsService {
 		this.sources = sources;
 		this.saved = saved;
 		this.identity = identity;
-		this.profiles = profiles;
+		this.matchProfiles = matchProfiles;
 		this.matching = matching;
 		this.analysis = analysis;
 		this.normalization = normalization;
@@ -218,7 +215,7 @@ public class CandidateJobsService {
 	private Viewer viewer(String email, UUID owner) {
 		Set<UUID> savedIds = saved.findByIdUserIdOrderByCreatedAtDesc(owner).stream().map(SavedJobEntity::jobId)
 				.collect(Collectors.toSet());
-		return new Viewer(owner, candidateFacts(profiles.get(email), profiles.getVerifiedResumeFacts(email)), savedIds);
+		return new Viewer(owner, matchProfiles.candidateFacts(email), savedIds);
 	}
 
 	/** Listings in the order of the given ids. */
@@ -248,27 +245,6 @@ public class CandidateJobsService {
 					fit.matchedSkills(), fit.missingSkills(), fit.eligibilityChecks(), fit.preferenceChecks(),
 					fit.scoreBreakdown(), fit.missingData(), fit.skillEvidence(), fit.scoreVersion());
 		}).toList();
-	}
-
-	/** Only the profile the candidate typed and the resume facts they confirmed take part in matching. */
-	private static CandidateFacts candidateFacts(ProfileResponse profile, JsonNode facts) {
-		JsonNode data = facts.path("data");
-		List<String> applied = new ArrayList<>();
-		data.path("experience").forEach(entry -> addText(applied, entry.path("technologies")));
-		data.path("projects").forEach(entry -> addText(applied, entry.path("technologies")));
-		List<String> listed = new ArrayList<>();
-		addText(listed, data.path("skills"));
-		boolean hasExperience = !data.path("experience").isEmpty() || !data.path("projects").isEmpty();
-		return new CandidateFacts(profile.graduationYear(), profile.degree(), profile.fieldOfStudy(),
-				profile.experienceBand(), profile.location(), profile.targetRoles(), profile.employmentTypes(),
-				profile.preferredWorkModes(), listed.stream().distinct().limit(100).toList(),
-				applied.stream().distinct().limit(100).toList(), hasExperience);
-	}
-
-	private static void addText(List<String> into, JsonNode array) {
-		array.forEach(node -> {
-			if (node.isTextual() && !node.asString().isBlank()) into.add(node.asString().strip());
-		});
 	}
 
 	private static String blankToNull(String value, int max) {

@@ -11,10 +11,10 @@ email/password identity forms, candidate onboarding, private resume management, 
 | `/` | Responsive marketing page |
 | `/dashboard` | Workspace overview placeholder |
 | `/jobs` | Search, filters, source provenance, freshness, and match details |
-| `/resume` | Private resume upload, replacement, download, and delete |
+| `/resume` | Private resume upload, replacement, download, and delete; the matching profile editor once the resume is confirmed |
 | `/applications` | Candidate-owned application stages and history |
 | `/outreach` | Consent-gated Gemini drafts for manual review |
-| `/settings` | Form, button, and toast pattern preview |
+| `/settings` | Profile link, plan and credits (`#plan`), Google linking, reminders, account data |
 | `/register` | Create an account and sign in |
 | `/login` | Start a server-side session |
 | `/forgot-password` | Request reset instructions |
@@ -35,6 +35,8 @@ request, and sends `X-CSRF-TOKEN` on subsequent POSTs. Problem responses are
 mapped to fixed field errors and messages by `lib/auth-validation.ts`; rejected
 values are never rendered back to the user. Forms show pending, error, and
 success states, and the topbar offers logout for an authenticated session.
+
+`lib/api-client.ts` is the shared JSON client for the other `lib/*-api.ts` modules: session cookie, no caching, the CSRF token on every non-GET request, and an `ApiError` carrying the HTTP status, problem `code` and invalid fields. The credit balance is loaded once into a shared store (`creditStore` in `lib/credits-api.ts`) that the sidebar, top bar and Settings read; call `creditStore.refresh()` after anything that spends credits.
 
 `lib/resume-api.ts` uses the current session and CSRF token for private file operations. The manager validates filename, MIME type, and size in the browser, then the backend parses the actual document structure. Download streams through the authenticated API rather than an object-store URL. The page reports when malware scanning is not configured.
 

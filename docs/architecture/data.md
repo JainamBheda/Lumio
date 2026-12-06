@@ -41,6 +41,11 @@ Override `LUMIO_DB_URL`, `LUMIO_DB_USERNAME`, and `LUMIO_DB_PASSWORD` outside lo
 
 V9 adds company and source-board configuration, normalized jobs, private saved jobs, candidate-owned applications and stage history, and editable outreach drafts. V11 adds deterministic normalized job identity fields and `job_source_references`, which stores each provider's external ID, original URL, canonical URL, publication time, and verification window while multiple sources share one canonical job row. Uncertain candidates remain stored with `deduplication_status = NEEDS_REVIEW`; confirmed duplicate references attach to the existing job and preserve its application associations. Job data is populated only from explicitly configured, terms-reviewed Greenhouse, Lever, or Ashby boards. Draft records capture the time of the candidate's per-request Gemini consent. Contact, reminder, and analytics tables remain out of scope.
 
+`V19__matching_profile_and_credits.sql`:
+
+- `candidate_profiles.preferred_locations text[]` and `match_overrides jsonb` hold the candidate's own changes to the matching profile (added and removed skills, years, level, hidden and added achievements). Values derived from the resume are never stored here.
+- `credit_accounts` (one row per user, `balance >= 0`), `credit_transactions` (an append-only ledger; every change carries a unique `idempotency_key`) and `credit_reservations` (credits held for work in progress, `RESERVED` → `COMMITTED` or `RELEASED`, with `expires_at`). All three cascade on account deletion and are included in the account export. The ledger sum always equals the balance.
+
 ## Creating a migration
 
 1. Add `backend/src/main/resources/db/migration/V<n>__short_snake_case_description.sql`, using the next integer after the highest committed version. For example, `V3__resume_documents.sql`.

@@ -142,6 +142,12 @@ lumio:
       role: ${LUMIO_MATCH_WEIGHT_ROLE:15}
       location: ${LUMIO_MATCH_WEIGHT_LOCATION:10}
       other: ${LUMIO_MATCH_WEIGHT_OTHER:5}
+  credits:
+    # Granted once to every account on the free plan, when its balance is first read.
+    free-plan-grant: ${LUMIO_CREDITS_FREE_GRANT:15}
+    # A credit held for work in progress is handed back if the work has not finished by then.
+    hold-minutes: ${LUMIO_CREDITS_HOLD_MINUTES:30}
+    sweep-delay-ms: ${LUMIO_CREDITS_SWEEP_DELAY_MS:60000}
   admin-emails: ${LUMIO_ADMIN_EMAILS:}
 
 management:

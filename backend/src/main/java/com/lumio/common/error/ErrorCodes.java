@@ -29,6 +29,7 @@ public final class ErrorCodes {
 	public static final String ACCOUNT_LINK_REQUIRED = "ACCOUNT_LINK_REQUIRED";
 	public static final String EMAIL_ALREADY_EXISTS = "EMAIL_ALREADY_EXISTS";
 	public static final String PASSWORD_MISMATCH = "PASSWORD_MISMATCH";
+	public static final String INSUFFICIENT_CREDITS = "INSUFFICIENT_CREDITS";
 	public static final String UNEXPECTED_ERROR = "UNEXPECTED_ERROR";
 
 	private ErrorCodes() {

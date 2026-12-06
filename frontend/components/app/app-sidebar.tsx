@@ -2,6 +2,7 @@ import Link from "next/link";
 import { SparklesIcon } from "lucide-react";
 
 import { AppNav } from "@/components/app/app-nav";
+import { CreditPanel } from "@/components/app/credit-balance";
 import { site } from "@/lib/site";
 
 export function AppSidebar() {
@@ -26,7 +27,8 @@ export function AppSidebar() {
         <AppNav />
       </div>
 
-      <div className="border-t border-sidebar-border p-4">
+      <div className="space-y-3 border-t border-sidebar-border p-4">
+        <CreditPanel />
         <p className="text-xs leading-5 text-muted-foreground">
           Drafts are never sent automatically. Review each source before applying.
         </p>

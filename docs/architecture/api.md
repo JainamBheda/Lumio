@@ -70,6 +70,24 @@ linked. Console setup and account rules are in
 
 The authenticated session determines the owner. Profile writes are CSRF protected. Optional institution and location can be left `null`; no sensitive demographic details are requested.
 
+### Matching profile
+
+| Method | Path | Request | Success |
+| --- | --- | --- | --- |
+| GET | `/api/v1/profile/me/match-profile` | — | Target titles, skills with months used, experience, seniority, locations, work modes and achievements |
+| PUT | `/api/v1/profile/me/match-profile` | `{ targetTitles, skills, experienceMonths, seniority, locations, workModes, hiddenAchievements, addedAchievements }` | The saved matching profile |
+
+Values are derived from candidate-confirmed resume facts on every read; only the candidate's changes are stored (`candidate_profiles.match_overrides`). `experience.months` excludes internships (`internshipMonths`) and is `null` when the dated roles don't allow a total. A `null` `experienceMonths` or `seniority`, or one equal to the derived value, keeps the derived value. `seniority` is `STUDENT`, `ENTRY`, `JUNIOR`, `MID` or `SENIOR`; `workModes` are `ONSITE`, `HYBRID`, `REMOTE`; `hiddenAchievements` are 12-character ids from the GET response. Target titles and work modes are the same fields as the onboarding profile. Matching reads this profile, so a save changes job scores immediately.
+
+## Credits
+
+| Method | Path | Request | Success |
+| --- | --- | --- | --- |
+| GET | `/api/v1/credits/me` | — | `{ plan, balance, held, available, recent }`; the first read grants the free plan's credits once |
+| POST | `/api/v1/admin/credits/grants` | `{ email, amount (1–1000), reason, reference }` | The account's balance; repeating a `reference` for the same account changes nothing |
+
+`held` credits are reserved for drafts still being written; `available = balance − held`. Work that needs a credit fails with `402 INSUFFICIENT_CREDITS` when none is available. See [job-outreach.md](../job-outreach.md#credits).
+
 ## Resume files
 
 | Method | Path | Request | Success |
@@ -91,7 +109,7 @@ The metadata response contains the sanitized original filename, type, size, time
 - `GET /api/v1/jobs` returns `{ items, total, page, size, truncated }`. Filters: `query` (full text, title and company), `location`, `employmentType`, `workMode`, `source`, `postedWithinDays`, `experienceMax`, `graduationYear`, `eligibility`. `sort` is `NEWEST` (default), `VERIFIED`, `TITLE` or `BEST_MATCH`; `size` is 1 to 50. Listings that state no experience or batch requirement are kept by those filters. Eligibility filtering and best match are computed per candidate over at most 3,000 listings, with `truncated` set beyond that. `GET /api/v1/jobs/saved` includes closed listings. `GET /api/v1/jobs/{id}` returns the listing and provenance. `GET /api/v1/jobs/saved`, `PUT /api/v1/jobs/{id}/saved`, and `DELETE /api/v1/jobs/{id}/saved` manage private saved jobs.
 - `POST /api/v1/jobs/imports` stores a candidate-entered public URL and listing details without fetching the page. The record is visible only to its owner. `GET /api/v1/jobs/{id}/analysis` returns versioned, evidence-backed deterministic extraction.
 - Job cards report three things separately. `eligibility` (`ELIGIBLE`, `POTENTIALLY_ELIGIBLE`, `NOT_ELIGIBLE`, `INSUFFICIENT_DATA`) comes from `eligibilityChecks` on graduation year, experience, degree and required skills, each `PASS`, `FAIL` or `UNKNOWN` with a reason and listing evidence; a skill missing from a resume is `UNKNOWN`, not `FAIL`. `preferenceChecks` (employment type, work mode, location) never affect eligibility. `compatibilityScore` is `null` when there is too little to compare, and comes with `scoreBreakdown`, `missingData`, `skillEvidence` and `scoreVersion` (`match-v2`). Weights are set by `lumio.matching.weights.*`.
-- Job analysis (`job-analysis-v2`) separates `requiredSkills`, `preferredSkills` and `mentionedSkills`, and is cached in process by listing content and schema version.
+- Job analysis (`job-analysis-v3`) separates `requiredSkills`, `preferredSkills` and `mentionedSkills`, and is cached in process by listing content and schema version.
 - `GET /api/v1/resume/me/readiness?jobId=` returns a `readiness-v1` report over confirmed resume facts: six weighted dimensions with positives, deductions and evidence. `PUT .../dismissals/{key}` hides a recommendation without changing the score; `DELETE .../dismissals` restores them. `POST /api/v1/resume/me/extraction/reopen` lets a confirmed review be corrected.
 - Applications include `allowedStages` and `canUndo`; `POST /api/v1/applications/{id}/undo` records a new event that reverses the latest change.
 - `GET /api/v1/reminders/notifications` lists due in-app notices, `POST .../{id}/read` dismisses one, and `GET`/`PUT /api/v1/reminders/preferences` turns them off or on. A candidate may hold 100 open reminders and create 30 an hour. Nothing is emailed.

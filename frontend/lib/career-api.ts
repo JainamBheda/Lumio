@@ -1,4 +1,4 @@
-import { apiBaseUrl, getCsrfToken } from "./auth-api.ts";
+import { api } from "./api-client.ts";
 
 export type Job = {
   id: string; title: string; company: string; location: string | null; workMode: string;
@@ -16,20 +16,6 @@ export type Application = { id: string; stage: AppStage; appliedAt: string | nul
 export type Reminder = { id: string; applicationId: string; dueAt: string; timezone: string; status: "OPEN" | "SNOOZED" | "COMPLETED"; snoozedUntil: string | null; completedAt: string | null; note: string | null; createdAt: string };
 export type JobAnalysis = { schemaVersion: string; roleFamily: {value:string;evidence:string;confidence:number}|null; seniority:{value:string;evidence:string;confidence:number}|null; experience:{minimumYears:number;maximumYears:number|null;evidence:string;confidence:number}|null; requiredSkills:{value:string;evidence:string;confidence:number}[]; preferredSkills:{value:string;evidence:string;confidence:number}[]; mentionedSkills:{value:string;evidence:string;confidence:number}[]; responsibilities:{value:string;evidence:string;confidence:number}[]; education:{value:string;evidence:string;confidence:number}|null; location:{value:string;evidence:string;confidence:number}|null; employmentType:{value:string;evidence:string;confidence:number}|null; salary:{value:string;evidence:string;confidence:number}|null };
 export type UserMetrics = { savedJobs: number; applicationsByStage: Record<string,number>; remindersOpen: number; drafts: number; feedbackSubmitted: number };
-
-async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const headers = new Headers(init.headers);
-  if (init.body !== undefined) headers.set("Content-Type", "application/json");
-  if (init.method && !["GET", "HEAD"].includes(init.method.toUpperCase())) headers.set("X-CSRF-TOKEN", await getCsrfToken());
-  const response = await fetch(`${apiBaseUrl()}/api/v1${path}`, { ...init, headers, credentials: "include", cache: "no-store" });
-  if (!response.ok) {
-    const payload = await response.json().catch(() => ({})) as { detail?: string; code?: string };
-    const message = response.status === 401 ? "Sign in to continue." : payload.detail ?? "The request could not be completed.";
-    throw new Error(message);
-  }
-  if (response.status === 204) return undefined as T;
-  return response.json() as Promise<T>;
-}
 
 export type JobFilters = { query?: string; location?: string; employmentType?: string; workMode?: string; source?: string; postedWithinDays?: string; experienceMax?: string; graduationYear?: string; eligibility?: string; sort?: string; page?: number; size?: number };
 export type JobPage = { items: Job[]; total: number; page: number; size: number; truncated: boolean };
