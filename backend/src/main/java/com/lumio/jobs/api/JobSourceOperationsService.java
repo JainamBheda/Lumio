@@ -6,11 +6,16 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -35,7 +40,12 @@ import tools.jackson.databind.ObjectMapper;
 public class JobSourceOperationsService {
 
 	private static final String REGISTRY = "job-source-registry.json";
+	private static final Logger log = LoggerFactory.getLogger(JobSourceOperationsService.class);
 
+	/** Audit actor for approvals that come from the operator's provider setting rather than a click. */
+	public static final String PROVIDER_SETTING_ACTOR = "setting:LUMIO_JOB_APPROVED_PROVIDERS";
+
+	private final Set<JobSourceType> approvedProviders;
 	private final JobSourceRepository sources;
 	private final CompanyDirectoryService companies;
 	private final JobIngestionService ingestion;
@@ -46,7 +56,8 @@ public class JobSourceOperationsService {
 
 	public JobSourceOperationsService(JobSourceRepository sources, CompanyDirectoryService companies,
 			JobIngestionService ingestion, JobRepository jobs, JdbcTemplate jdbc, ObjectMapper mapper,
-			IngestionOperations runs) {
+			IngestionOperations runs, @Value("${lumio.jobs.approved-providers:}") String approvedProviders) {
+		this.approvedProviders = parseProviders(approvedProviders);
 		this.runs = runs;
 		this.sources = sources;
 		this.companies = companies;
@@ -77,7 +88,58 @@ public class JobSourceOperationsService {
 		apply(source, request);
 		sources.saveAndFlush(source);
 		audit(source.id(), actor, "CREATED", provider + " " + boardId);
+		if (approvedProviders.contains(provider)) approveBySetting(source);
 		return health(source);
+	}
+
+	/**
+	 * Approves pending sources whose provider the operator approved as a whole through
+	 * {@code LUMIO_JOB_APPROVED_PROVIDERS}. A source a person has already reviewed (approved, rejected or
+	 * put back to pending) is never touched, so a click in Admin always wins over the setting.
+	 *
+	 * @return how many sources were approved
+	 */
+	@Transactional
+	public int applyProviderApprovals() {
+		if (approvedProviders.isEmpty()) return 0;
+		int approved = 0;
+		for (JobSourceEntity source : sources.findByProviderNotOrderByCreatedAtDesc(JobSourceType.USER_SUBMITTED)) {
+			if (!approvedProviders.contains(source.provider()) || !"PENDING".equals(source.policyStatus())) continue;
+			Integer personReviews = jdbc.queryForObject("SELECT count(*) FROM job_source_audit WHERE source_id=? "
+					+ "AND action LIKE 'REVIEW\\_%' AND actor<>?", Integer.class, source.id(), PROVIDER_SETTING_ACTOR);
+			if (personReviews != null && personReviews > 0) continue;
+			approveBySetting(source);
+			approved++;
+		}
+		return approved;
+	}
+
+	public Set<JobSourceType> approvedProviders() {
+		return approvedProviders;
+	}
+
+	private void approveBySetting(JobSourceEntity source) {
+		String note = "Approved through the operator's LUMIO_JOB_APPROVED_PROVIDERS setting, which approves every "
+				+ source.provider() + " source. Terms record: docs/job-sources.md.";
+		source.review("APPROVED", note, null, Instant.now());
+		sources.saveAndFlush(source);
+		audit(source.id(), PROVIDER_SETTING_ACTOR, "REVIEW_APPROVED", note);
+	}
+
+	private static Set<JobSourceType> parseProviders(String value) {
+		Set<JobSourceType> result = EnumSet.noneOf(JobSourceType.class);
+		for (String name : (value == null ? "" : value).split(",")) {
+			if (name.isBlank()) continue;
+			try {
+				JobSourceType type = JobSourceType.valueOf(name.strip().toUpperCase(Locale.ROOT));
+				if (type != JobSourceType.USER_SUBMITTED) result.add(type);
+				else log.warn("LUMIO_JOB_APPROVED_PROVIDERS cannot approve USER_SUBMITTED; ignored");
+			}
+			catch (IllegalArgumentException exception) {
+				log.warn("LUMIO_JOB_APPROVED_PROVIDERS names an unknown provider; ignored (value={})", name.strip());
+			}
+		}
+		return Collections.unmodifiableSet(result);
 	}
 
 	/** Company name, platform and board identify a source, so they cannot be edited. */

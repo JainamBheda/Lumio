@@ -6,7 +6,10 @@ import java.util.UUID;
 
 /** Public operational boundary used by admin adapters. */
 public interface IngestionOperations {
+	/** Runs a manual sync to completion before returning. */
 	UUID trigger(UUID sourceId);
+	/** Starts a manual sync in the background and returns its run, already RUNNING, once the source is locked. */
+	UUID start(UUID sourceId);
 	UUID retry(UUID runId);
 	List<RunSummary> list(UUID sourceId,String status,Instant from,Instant to,int page,int size);
 	RunSummary get(UUID id);

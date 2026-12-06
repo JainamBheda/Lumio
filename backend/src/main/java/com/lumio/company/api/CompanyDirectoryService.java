@@ -6,7 +6,11 @@ import com.lumio.company.infrastructure.CompanyEntity; import com.lumio.company.
 public class CompanyDirectoryService {
 	private final CompanyRepository companies; public CompanyDirectoryService(CompanyRepository companies){this.companies=companies;}
 	@Transactional public CompanyView getOrCreate(String name){String clean=name.strip();String normalized=clean.toLowerCase(Locale.ROOT).replaceAll("\\s+"," ");
-		CompanyEntity company=companies.findByNormalizedName(normalized).orElseGet(()->companies.save(new CompanyEntity(UUID.randomUUID(),clean,normalized)));
+		CompanyEntity company=companies.findByNormalizedName(normalized).orElseGet(()->{
+			// Atomic, so concurrent syncs naming the same employer share one row instead of one failing.
+			companies.insertIfAbsent(UUID.randomUUID(),clean,normalized);
+			return companies.findByNormalizedName(normalized).orElseThrow();
+		});
 		return new CompanyView(company.id(),company.name());}
 	@Transactional(readOnly=true) public String name(UUID id){return companies.findById(id).map(CompanyEntity::name).orElse("Unknown company");}
 	@Transactional public void describe(UUID id,String website,String industry){companies.findById(id).ifPresent(c->c.describe(website,industry));}

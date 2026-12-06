@@ -77,7 +77,8 @@ public class JobIngestionService {
 	public SyncResult syncSource(UUID id) {
 		JobSourceEntity source = sources.findById(id).orElseThrow();
 		if (!source.enabled() || !source.termsReviewed() || source.provider() == JobSourceType.USER_SUBMITTED) {
-			return new SyncResult(0, 0, 0, 0, 0, 0, 0, 0, false, null);
+			// Disabled or unapproved between scheduling and running: nothing was fetched, so it is not a success.
+			return new SyncResult(0, 0, 0, 0, 0, 0, 0, 0, true, "Source is not enabled for ingestion");
 		}
 		JobSourceAdapter.Fetched fetched;
 		try {
@@ -91,6 +92,11 @@ public class JobIngestionService {
 			return new SyncResult(0, 0, 0, 0, 0, 1, 0, rateLimited, true, code);
 		}
 		return transaction.execute(status -> apply(id, fetched));
+	}
+
+	/** Records on the source why a sync failed after its fetch, for example while saving listings. */
+	public void recordFailure(UUID id, String code) {
+		transaction.executeWithoutResult(status -> sources.findById(id).ifPresent(source -> source.failed(code)));
 	}
 
 	private SyncResult apply(UUID id, JobSourceAdapter.Fetched fetched) {

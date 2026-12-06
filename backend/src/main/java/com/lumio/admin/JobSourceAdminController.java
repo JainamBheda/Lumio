@@ -120,15 +120,18 @@ public class JobSourceAdminController {
 		operations.setEnabled(admin(user), id, true);
 	}
 
+	/** Starts a sync in the background. The run comes back RUNNING; poll the source list or the run for its outcome. */
 	@PostMapping("/{id}/sync")
+	@ResponseStatus(HttpStatus.ACCEPTED)
 	public IngestionOperations.RunSummary sync(@AuthenticationPrincipal UserDetails user, @PathVariable UUID id) {
 		String actor = admin(user);
-		var run = runs.get(runs.trigger(id));
-		operations.record(actor, id, "SYNC_REQUESTED", run.status());
+		var run = runs.get(runs.start(id));
+		operations.record(actor, id, "SYNC_REQUESTED", "Run " + run.id() + " started");
 		return run;
 	}
 
 	@PostMapping("/{id}/ingestion-runs")
+	@ResponseStatus(HttpStatus.ACCEPTED)
 	public IngestionOperations.RunSummary trigger(@AuthenticationPrincipal UserDetails user, @PathVariable UUID id) {
 		return sync(user, id);
 	}

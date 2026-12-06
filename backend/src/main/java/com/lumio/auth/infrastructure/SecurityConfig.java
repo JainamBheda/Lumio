@@ -9,7 +9,10 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -31,12 +34,16 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import com.lumio.auth.api.AuthProperties;
 import com.lumio.auth.api.AuthSessionService;
 import com.lumio.auth.api.GoogleOidcProperties;
+import com.lumio.common.security.AdminAuthorizationService;
 
 /** Session-cookie authentication with CSRF protection for the JSON API. */
 @Configuration
 @EnableWebSecurity
 @EnableConfigurationProperties({AuthProperties.class, AuthRateLimitProperties.class})
 public class SecurityConfig {
+
+	/** Every operator-only API. A new admin endpoint must live under one of these. */
+	static final String[] ADMIN_PATHS = {"/api/v1/admin/**", "/api/v1/contacts/admin", "/api/v1/contacts/admin/**"};
 
 	@Bean
 	public PasswordEncoder passwordEncoder() {
@@ -108,7 +115,8 @@ public class SecurityConfig {
 			AuthSessionService sessions,
 			AuthRateLimitFilter rateLimit,
 			AuthProperties authProperties,
-			GoogleOidcProperties google) throws Exception {
+			GoogleOidcProperties google,
+			AdminAuthorizationService admins) throws Exception {
 		http
 				// After CORS, so a browser on another origin can read a "too many requests" reply.
 				.addFilterAfter(rateLimit, CorsFilter.class)
@@ -128,6 +136,10 @@ public class SecurityConfig {
 								"/api/v1/docs", "/api/v1/docs/**", "/actuator/health", "/actuator/health/**")
 						.permitAll()
 						.requestMatchers("/error").permitAll()
+						// Role check in the chain, before any controller runs, for every admin path (unknown ones too).
+						// Controllers still call AdminAuthorizationService.requireAdmin as a second check.
+						.requestMatchers(ADMIN_PATHS).access((authentication, context) ->
+								new AuthorizationDecision(isAdmin(admins, authentication.get())))
 						.anyRequest().authenticated())
 				.oauth2Login(oauth2 -> oauth2
 						.authorizationEndpoint(endpoint -> endpoint.baseUri("/oauth2/authorization"))
@@ -142,6 +154,13 @@ public class SecurityConfig {
 				.logout(logout -> logout.disable())
 				.requestCache(cache -> cache.disable());
 		return http.build();
+	}
+
+	/** An administrator is a signed-in, allowlisted account whose address is proven. Anonymous callers get 401. */
+	static boolean isAdmin(AdminAuthorizationService admins, Authentication authentication) {
+		return authentication != null && authentication.isAuthenticated()
+				&& !(authentication instanceof AnonymousAuthenticationToken)
+				&& admins.isAdmin(authentication.getName());
 	}
 
 }
