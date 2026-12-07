@@ -97,13 +97,13 @@ public class JobSearchRepository {
 		arguments.add(value);
 	}
 
-	private static List<String> places(String location) {
+	static List<String> places(String location) {
 		String lower = location.toLowerCase(Locale.ROOT);
 		return PLACE_ALIASES.stream().filter(group -> group.contains(lower)).findFirst().orElse(List.of(location));
 	}
 
 	/** A LIKE pattern that matches the text literally. */
-	private static String contains(String value) {
+	static String contains(String value) {
 		return "%" + value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
 	}
 }

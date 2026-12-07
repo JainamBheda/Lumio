@@ -138,10 +138,23 @@ lumio:
     weights:
       skills: ${LUMIO_MATCH_WEIGHT_SKILLS:35}
       experience: ${LUMIO_MATCH_WEIGHT_EXPERIENCE:20}
-      education: ${LUMIO_MATCH_WEIGHT_EDUCATION:15}
-      role: ${LUMIO_MATCH_WEIGHT_ROLE:15}
-      location: ${LUMIO_MATCH_WEIGHT_LOCATION:10}
-      other: ${LUMIO_MATCH_WEIGHT_OTHER:5}
+      education: ${LUMIO_MATCH_WEIGHT_EDUCATION:10}
+      role: ${LUMIO_MATCH_WEIGHT_ROLE:25}
+      location: ${LUMIO_MATCH_WEIGHT_LOCATION:7}
+      other: ${LUMIO_MATCH_WEIGHT_OTHER:3}
+    # Score thresholds for the Strong, Good and Fair labels. Below Fair a listing stays out of Matches.
+    labels:
+      strong: ${LUMIO_MATCH_LABEL_STRONG:75}
+      good: ${LUMIO_MATCH_LABEL_GOOD:55}
+      fair: ${LUMIO_MATCH_LABEL_FAIR:35}
+    # Matches stored per candidate, best first; saved and hidden listings are always kept.
+    max-stored: ${LUMIO_MATCH_MAX_STORED:2000}
+    # Candidates who opened Apply Jobs within this many days are refreshed after each job sync.
+    active-days: ${LUMIO_MATCH_ACTIVE_DAYS:30}
+  tasks:
+    # Background work (match refreshes now; contact finding and drafting later). 0 workers runs tasks on the poller.
+    workers: ${LUMIO_TASK_WORKERS:4}
+    poll-ms: ${LUMIO_TASK_POLL_MS:2000}
   credits:
     # Granted once to every account on the free plan, when its balance is first read.
     free-plan-grant: ${LUMIO_CREDITS_FREE_GRANT:15}

@@ -54,6 +54,7 @@ On Windows, use `mvnw.cmd`. The API listens on port 8080.
 - Feedback and metrics: `POST /api/v1/feedback` records candidate match ratings; `/api/v1/metrics/me` returns account-only totals
 - Outreach: editable drafts under `/api/v1/outreach/drafts`, from a template or, when switched on and consented, from Groq or Gemini. Lumio never sends drafts.
 - Matching profile and credits: `/api/v1/profile/me/match-profile` (years, seniority and achievements derived from the confirmed resume, plus the candidate's changes) and `/api/v1/credits/me` (15 free credits; one is used when an outreach draft is ready). The Apply Jobs plan is in [docs/job-outreach.md](docs/job-outreach.md).
+- Apply Jobs: precomputed, labelled matches under `/api/v1/matches` (Matches, Saved and Hidden tabs, filters, keyset paging); refreshed in the background after profile changes and syncs
 - Admin: source health and aggregate beta metrics are available under `/api/v1/admin/**` only to emails in `LUMIO_ADMIN_EMAILS`; the workspace is at `/admin`
 
 Operations are in [docs/runbook.md](docs/runbook.md), the [security review](docs/security-review.md) and [analytics](docs/analytics.md). Job boards are managed on `/admin`; the registry, policy review record and API limits are in [docs/job-sources.md](docs/job-sources.md). Optional public job sources can also be configured with `LUMIO_JOB_SOURCES` as semicolon-separated `PROVIDER|board-id|company-name|terms-reviewed` entries. Only configure boards after reviewing their terms; only `true` entries sync. Greenhouse, Lever, and Ashby boards are supported. Candidates can add their own links, which remain private and are never scraped. No job records, contacts, or employers are seeded.
@@ -94,7 +95,7 @@ npm run dev
 ```
 
 The app serves a responsive marketing page at `http://localhost:3000`, a
-development workspace at `/dashboard`, `/jobs`, `/resume`, `/applications`,
+development workspace at `/dashboard`, `/jobs` (Apply Jobs; full search at `/jobs/search`), `/resume`, `/applications`,
 `/outreach`, `/settings`, and `/admin`, and real identity forms at
 `/register`, `/login`, `/forgot-password`, and `/reset-password`. The resume page has private upload, replace, download, and delete flows. No sample candidate data is loaded. See
 [docs/architecture/frontend.md](docs/architecture/frontend.md) for the route map,

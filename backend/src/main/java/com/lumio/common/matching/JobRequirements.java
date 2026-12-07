@@ -9,7 +9,13 @@ public record JobRequirements(String title, String location, String workMode, St
 
 	public enum Importance { REQUIRED, PREFERRED, MENTIONED }
 
-	public record Experience(int minimumYears, boolean mandatory, String evidence) { }
+	/** {@code maximumYears} is set when the listing gives a range, such as "2–4 years". */
+	public record Experience(int minimumYears, Integer maximumYears, boolean mandatory, String evidence) {
+
+		public Experience(int minimumYears, boolean mandatory, String evidence) {
+			this(minimumYears, null, mandatory, evidence);
+		}
+	}
 
 	/** Accepted graduation years; {@code fromYear} covers "2024 onwards". */
 	public record Graduation(Set<Integer> years, Integer fromYear, String evidence) {

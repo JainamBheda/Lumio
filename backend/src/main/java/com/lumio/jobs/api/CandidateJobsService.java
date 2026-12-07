@@ -28,6 +28,7 @@ import com.lumio.company.api.CompanyDirectoryService;
 import com.lumio.jobs.analysis.JobDescriptionAnalysisService;
 import com.lumio.jobs.domain.JobNormalizationService;
 import com.lumio.jobs.infrastructure.JobEntity;
+import com.lumio.jobs.infrastructure.JobMatchRepository;
 import com.lumio.jobs.infrastructure.JobRepository;
 import com.lumio.jobs.infrastructure.JobRequirementsIndexer;
 import com.lumio.jobs.infrastructure.JobSearchRepository;
@@ -61,11 +62,14 @@ public class CandidateJobsService {
 	private final JobNormalizationService normalization;
 	private final JobSearchRepository search;
 	private final JobRequirementsIndexer indexer;
+	private final JobMatchRepository matches;
 
 	public CandidateJobsService(JobRepository jobs, CompanyDirectoryService companies, JobSourceRepository sources,
 			SavedJobRepository saved, AccountIdentityService identity, MatchProfileService matchProfiles,
 			MatchService matching, JobDescriptionAnalysisService analysis, JobNormalizationService normalization,
-			JobSourceReferenceRepository sourceReferences, JobSearchRepository search, JobRequirementsIndexer indexer) {
+			JobSourceReferenceRepository sourceReferences, JobSearchRepository search, JobRequirementsIndexer indexer,
+			JobMatchRepository matches) {
+		this.matches = matches;
 		this.jobs = jobs;
 		this.companies = companies;
 		this.sources = sources;
@@ -160,6 +164,8 @@ public class CandidateJobsService {
 	public void save(String email, UUID jobId) {
 		UUID owner = identity.requireUserId(email);
 		if (jobs.findVisibleById(jobId, owner).filter(j -> "ACTIVE".equals(j.status())).isEmpty()) throw notFound();
+		// Saved and hidden exclude each other: saving a hidden listing brings it back.
+		matches.unhide(owner, jobId);
 		if (!saved.existsByIdUserIdAndIdJobId(owner, jobId)) saved.save(new SavedJobEntity(owner, jobId));
 	}
 
@@ -205,7 +211,7 @@ public class CandidateJobsService {
 		sourceReferences.save(new JobSourceReferenceEntity(UUID.randomUUID(), job.id(), source.id(), externalId,
 				request.url().strip(), normalized.canonicalUrl(), null, now));
 		jobs.flush();
-		indexer.index(job.id(), title, location, type, description);
+		indexer.index(job.id(), title, location, mode, type, description);
 		return cards(List.of(job), viewer(email, owner)).get(0);
 	}
 
@@ -243,7 +249,8 @@ public class CandidateJobsService {
 					job.publishedAt(), job.firstSeenAt(), job.lastVerifiedAt(), job.status(),
 					viewer.savedJobs().contains(job.id()), fit.eligibility(), fit.score(), fit.explanation(),
 					fit.matchedSkills(), fit.missingSkills(), fit.eligibilityChecks(), fit.preferenceChecks(),
-					fit.scoreBreakdown(), fit.missingData(), fit.skillEvidence(), fit.scoreVersion());
+					fit.scoreBreakdown(), fit.missingData(), fit.skillEvidence(), fit.scoreVersion(), fit.label(),
+					fit.signals());
 		}).toList();
 	}
 

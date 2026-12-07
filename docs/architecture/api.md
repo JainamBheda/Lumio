@@ -88,6 +88,23 @@ Values are derived from candidate-confirmed resume facts on every read; only the
 
 `held` credits are reserved for drafts still being written; `available = balance − held`. Work that needs a credit fails with `402 INSUFFICIENT_CREDITS` when none is available. See [job-outreach.md](../job-outreach.md#credits).
 
+## Apply Jobs
+
+| Method | Path | Request | Success |
+| --- | --- | --- | --- |
+| GET | `/api/v1/matches` | Query: `tab` (`MATCHES`, `SAVED`, `HIDDEN`), `role`, `location`, `workMode`, `posted` (1, 7, 30), `level` (`INTERN`…`SENIOR`), `sort` (`BEST`, `RECENT`), `cursor`, `limit` (1–50, default 20) | `{ items, nextCursor, counts: { matches, saved, hidden }, status: { hasSkills, hasTargetTitles, scoreVersion } }` |
+| POST | `/api/v1/matches/refresh` | — | `{ outcome, matches }`: `FULL`, `INCREMENTAL` or `CURRENT` |
+| PUT, DELETE | `/api/v1/matches/{jobId}/hidden` | — | `204`; hiding a saved listing unsaves it |
+| POST | `/api/v1/matches/saved` | `{ jobIds }` (1–50) | `{ saved }`, the number newly saved; hidden ones are unhidden |
+| GET, PUT | `/api/v1/profile/me/checklist` | PUT `{ dismissed }` | `{ resumeConfirmed, dismissed }` |
+
+Each item has the listing (title, company, location, work mode, type, level, posted, status, source links,
+`lastVerifiedAt`), `saved`, `hidden`, `score`, `label` (`STRONG`, `GOOD`, `FAIR` or `null`), `eligibility`,
+`signals` (`title`, `experience`, `skills`, each with `fit` and a `detail` sentence), `matchedSkills`,
+`missingSkills` and `explanation`. Matches are precomputed and include only labelled listings; Saved and Hidden are
+scored when read and ignore `sort`. A cursor of the wrong kind (a best-match cursor on a newest-first list, or the reverse) is refused with `400`. Counts honour the
+filters. See [job-outreach.md](../job-outreach.md#apply-jobs-phase-2).
+
 ## Resume files
 
 | Method | Path | Request | Success |
@@ -108,7 +125,7 @@ The metadata response contains the sanitized original filename, type, size, time
 
 - `GET /api/v1/jobs` returns `{ items, total, page, size, truncated }`. Filters: `query` (full text, title and company), `location`, `employmentType`, `workMode`, `source`, `postedWithinDays`, `experienceMax`, `graduationYear`, `eligibility`. `sort` is `NEWEST` (default), `VERIFIED`, `TITLE` or `BEST_MATCH`; `size` is 1 to 50. Listings that state no experience or batch requirement are kept by those filters. Eligibility filtering and best match are computed per candidate over at most 3,000 listings, with `truncated` set beyond that. `GET /api/v1/jobs/saved` includes closed listings. `GET /api/v1/jobs/{id}` returns the listing and provenance. `GET /api/v1/jobs/saved`, `PUT /api/v1/jobs/{id}/saved`, and `DELETE /api/v1/jobs/{id}/saved` manage private saved jobs.
 - `POST /api/v1/jobs/imports` stores a candidate-entered public URL and listing details without fetching the page. The record is visible only to its owner. `GET /api/v1/jobs/{id}/analysis` returns versioned, evidence-backed deterministic extraction.
-- Job cards report three things separately. `eligibility` (`ELIGIBLE`, `POTENTIALLY_ELIGIBLE`, `NOT_ELIGIBLE`, `INSUFFICIENT_DATA`) comes from `eligibilityChecks` on graduation year, experience, degree and required skills, each `PASS`, `FAIL` or `UNKNOWN` with a reason and listing evidence; a skill missing from a resume is `UNKNOWN`, not `FAIL`. `preferenceChecks` (employment type, work mode, location) never affect eligibility. `compatibilityScore` is `null` when there is too little to compare, and comes with `scoreBreakdown`, `missingData`, `skillEvidence` and `scoreVersion` (`match-v2`). Weights are set by `lumio.matching.weights.*`.
+- Job cards report three things separately. `eligibility` (`ELIGIBLE`, `POTENTIALLY_ELIGIBLE`, `NOT_ELIGIBLE`, `INSUFFICIENT_DATA`) comes from `eligibilityChecks` on graduation year, experience, degree and required skills, each `PASS`, `FAIL` or `UNKNOWN` with a reason and listing evidence; a skill missing from a resume is `UNKNOWN`, not `FAIL`. `preferenceChecks` (employment type, work mode, location) never affect eligibility. `compatibilityScore` is `null` when there is too little to compare, and comes with `scoreBreakdown`, `missingData`, `skillEvidence`, `matchLabel`, `signals` and `scoreVersion` (`match-v3`). Weights are set by `lumio.matching.weights.*` and labels by `lumio.matching.labels.*`.
 - Job analysis (`job-analysis-v3`) separates `requiredSkills`, `preferredSkills` and `mentionedSkills`, and is cached in process by listing content and schema version.
 - `GET /api/v1/resume/me/readiness?jobId=` returns a `readiness-v1` report over confirmed resume facts: six weighted dimensions with positives, deductions and evidence. `PUT .../dismissals/{key}` hides a recommendation without changing the score; `DELETE .../dismissals` restores them. `POST /api/v1/resume/me/extraction/reopen` lets a confirmed review be corrected.
 - Applications include `allowedStages` and `canUndo`; `POST /api/v1/applications/{id}/undo` records a new event that reverses the latest change.

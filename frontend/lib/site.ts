@@ -25,8 +25,8 @@ export const site = {
     },
     {
       href: "/jobs",
-      label: "Jobs",
-      description: "Role discovery and review",
+      label: "Apply Jobs",
+      description: "Matches, saved and search",
     },
     {
       href: "/resume",

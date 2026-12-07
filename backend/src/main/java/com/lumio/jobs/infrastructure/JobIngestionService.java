@@ -173,7 +173,8 @@ public class JobIngestionService {
 		int closed = closeMissing(source, seen);
 		source.synced(now);
 		jobs.flush();
-		changed.values().forEach(job -> indexer.index(job.id(), job.title(), job.location(), job.employmentType(), job.description()));
+		changed.values().forEach(job -> indexer.index(job.id(), job.title(), job.location(), job.workMode(),
+				job.employmentType(), job.description()));
 		return new SyncResult(fetched.listings().size(), processed, created, updated, skipped, 0, closed,
 				fetched.rateLimitResponses(), false, null);
 	}

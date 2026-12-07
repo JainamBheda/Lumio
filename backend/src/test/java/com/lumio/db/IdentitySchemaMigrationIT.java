@@ -54,7 +54,38 @@ class IdentitySchemaMigrationIT {
 				WHERE success = true
 				ORDER BY installed_rank
 				""")).contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17",
-						"18", "19");
+						"18", "19", "20");
+	}
+
+	@Test
+	void listingsKeepTheirAnalysisAndCandidatesTheirPrecomputedMatches() throws SQLException {
+		assertThat(columns("jobs").keySet()).contains("analysis", "analysis_hash", "analyzed_at", "max_experience_years",
+				"seniority", "role_family");
+		assertThat(columns("jobs").get("analysis").dataType()).isEqualTo("jsonb");
+		assertThat(primaryKeyColumns("job_matches")).containsExactly("user_id", "job_id");
+		assertThat(indexNames("job_matches")).contains("idx_job_matches_ranked", "idx_job_matches_job");
+		assertThat(primaryKeyColumns("hidden_jobs")).containsExactly("user_id", "job_id");
+		assertThat(columns("job_match_state").keySet()).contains("profile_hash", "score_version", "computed_at",
+				"refreshed_at", "viewed_at");
+		assertThat(columns("candidate_profiles").keySet()).contains("checklist_dismissed_at");
+		try (Connection connection = DriverManager.getConnection(jdbcUrl, username, password);
+				Statement statement = connection.createStatement()) {
+			UUID userId = UUID.randomUUID();
+			insertUser(connection, userId, "matches-" + userId + "@example.com");
+			// Match state records both refresh times; only one task per kind and key may wait, however many run.
+			assertThatThrownBy(() -> statement.executeUpdate("INSERT INTO job_match_state (user_id, profile_hash, "
+					+ "score_version, computed_at, refreshed_at) VALUES ('" + userId + "', 'h', 'v', now(), NULL)"))
+					.isInstanceOf(SQLException.class);
+			statement.executeUpdate("INSERT INTO background_tasks (id, kind, dedupe_key) VALUES (gen_random_uuid(), 'K', 'a')");
+			assertThatThrownBy(() -> statement.executeUpdate(
+					"INSERT INTO background_tasks (id, kind, dedupe_key) VALUES (gen_random_uuid(), 'K', 'a')"))
+					.isInstanceOf(SQLException.class);
+			statement.executeUpdate("UPDATE background_tasks SET status = 'RUNNING' WHERE kind = 'K'");
+			statement.executeUpdate("INSERT INTO background_tasks (id, kind, dedupe_key) VALUES (gen_random_uuid(), 'K', 'a')");
+			assertThatThrownBy(() -> statement.executeUpdate("UPDATE background_tasks SET status = 'DONE'"))
+					.isInstanceOf(SQLException.class);
+			statement.executeUpdate("DELETE FROM background_tasks WHERE kind = 'K'");
+		}
 	}
 
 	@Test
@@ -101,8 +132,8 @@ class IdentitySchemaMigrationIT {
 				FROM information_schema.tables
 				WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
 				ORDER BY table_name
-				""")).containsExactly("ai_usage", "application_events", "application_reminders", "applications", "auth_tokens", "candidate_feedback", "candidate_profiles", "companies", "contact_reports",
-					"credit_accounts", "credit_reservations", "credit_transactions", "external_identities", "flyway_schema_history", "ingestion_runs", "ingestion_source_locks", "job_reports", "job_skills", "job_source_audit", "job_source_references", "job_sources", "job_status_history", "jobs", "oidc_link_requests", "outreach_drafts", "product_events",
+				""")).containsExactly("ai_usage", "application_events", "application_reminders", "applications", "auth_tokens", "background_tasks", "candidate_feedback", "candidate_profiles", "companies", "contact_reports",
+					"credit_accounts", "credit_reservations", "credit_transactions", "external_identities", "flyway_schema_history", "hidden_jobs", "ingestion_runs", "ingestion_source_locks", "job_match_state", "job_matches", "job_reports", "job_skills", "job_source_audit", "job_source_references", "job_sources", "job_status_history", "jobs", "oidc_link_requests", "outreach_drafts", "product_events",
 					"public_hiring_contacts", "readiness_dismissals", "readiness_rubrics", "reminder_notifications", "reminder_preferences", "resume_extractions", "resume_storage_cleanup", "resume_upload_intents", "resumes", "saved_jobs", "users");
 	}
 

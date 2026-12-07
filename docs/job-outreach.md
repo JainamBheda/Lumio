@@ -10,7 +10,7 @@ behind it.
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 1 | Matching profile, credit ledger | Built |
-| 2 | Enrichment stored per job, title aliases, scoring `match-v3`, precomputed matches, Apply Jobs page | Planned |
+| 2 | Enrichment stored per job, title aliases, scoring `match-v3`, precomputed matches, Apply Jobs page | Built |
 | 3 | Published contacts only, suppression list, recipient opt-out page | Planned |
 | 4 | Batch drafting with styles, grounding, live progress, credit commit on ready | Planned |
 | 5 | Gmail connection (`gmail.send` only), throttled send queue | Planned |
@@ -60,13 +60,123 @@ Stored, in `candidate_profiles.match_overrides`: only the candidate's changes. T
 Target titles, locations and work modes are profile columns, and onboarding edits the same values. A save publishes
 `common/events/CandidateFactsChanged`. Phase 2 uses it to recompute that candidate's matches.
 
-`CandidateJobsService` scores job cards with `MatchProfileService.candidateFacts`. `CandidateFacts` now carries
-experience months, months per skill, seniority and preferred locations for phase 2's scorer. The current scorer
-(`match-v2`) does not read them yet.
+`CandidateJobsService` scores job cards with `MatchProfileService.candidateFacts`. `CandidateFacts` carries
+experience months, months per skill, seniority and preferred locations, which the `match-v3` scorer reads.
 
 `common/skills/SkillCatalog` grew from 58 to 161 skills (plus aliases). The additions cover data, analytics, ML, DevOps, testing, mobile, design, product and fields common in Indian listings. Short words that are also ordinary English (Spark, Snowflake, Helm, Tally, Unity, Looker, Bootstrap) match only with their exact capitalisation. Job analysis moved to `job-analysis-v3`, so stored requirements are re-indexed on the next backfill.
 
 UI: `/resume` → "Your matching profile" (`components/profile/match-profile-editor.tsx`), shown once the resume is confirmed.
+
+## Apply Jobs (phase 2)
+
+### Each listing is analysed once
+
+`JobRequirementsIndexer` stores the full analysis on the job row and reuses it for every candidate:
+
+- `jobs.analysis` (jsonb) and `analysis_hash`: SHA-256 of the analyser version, title, location, work mode, employment
+  type and description. A sync that brings the same text skips the analysis and leaves `analyzed_at` alone.
+- `analyzed_at` moves only when the analysis changes. Incremental match refreshes read it.
+- Filter columns: `max_experience_years`, `seniority` (`INTERN`, `ENTRY`, `JUNIOR`, `MID`, `SENIOR`, from
+  `jobs/domain/JobLevel`) and `role_family`.
+- `JobLevel` reads the title's level word first, then employment type (internship), then the years asked. "Manager" is
+  not a level. With nothing to go on, the level is left empty.
+- Rows without a stored analysis are filled in by the existing backfill.
+
+### Title aliases
+
+`common/matching/TitleAliases` lets "SDE-2", "Software Development Engineer II", "Backend Developer" and "Software
+Engineer" meet:
+
+- Levels (SDE-1, II, Senior, Intern) and generic words (engineer, specialist, executive) are set aside.
+- Common short forms are expanded: SDE/SWE/MTS → software engineer, SRE → DevOps, SDET → QA, UI/UX → design, ML/AI.
+- Each title gets a family: software, backend, frontend, full stack, mobile, data analyst, data science, data
+  engineering, QA, DevOps, security, embedded, design, product, marketing, sales, HR, finance, operations or support.
+- Related families score partly, for example backend ↔ full stack, data science ↔ data engineering, marketing ↔ sales.
+
+Fit is the better of word coverage and family: 0.8 for the same family, 0.6 for a related one. A listing whose family
+is known and unrelated to every target title is **off target**: it gets no label and stays out of Matches. Changing
+these rules needs a new `JobDescriptionAnalysisService.VERSION` so stored families are rebuilt.
+
+### Scoring `match-v3`
+
+`matching/domain/CompatibilityScorer` keeps the explainable breakdown and the rule that missing information is left
+out (its weight is spread over what is known), not counted against the candidate.
+
+| Dimension | Weight | How |
+| --- | --- | --- |
+| Skills | 35 | Required skills count 1, preferred and mentioned 0.5. Listed skills outside the catalog are matched as words in the listing |
+| Experience | 20 | Meeting the minimum is full marks (0.6 if far above the maximum). Below it, the gap counts against `max(2, minimum)` years |
+| Job title | 25 | Title aliases, above |
+| Education | 10 | The listing's degree requirement, when it states one |
+| Location and work mode | 7 | Preferred locations (with city aliases such as Bengaluru/Bangalore), remote counts as a match |
+| Other preferences | 3 | Employment type |
+
+The score is shown only when skills or title can be compared. Each card also carries three signals:
+
+- **Title:** strong, partial, weak or off target, naming the closest target title.
+- **Experience:** meets, above, close (within a year), below, or not stated, e.g. "Asks for 2–4 years; you have 3
+  years."
+- **Skills:** "X of Y skills the listing names", with matched and missing skills.
+
+Labels (`lumio.matching.labels.*`): **Strong** ≥ 75, **Good** ≥ 55, **Fair** ≥ 35. Below Fair, or off target, a
+listing has no label and appears only in Search, Saved or Hidden.
+
+Eligibility stays separate. With a known number of years, the experience rule now passes when they meet the minimum,
+is unknown within a year of it, and fails otherwise. A failed rule shows as a note on the card and never changes the
+score.
+
+### Precomputed matches
+
+Matches are scored ahead of time and read from `job_matches`, so the page doesn't score thousands of listings per
+request.
+
+- **Full refresh** of one candidate: when their facts, the scorer version or the weights and labels change, or once a
+  day. A matching profile save enqueues it at once (`CandidateFactsChanged`).
+- **Incremental refresh:** listings analysed since the last refresh are scored and labelled ones upserted;
+  listings that dropped below Fair are removed. After a sync the window reaches 10 minutes further back, so a listing
+  committed late is not missed.
+- **After each sync** that created or updated listings, one fan-out task (coalesced over 30 seconds) enqueues a
+  refresh for every candidate active in the last 30 days.
+- Opening the page also checks freshness, so a stale list is refreshed before it is shown.
+- Only labelled matches are stored, at most 2,000 per candidate (lowest scores pruned). Closed, expired and
+  unconfirmed listings are filtered when the list is read.
+- A per-candidate advisory lock means two refreshes never run for the same person at once.
+
+### Background tasks
+
+`common/tasks` is a small queue in Postgres, used for match refreshes now and contact and drafting work later:
+
+- `background_tasks` holds one waiting task per (kind, key); enqueueing the same key again is a no-op.
+- Workers claim due tasks with `FOR UPDATE SKIP LOCKED`, and never run two tasks with the same key at once.
+- Done tasks are deleted. A failure retries after 30 s × 2ⁿ (at most an hour); after the last attempt the task is
+  kept as `FAILED` for 30 days. Only the exception's class name is stored, never its message.
+- A worker that dies loses its lease, and the task runs again.
+- A module adds work by implementing `TaskHandler` (kind, concurrency, lease); `common` never imports a module.
+
+### API
+
+`GET /api/v1/matches` with `tab` (`MATCHES`, `SAVED`, `HIDDEN`), filters `role`, `location`, `workMode`, `posted`
+(1, 7 or 30 days), `level`, and `sort` (`BEST` or `RECENT`, Matches only). Pages use keyset cursors (`cursor`,
+`limit` up to 50). The response carries tab counts under the current filters and a `status` saying whether the
+candidate has skills and target titles, so the page can explain an empty list.
+
+Saved and Hidden are scored when read, so they include closed listings and those below Fair, most recently saved or
+hidden first. Saving a
+hidden listing unhides it; hiding a saved one removes it from Saved.
+
+Also: `POST /matches/refresh`, `PUT`/`DELETE /matches/{jobId}/hidden`, `POST /matches/saved` (up to 50 ids), and
+`GET`/`PUT /profile/me/checklist` for the getting-started checklist.
+
+### UI
+
+- `/jobs` is **Apply Jobs** (`components/matches/`): Matches, Saved and Hidden tabs (`?tab=saved`), filters, infinite
+  scroll, and cards with a match percentage and label, the three signals, skill chips (matched first, then "+N more"),
+  source and freshness, Save, Hide (with undo) and Apply on the employer's page.
+- **Select top N** (5, 10 or 20) selects the best unsaved matches; "Save N" saves them together. Drafting outreach for
+  a selection comes in phase 4.
+- **Get started** checklist: confirm your CV, connect Gmail (phase 5) and write your first three outreach drafts. It
+  can be hidden; the choice is kept on the account.
+- The full search moved to `/jobs/search`. `/jobs/saved` redirects to the Saved tab.
 
 ## Credits
 
@@ -118,9 +228,15 @@ UI:
 | `credit_accounts` | Current balance and plan | Account deletion |
 | `credit_transactions` | Audit trail of every credit change, linked to the draft it paid for | Account deletion |
 | `credit_reservations` | Credits held for work in progress, with the release reason | Account deletion |
+| `job_matches` | Precomputed score, label, eligibility and signals for each labelled listing | The next refresh that drops it, or account deletion |
+| `job_match_state` | Hash of the facts and settings last scored, and when the candidate last opened the page (to pick who gets refreshed after a sync) | Account deletion |
+| `hidden_jobs` | Listings the candidate hid | Unhidden, saved, or account deletion |
+| `candidate_profiles.checklist_dismissed_at` | Whether the getting-started checklist is hidden | Shown again, or account deletion |
+| `background_tasks` | Waiting refreshes, keyed by account id; no profile data | Done, or 30 days after a final failure. Waiting tasks are removed on account deletion |
+| `jobs.analysis` and its columns | The listing's extracted requirements, shared by every candidate | As long as the listing |
 
-All of these rows are deleted with the account (foreign-key cascade) and included in `GET /api/v1/account/export`.
-The transaction reasons are short fixed labels, never draft text.
+All candidate rows are deleted with the account (foreign-key cascade, plus an explicit delete of waiting tasks) and
+included in `GET /api/v1/account/export`. The transaction reasons are short fixed labels, never draft text.
 
 ## Settings
 
@@ -129,12 +245,24 @@ The transaction reasons are short fixed labels, never draft text.
 | `LUMIO_CREDITS_FREE_GRANT` | 15 | Credits granted once to each free account |
 | `LUMIO_CREDITS_HOLD_MINUTES` | 30 | How long a held credit waits before it is handed back |
 | `LUMIO_CREDITS_SWEEP_DELAY_MS` | 60000 | How often expired holds are released |
+| `LUMIO_MATCH_WEIGHT_*` | 35, 20, 10, 25, 7, 3 | Skills, experience, education, title, location, other |
+| `LUMIO_MATCH_LABEL_STRONG`, `_GOOD`, `_FAIR` | 75, 55, 35 | Lowest score for each label |
+| `LUMIO_MATCH_MAX_STORED` | 2000 | Precomputed matches kept per candidate |
+| `LUMIO_MATCH_ACTIVE_DAYS` | 30 | Candidates who opened the page within this many days are refreshed after a sync |
+| `LUMIO_TASK_WORKERS` | 4 | Background task threads; 0 runs nothing in the background (tests drain inline) |
+| `LUMIO_TASK_POLL_MS` | 2000 | How often workers look for due tasks |
+
+Changing a weight or label threshold triggers a full refresh for each candidate the next time they are scored.
 
 ## Tests
 
-- Backend unit tests: `ExperienceCalculatorTest`, `AchievementExtractorTest`, `CreditRulesTest`.
+- Backend unit tests: `ExperienceCalculatorTest`, `AchievementExtractorTest`, `CreditRulesTest`, `TitleAliasesTest`,
+  `CompatibilityScorerV3Test`, `JobLevelTest`.
 - Backend integration tests (Testcontainers):
   - `CreditLedgerIT`: concurrency, idempotency, expiry, deletion, endpoints.
   - `MatchProfileApiIT`: derivation, saving only changes, validation, use in matching.
-  - `IdentitySchemaMigrationIT`: V19 constraints.
-- Frontend: `tests/credits-api.test.ts` and `tests/match-profile.test.ts`.
+  - `TaskQueueIT`: dedupe, retries and backoff, final failure, lapsed leases, one task per key at a time.
+  - `MatchPrecomputeIT`: ranking and off-target exclusion, cursors, full vs incremental vs current, profile change
+    queues a refresh, saved and hidden, filters, owner isolation, fan-out, analysis hash skip, checklist.
+  - `IdentitySchemaMigrationIT`: V19 and V20 constraints.
+- Frontend: `tests/credits-api.test.ts`, `tests/match-profile.test.ts` and `tests/matches-api.test.ts`.

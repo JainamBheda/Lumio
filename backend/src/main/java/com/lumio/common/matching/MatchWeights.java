@@ -11,6 +11,6 @@ public record MatchWeights(int skills, int experience, int education, int role, 
 	}
 
 	public static MatchWeights defaults() {
-		return new MatchWeights(35, 20, 15, 15, 10, 5);
+		return new MatchWeights(35, 20, 10, 25, 7, 3);
 	}
 }

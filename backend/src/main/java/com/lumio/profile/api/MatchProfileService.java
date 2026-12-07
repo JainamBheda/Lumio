@@ -148,10 +148,34 @@ public class MatchProfileService {
 		return view(profile, resume, overrides);
 	}
 
+	/** The server-side part of the getting-started checklist on Apply Jobs. */
+	public record Checklist(boolean resumeConfirmed, boolean dismissed) { }
+
+	@Transactional(readOnly = true)
+	public Checklist checklist(String email) {
+		UUID owner = identity.requireUserId(email);
+		CandidateProfileEntity profile = profiles.findById(owner).orElseGet(() -> new CandidateProfileEntity(owner));
+		return new Checklist(resume(profile).confirmed(), profile.checklistDismissedAt() != null);
+	}
+
+	@Transactional
+	public Checklist dismissChecklist(String email, boolean dismissed) {
+		UUID owner = identity.requireUserId(email);
+		CandidateProfileEntity profile = profiles.findById(owner).orElseGet(() -> new CandidateProfileEntity(owner));
+		profile.checklistDismissedAt(dismissed ? clock.instant() : null);
+		profiles.save(profile);
+		return new Checklist(resume(profile).confirmed(), dismissed);
+	}
+
 	/** What matching compares with a listing: the onboarding profile, confirmed facts and the candidate's changes. */
 	@Transactional(readOnly = true)
 	public CandidateFacts candidateFacts(String email) {
-		UUID owner = identity.requireUserId(email);
+		return candidateFacts(identity.requireUserId(email));
+	}
+
+	/** The same, by account id, for background work that has no signed-in request. */
+	@Transactional(readOnly = true)
+	public CandidateFacts candidateFacts(UUID owner) {
 		CandidateProfileEntity profile = profiles.findById(owner).orElseGet(() -> new CandidateProfileEntity(owner));
 		Resume resume = resume(profile);
 		MatchOverrides overrides = overrides(profile);

@@ -77,7 +77,7 @@ export function JobBrowser() {
 
   return (
     <div className="space-y-5">
-      <PageHeader eyebrow="Job discovery" title="Jobs" description="Every listing keeps its source and when it was last checked. You apply on the employer's own page." actions={<Button asChild variant="outline"><Link href="/jobs/saved">Saved jobs</Link></Button>} />
+      <PageHeader eyebrow="Apply Jobs" title="Search all jobs" description="Every listing, including those outside your match range. Each keeps its source and when it was last checked. You apply on the employer's own page." actions={<><Button asChild variant="outline"><Link href="/jobs">Your matches</Link></Button><Button asChild variant="outline"><Link href="/jobs?tab=saved">Saved jobs</Link></Button></>} />
 
       <section aria-label="Search and filters" className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">

@@ -9,8 +9,8 @@ Each module is a package under `com.lumio`. Product behavior stays in its owning
 | credits | Credit balance, ledger and reservations (reserve, commit, release) for metered work |
 | resume | Private resume files and extracted fields |
 | company | Canonical companies and verified public hiring contacts with evidence |
-| jobs | Permitted ATS listings, private candidate-submitted links, provenance, freshness, search, saved jobs, and deterministic description analysis |
-| matching | Deterministic eligibility and explainable compatibility estimates |
+| jobs | Permitted ATS listings, private candidate-submitted links, provenance, freshness, search, saved and hidden jobs, deterministic description analysis stored per listing, and precomputed Apply Jobs matches |
+| matching | Deterministic eligibility, explainable compatibility estimates (`match-v3`) and match labels |
 | outreach | Gemini generated, editable drafts that the candidate sends manually |
 | applications | Candidate-owned stages and history |
 | reminders | Candidate-owned in-app follow-up reminders |
@@ -18,7 +18,7 @@ Each module is a package under `com.lumio`. Product behavior stays in its owning
 | metrics | Candidate-private product-use totals |
 | ai | Provider abstraction, consent checks, quotas, token and cost tracking |
 | admin | Allowlist-protected source operations and aggregate beta metrics |
-| common | Shared web and infrastructure types |
+| common | Shared web and infrastructure types, matching inputs and outputs (including title aliases), cross-module events, and the background task queue (`common/tasks`: modules implement `TaskHandler`) |
 
 ## Package layout
 

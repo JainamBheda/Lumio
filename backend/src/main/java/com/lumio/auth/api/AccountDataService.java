@@ -50,6 +50,9 @@ public class AccountDataService {
 		SECTIONS.put("credits", "SELECT plan, balance, created_at, updated_at FROM credit_accounts WHERE user_id=?");
 		SECTIONS.put("creditHistory", "SELECT delta, kind, reason, draft_id, created_at FROM credit_transactions WHERE user_id=?");
 		SECTIONS.put("creditHolds", "SELECT draft_id, reason, status, expires_at, created_at, settled_at, release_reason FROM credit_reservations WHERE user_id=?");
+		SECTIONS.put("hiddenJobs", "SELECT h.job_id, j.title, j.source_url, h.created_at FROM hidden_jobs h JOIN jobs j ON j.id=h.job_id WHERE h.user_id=?");
+		SECTIONS.put("jobMatches", "SELECT m.job_id, j.title, m.score, m.label, m.eligibility, m.summary, m.score_version, m.computed_at FROM job_matches m JOIN jobs j ON j.id=m.job_id WHERE m.user_id=?");
+		SECTIONS.put("matchState", "SELECT score_version, computed_at, refreshed_at, viewed_at FROM job_match_state WHERE user_id=?");
 	}
 
 	private final JdbcTemplate jdbc;
@@ -106,6 +109,9 @@ public class AccountDataService {
 		jdbc.update("UPDATE job_reports SET note=NULL WHERE user_id=?", id);
 		jdbc.update("UPDATE contact_reports SET note=NULL WHERE user_id=?", id);
 		jdbc.update("UPDATE job_source_audit SET actor='deleted account' WHERE actor=?", user.email());
+		// Waiting background work for this account (match refreshes are keyed by account id). Matches, match state
+		// and hidden listings go with the account row.
+		jdbc.update("DELETE FROM background_tasks WHERE dedupe_key=? AND status<>'RUNNING'", id.toString());
 		jdbc.update("DELETE FROM users WHERE id=?", id);
 		sessions.revokeAll(user.email());
 	}

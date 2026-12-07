@@ -1,4 +1,13 @@
-import type { Metadata } from "next";
-import { JobBrowser } from "@/components/jobs/job-browser";
-export const metadata: Metadata = { title: "Jobs" };
-export default function JobsPage(){return <JobBrowser/>;}
+import { Suspense } from "react";
+
+import { LoadingPanel } from "@/components/common/loading-panel";
+import { ApplyJobs } from "@/components/matches/apply-jobs";
+
+/** Apply Jobs: the tab is read from the address bar, so the list renders in the browser inside Suspense. */
+export default function ApplyJobsPage() {
+  return (
+    <Suspense fallback={<LoadingPanel />}>
+      <ApplyJobs />
+    </Suspense>
+  );
+}

@@ -24,6 +24,7 @@ import com.lumio.common.error.ApiException;
 import com.lumio.common.error.ErrorCodes;
 import com.lumio.company.api.CompanyDirectoryService;
 import com.lumio.jobs.api.IngestionOperations;
+import com.lumio.jobs.api.MatchRefreshService;
 import com.lumio.jobs.domain.JobSourceType;
 import com.lumio.jobs.domain.SourceHealthRules;
 
@@ -45,6 +46,7 @@ public class IngestionRunService implements IngestionOperations {
 	private final JobSourceRepository sources;
 	private final CompanyDirectoryService companies;
 	private final JobIngestionService ingestion;
+	private final MatchRefreshService matchRefresh;
 	private final MeterRegistry metrics;
 	private final String configuredSources;
 	private final int maxRetries;
@@ -57,12 +59,12 @@ public class IngestionRunService implements IngestionOperations {
 	private final Set<UUID> activeRuns = ConcurrentHashMap.newKeySet();
 
 	public IngestionRunService(JdbcTemplate jdbc, JobSourceRepository sources, CompanyDirectoryService companies,
-			JobIngestionService ingestion, MeterRegistry metrics,
+			JobIngestionService ingestion, MatchRefreshService matchRefresh, MeterRegistry metrics,
 			@Value("${lumio.jobs.sources:}") String configuredSources,
 			@Value("${lumio.jobs.max-retries:3}") int maxRetries,
 			@Value("${lumio.jobs.lock-seconds:300}") long lockSeconds,
 			@Value("${lumio.jobs.sync-concurrency:3}") int concurrency) {
-		this.jdbc=jdbc; this.sources=sources; this.companies=companies; this.ingestion=ingestion; this.metrics=metrics;
+		this.jdbc=jdbc; this.sources=sources; this.companies=companies; this.ingestion=ingestion; this.matchRefresh=matchRefresh; this.metrics=metrics;
 		this.configuredSources=configuredSources; this.maxRetries=Math.max(0,maxRetries); this.lockSeconds=Math.max(60,lockSeconds);
 		this.workers = concurrency <= 0 ? null : Executors.newFixedThreadPool(Math.min(concurrency, 16), workerThreads());
 	}
@@ -226,6 +228,8 @@ public class IngestionRunService implements IngestionOperations {
 			metrics.counter("lumio.ingestion.attempts", "status",status).increment(); metrics.counter("lumio.ingestion.runs", "status",status).increment(); metrics.timer("lumio.ingestion.source.latency").record(Duration.ofMillis(duration)); metrics.summary("lumio.ingestion.run.duration").record(duration);
 			if (failed) log.warn("Job source sync failed (sourceId={}, source={}, provider={}, trigger={}, failure={}, retryAt={}, durationMs={})", run.sourceId(), run.sourceName(), run.provider(), run.trigger(), result.error(), nextRetry, duration);
 			else log.info("Job source sync completed (sourceId={}, source={}, provider={}, trigger={}, fetched={}, created={}, updated={}, closed={}, skipped={}, durationMs={})", run.sourceId(), run.sourceName(), run.provider(), run.trigger(), result.discovered(), result.created(), result.updated(), result.closed(), result.skipped(), duration);
+			// Candidates' stored matches pick up new and changed listings; if this is missed, the daily full refresh covers it.
+			if (!failed && result.created()+result.updated()>0) matchRefresh.jobsChanged();
 		}
 		catch (RuntimeException exception) {
 			// Recording the outcome failed (for example the database went away). The lease expiry check closes the run later.

@@ -135,7 +135,7 @@ export function MatchProfileEditor() {
   }
 
   return (
-    <Card>
+    <Card id="matching-profile" className="scroll-mt-20">
       <CardHeader>
         <CardTitle>Your matching profile</CardTitle>
         <CardDescription>

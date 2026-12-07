@@ -18,7 +18,7 @@ public class JobCatalogService {
 	public JobResponses.JobDetail get(UUID id, UUID owner) {
 		JobEntity job=jobs.findVisibleById(id, owner).orElseThrow(JobCatalogService::notFound);
 		var source=sources.findById(job.sourceId()).orElseThrow(JobCatalogService::notFound);
-		var none=com.lumio.common.matching.MatchAssessment.unavailable("match-v2");
+		var none=com.lumio.common.matching.MatchAssessment.unavailable("match-v3");
 		var card=new JobResponses.JobCard(job.id(), job.title(), companies.name(job.companyId()), job.location(), job.workMode(), job.employmentType(),
 			source.provider().name(), job.sourceUrl(), job.applyUrl(), job.publishedAt(), job.firstSeenAt(), job.lastVerifiedAt(), job.status(), false,
 			none.eligibility(), none.score(), none.explanation(), none.matchedSkills(), none.missingSkills(),

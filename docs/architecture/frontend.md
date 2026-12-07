@@ -10,7 +10,10 @@ email/password identity forms, candidate onboarding, private resume management, 
 | --- | --- |
 | `/` | Responsive marketing page |
 | `/dashboard` | Workspace overview placeholder |
-| `/jobs` | Search, filters, source provenance, freshness, and match details |
+| `/jobs` | Apply Jobs: precomputed matches with Matches, Saved and Hidden tabs (`?tab=saved`), filters, select top N, and the getting-started checklist |
+| `/jobs/search` | Search every listing, with filters, source provenance, freshness and match details; add a job found elsewhere |
+| `/jobs/saved` | Redirects to `/jobs?tab=saved` |
+| `/jobs/[id]` | One listing with its fit overview |
 | `/resume` | Private resume upload, replacement, download, and delete; the matching profile editor once the resume is confirmed |
 | `/applications` | Candidate-owned application stages and history |
 | `/outreach` | Consent-gated Gemini drafts for manual review |

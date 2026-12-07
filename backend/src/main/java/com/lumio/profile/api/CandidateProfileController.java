@@ -71,4 +71,19 @@ public final class CandidateProfileController {
 			@Valid @RequestBody MatchProfileService.SaveRequest request) {
 		return matchProfiles.save(principal == null ? null : principal.getUsername(), request);
 	}
+
+	@GetMapping("/checklist")
+	@Operation(summary = "Get the getting-started checklist state")
+	public MatchProfileService.Checklist checklist(@AuthenticationPrincipal UserDetails principal) {
+		return matchProfiles.checklist(principal == null ? null : principal.getUsername());
+	}
+
+	public record ChecklistRequest(boolean dismissed) { }
+
+	@PutMapping("/checklist")
+	@Operation(summary = "Hide or show the getting-started checklist")
+	public MatchProfileService.Checklist saveChecklist(@AuthenticationPrincipal UserDetails principal,
+			@RequestBody ChecklistRequest request) {
+		return matchProfiles.dismissChecklist(principal == null ? null : principal.getUsername(), request.dismissed());
+	}
 }

@@ -46,6 +46,15 @@ V9 adds company and source-board configuration, normalized jobs, private saved j
 - `candidate_profiles.preferred_locations text[]` and `match_overrides jsonb` hold the candidate's own changes to the matching profile (added and removed skills, years, level, hidden and added achievements). Values derived from the resume are never stored here.
 - `credit_accounts` (one row per user, `balance >= 0`), `credit_transactions` (an append-only ledger; every change carries a unique `idempotency_key`) and `credit_reservations` (credits held for work in progress, `RESERVED` → `COMMITTED` or `RELEASED`, with `expires_at`). All three cascade on account deletion and are included in the account export. The ledger sum always equals the balance.
 
+`V20__apply_jobs_matches.sql`:
+
+- `jobs` gains `analysis jsonb`, `analysis_hash`, `analyzed_at` (indexed for active listings), `max_experience_years`, `seniority` (`INTERN`, `ENTRY`, `JUNIOR`, `MID`, `SENIOR`) and `role_family`. Each listing is analysed once and shared by every candidate.
+- `background_tasks`: a Postgres work queue (`PENDING`, `RUNNING`, `FAILED`) with one pending row per `(kind, dedupe_key)`, `run_after`, attempts and a lease (`locked_until`). Only exception class names are stored in `last_error`.
+- `job_matches`: precomputed `score` (0–100), `label` (`STRONG`, `GOOD`, `FAIR`), eligibility and `summary` jsonb per `(user_id, job_id)`, indexed by `(user_id, score DESC, job_id)` for keyset paging.
+- `job_match_state`: per candidate, the hash of facts and settings last scored, scorer version, last full and last refresh, and `viewed_at`.
+- `hidden_jobs`: listings a candidate hid. `candidate_profiles.checklist_dismissed_at` hides the getting-started checklist.
+- The candidate tables cascade on account deletion and are in the export; waiting tasks for the account are deleted with it.
+
 ## Creating a migration
 
 1. Add `backend/src/main/resources/db/migration/V<n>__short_snake_case_description.sql`, using the next integer after the highest committed version. For example, `V3__resume_documents.sql`.
