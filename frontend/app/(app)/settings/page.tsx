@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Suspense } from "react";
 
 import { AccountData } from "@/components/app/account-data";
+import { EmailStyleSettings } from "@/components/app/email-style-settings";
 import { PlanCard } from "@/components/app/plan-card";
 import { ReminderSettings } from "@/components/app/reminder-settings";
 import { GoogleLinkCard } from "@/components/auth/google-link-card";
@@ -26,7 +27,7 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
       <PageHeader
         eyebrow="Account"
         title="Settings"
-        description="Your profile, plan and credits, sign-in methods and reminders."
+        description="Your profile, plan and credits, email style, sign-in methods and reminders."
       />
 
       <Suspense fallback={null}>
@@ -44,6 +45,7 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
         </CardContent>
       </Card>
       <PlanCard />
+      <EmailStyleSettings />
       <GoogleLinkCard />
       <ReminderSettings />
       <AccountData />

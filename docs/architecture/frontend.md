@@ -10,14 +10,14 @@ email/password identity forms, candidate onboarding, private resume management, 
 | --- | --- |
 | `/` | Responsive marketing page |
 | `/dashboard` | Workspace overview placeholder |
-| `/jobs` | Apply Jobs: precomputed matches with Matches, Saved and Hidden tabs (`?tab=saved`), filters, select top N, and the getting-started checklist |
+| `/jobs` | Apply Jobs: precomputed matches with Matches, Saved and Hidden tabs (`?tab=saved`), filters, select top N, "Draft outreach for N" with the style picker, and the getting-started checklist |
 | `/jobs/search` | Search every listing, with filters, source provenance, freshness and match details; add a job found elsewhere |
 | `/jobs/saved` | Redirects to `/jobs?tab=saved` |
 | `/jobs/[id]` | One listing with its fit overview |
 | `/resume` | Private resume upload, replacement, download, and delete; the matching profile editor once the resume is confirmed |
 | `/applications` | Candidate-owned application stages and history |
-| `/outreach` | Consent-gated Gemini drafts for manual review |
-| `/settings` | Profile link, plan and credits (`#plan`), Google linking, reminders, account data |
+| `/outreach` | Styled emails with filter chips (`?filter=READY`, `NEEDS_YOU`, `IN_PROGRESS`, `CLOSED`), live progress from `GET /api/v1/outreach/stream` (`EventSource` with credentials, `lib/outreach-api.ts`), the address and where it was published, edit, rewrite, copy, open in the mail app and mark as sent; older draft types under "Write something else" |
+| `/settings` | Profile link, plan and credits (`#plan`), email style, Google linking, reminders, account data |
 | `/register` | Create an account and sign in |
 | `/login` | Start a server-side session |
 | `/forgot-password` | Request reset instructions |

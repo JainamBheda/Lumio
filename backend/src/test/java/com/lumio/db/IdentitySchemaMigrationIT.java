@@ -54,7 +54,61 @@ class IdentitySchemaMigrationIT {
 				WHERE success = true
 				ORDER BY installed_rank
 				""")).contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17",
-						"18", "19", "20", "21");
+						"18", "19", "20", "21", "22");
+	}
+
+	@Test
+	void styledDraftsKeepTheirStateAndACompleteCopyOfTheirRecipient() throws SQLException {
+		assertThat(columns("outreach_drafts").keySet()).contains("status", "status_changed_at", "style", "batch_id",
+				"reservation_id", "contact_id", "recipient_email", "recipient_hash", "recipient_name", "recipient_role",
+				"recipient_source", "recipient_source_url", "recipient_confidence", "error_code", "notice", "rewrite_count",
+				"ready_at", "sent_at");
+		assertThat(indexNames("outreach_drafts")).contains("outreach_drafts_one_email_per_job",
+				"idx_outreach_drafts_in_progress", "idx_outreach_drafts_recipient");
+		assertThat(columns("candidate_profiles").keySet()).contains("outreach_style");
+		assertThat(columns("ai_usage").keySet()).contains("cached_input_tokens");
+		try (Connection connection = openConnection(); Statement statement = connection.createStatement()) {
+			UUID userId = UUID.randomUUID();
+			UUID company = UUID.randomUUID();
+			UUID source = UUID.randomUUID();
+			UUID job = UUID.randomUUID();
+			insertUser(connection, userId, "drafts-" + userId + "@example.com");
+			statement.executeUpdate("INSERT INTO companies (id, name, normalized_name) VALUES ('" + company + "', 'Drafts Co', "
+					+ "'drafts co " + company + "')");
+			statement.executeUpdate("INSERT INTO job_sources (id, company_id, provider, board_id, enabled) VALUES ('" + source
+					+ "', '" + company + "', 'LEVER', 'drafts-" + source + "', false)");
+			statement.executeUpdate("INSERT INTO jobs (id, company_id, source_id, external_id, title, description, apply_url, "
+					+ "source_url, normalized_title, normalized_company, normalized_location, normalized_description) VALUES ('"
+					+ job + "', '" + company + "', '" + source + "', 'x', 'T', 'D', 'https://a.example', 'https://a.example', "
+					+ "'t', 'c', '', 'd')");
+			String draft = "INSERT INTO outreach_drafts (id, user_id, job_id, draft_type, content, style, status, recipient_email, "
+					+ "recipient_hash, recipient_source) VALUES (gen_random_uuid(), '" + userId + "', '" + job + "', 'EMAIL', 'x', %s, "
+					+ "'%s', %s, %s, %s)";
+			String hash = "'" + "a".repeat(64) + "'";
+			// A ready styled email has someone to go to; the copy of the address is complete and lower-cased.
+			assertThatThrownBy(() -> statement.executeUpdate(draft.formatted("'GAP_PROOF'", "READY", "NULL", "NULL", "NULL")))
+					.isInstanceOf(SQLException.class);
+			assertThatThrownBy(() -> statement.executeUpdate(draft.formatted("'GAP_PROOF'", "READY", "'a@b.example'", "NULL",
+					"'CANDIDATE'"))).isInstanceOf(SQLException.class);
+			assertThatThrownBy(() -> statement.executeUpdate(draft.formatted("'GAP_PROOF'", "READY", "'A@b.example'", hash,
+					"'CANDIDATE'"))).isInstanceOf(SQLException.class);
+			assertThatThrownBy(() -> statement.executeUpdate(draft.formatted("'LETTER'", "QUEUED", "NULL", "NULL", "NULL")))
+					.isInstanceOf(SQLException.class);
+			statement.executeUpdate(draft.formatted("'GAP_PROOF'", "READY", "'a@b.example'", hash, "'CANDIDATE'"));
+			// One styled email per listing; drafts written on request are not limited.
+			assertThatThrownBy(() -> statement.executeUpdate(draft.formatted("'FOUR_LINES'", "QUEUED", "NULL", "NULL", "NULL")))
+					.isInstanceOf(SQLException.class);
+			statement.executeUpdate(draft.formatted("NULL", "READY", "NULL", "NULL", "NULL"));
+			statement.executeUpdate(draft.formatted("NULL", "READY", "NULL", "NULL", "NULL"));
+			// A sent email may lose its recipient when the person asks for their data to be deleted.
+			statement.executeUpdate("UPDATE outreach_drafts SET status = 'SENT' WHERE style IS NOT NULL");
+			statement.executeUpdate("UPDATE outreach_drafts SET recipient_email = NULL, recipient_hash = NULL, "
+					+ "recipient_source = NULL WHERE style IS NOT NULL");
+			statement.executeUpdate("DELETE FROM outreach_drafts WHERE user_id = '" + userId + "'");
+			statement.executeUpdate("DELETE FROM jobs WHERE id = '" + job + "'");
+			statement.executeUpdate("DELETE FROM job_sources WHERE id = '" + source + "'");
+			statement.executeUpdate("DELETE FROM companies WHERE id = '" + company + "'");
+		}
 	}
 
 	@Test

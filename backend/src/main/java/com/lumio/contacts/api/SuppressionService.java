@@ -1,9 +1,11 @@
 package com.lumio.contacts.api;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.lumio.common.events.AddressSuppressed;
 import com.lumio.common.events.ContactAddressRemoved;
 import com.lumio.common.privacy.EmailHash;
 import com.lumio.contacts.infrastructure.ContactStore;
@@ -21,9 +23,11 @@ public class SuppressionService {
 	}
 
 	private final ContactStore store;
+	private final ApplicationEventPublisher events;
 
-	public SuppressionService(ContactStore store) {
+	public SuppressionService(ContactStore store, ApplicationEventPublisher events) {
 		this.store = store;
+		this.events = events;
 	}
 
 	@Transactional(readOnly = true)
@@ -34,9 +38,20 @@ public class SuppressionService {
 	/** Suppresses an address by its hash; returns how many discovered contacts were deleted. */
 	@Transactional
 	public int suppressHash(String emailHash, Reason reason) {
+		return suppressHash(emailHash, reason, false);
+	}
+
+	/**
+	 * Suppresses an address by its hash. Other modules hear of it in the same transaction ({@link AddressSuppressed}):
+	 * unsent drafts stop using the address, and with {@code erase} every copy of it is removed.
+	 */
+	@Transactional
+	public int suppressHash(String emailHash, Reason reason, boolean erase) {
 		if (!EmailHash.valid(emailHash)) throw new IllegalArgumentException("Not an address hash");
 		store.suppress(emailHash, reason.name());
-		return store.deleteByHash(emailHash);
+		int deleted = store.deleteByHash(emailHash);
+		events.publishEvent(new AddressSuppressed(emailHash, erase));
+		return deleted;
 	}
 
 	@Transactional

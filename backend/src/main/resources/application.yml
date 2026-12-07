@@ -160,8 +160,19 @@ lumio:
     # A site where an address was found is read again after this many days; one with nothing, after the second.
     site-fresh-days: ${LUMIO_CONTACTS_SITE_FRESH_DAYS:90}
     site-empty-days: ${LUMIO_CONTACTS_SITE_EMPTY_DAYS:30}
+  outreach:
+    # Listings one "Draft outreach" request may cover; one credit is held for each draft queued.
+    batch-max: ${LUMIO_OUTREACH_BATCH_MAX:20}
+    # Rewrites of one styled email that cost nothing; each later rewrite costs a credit.
+    free-rewrites: ${LUMIO_OUTREACH_FREE_REWRITES:3}
+    # How long a queued draft holds its credit (renewed at each step), and when a draft that stopped moving fails.
+    hold-minutes: ${LUMIO_OUTREACH_HOLD_MINUTES:120}
+    stuck-minutes: ${LUMIO_OUTREACH_STUCK_MINUTES:15}
+    sweep-delay-ms: ${LUMIO_OUTREACH_SWEEP_DELAY_MS:60000}
+    # Comment lines on the live progress stream, so proxies keep it open.
+    heartbeat-ms: ${LUMIO_OUTREACH_HEARTBEAT_MS:25000}
   tasks:
-    # Background work (match refreshes now; contact finding and drafting later). 0 workers runs tasks on the poller.
+    # Background work: match refreshes, contact finding and drafting. 0 workers runs tasks on the poller.
     workers: ${LUMIO_TASK_WORKERS:4}
     poll-ms: ${LUMIO_TASK_POLL_MS:2000}
   credits:

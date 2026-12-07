@@ -1,0 +1,266 @@
+import { api } from "./api-client.ts";
+import { apiBaseUrl } from "./auth-api.ts";
+
+export type EmailStyleId = "GAP_PROOF" | "STRAIGHT_PITCH" | "FIELD_NOTE" | "THREE_WINS" | "FOUR_LINES";
+export type DraftStatus = "QUEUED" | "FINDING_CONTACT" | "DRAFTING" | "READY" | "NEEDS_USER" | "FAILED" | "SENT" | "CLOSED";
+export type DraftGroup = "IN_PROGRESS" | "READY" | "NEEDS_YOU" | "CLOSED";
+export type RecipientSource = "JOB_POSTING" | "COMPANY_SITE" | "OPERATOR" | "CANDIDATE";
+
+/** Who a styled email goes to. `confidence` is Lumio's estimate (0–1), null for an address the candidate added. */
+export type Recipient = {
+  email: string; name: string | null; role: string | null; source: RecipientSource; sourceUrl: string | null;
+  confidence: number | null;
+};
+
+/**
+ * A draft. Styled emails (`style` set) move through `status`; `footer` is the text Lumio adds below the email when it
+ * is sent, and can't be edited. Drafts written on request (cover letter, note…) have no style and are always READY.
+ */
+export type OutreachDraft = {
+  id: string; jobId: string; jobTitle: string; company: string; draftType: string; style: EmailStyleId | null;
+  status: DraftStatus; group: DraftGroup; subject: string | null; content: string; footer: string | null;
+  recipient: Recipient | null; generator: "AI" | "TEMPLATE"; version: number; createdAt: string; updatedAt: string;
+  aiModel: string; promptVersion: string; notice: string | null; errorCode: string | null; freeRewritesLeft: number;
+  readyAt: string | null; sentAt: string | null;
+};
+
+export type SkipReason = "ALREADY_DRAFTED" | "NO_CREDITS" | "UNAVAILABLE";
+export type Batch = { batchId: string; queued: { jobId: string; draftId: string }[]; skipped: { jobId: string; reason: SkipReason }[] };
+export type StyleInfo = { id: EmailStyleId; label: string; minWords: number; maxWords: number };
+export type Styles = { chosen: EmailStyleId | null; styles: StyleInfo[] };
+
+/** Lumio's own description of each style, shown in the picker. */
+export const STYLE_COPY: Record<EmailStyleId, { label: string; summary: string; example: string }> = {
+  GAP_PROOF: {
+    label: "Gap & proof",
+    summary: "Names one thing the listing needs and answers it with a result from your CV.",
+    example: "Your listing asks for Java and SQL. At my internship, I cut report time by 30%…",
+  },
+  STRAIGHT_PITCH: {
+    label: "Straight pitch",
+    summary: "Says plainly who you are, your best results and the skills that fit.",
+    example: "I'm writing to apply for the Data Analyst role. I'm a B.Sc graduate…",
+  },
+  FIELD_NOTE: {
+    label: "Field note",
+    summary: "Opens with something the listing says about the team, then a matching story of yours.",
+    example: "Your listing says: “We run diagnostic labs in small towns.” That caught my attention…",
+  },
+  THREE_WINS: {
+    label: "Three wins",
+    summary: "A short opening, three results as bullet points, and a one-line ask.",
+    example: "Three things I'd bring:\n- …\n- …\n- …",
+  },
+  FOUR_LINES: {
+    label: "Four lines",
+    summary: "Three or four sentences: the role, who you are, your strongest result, a short ask.",
+    example: "I'd like to apply for the Graduate Trainee role. I'm a BCA graduate…",
+  },
+};
+
+export const STYLE_ORDER: EmailStyleId[] = ["GAP_PROOF", "STRAIGHT_PITCH", "FIELD_NOTE", "THREE_WINS", "FOUR_LINES"];
+
+const json = (body: unknown) => JSON.stringify(body);
+
+export const listDrafts = () => api<OutreachDraft[]>("/outreach/drafts");
+export const queueDrafts = (jobIds: string[], style: EmailStyleId, useAi: boolean, consent: boolean) =>
+  api<Batch>("/outreach/batches", { method: "POST", body: json({ jobIds, style, useAi, consent }) });
+export const saveDraftText = (id: string, content: string, subject: string | null) =>
+  api<OutreachDraft>(`/outreach/drafts/${encodeURIComponent(id)}`, { method: "PUT", body: json({ content, subject }) });
+export const setRecipient = (id: string, email: string, name: string) =>
+  api<OutreachDraft>(`/outreach/drafts/${encodeURIComponent(id)}/recipient`, {
+    method: "PUT", body: json({ email: email.trim(), name: name.trim() || null }),
+  });
+export const rewriteDraft = (id: string, style: EmailStyleId | null, useAi: boolean, consent: boolean) =>
+  api<OutreachDraft>(`/outreach/drafts/${encodeURIComponent(id)}/rewrite`, { method: "POST", body: json({ style, useAi, consent }) });
+export const retryDraft = (id: string) => api<OutreachDraft>(`/outreach/drafts/${encodeURIComponent(id)}/retry`, { method: "POST" });
+export const markDraftSent = (id: string) => api<OutreachDraft>(`/outreach/drafts/${encodeURIComponent(id)}/sent`, { method: "POST" });
+export const closeDraft = (id: string) => api<OutreachDraft>(`/outreach/drafts/${encodeURIComponent(id)}/close`, { method: "POST" });
+export const removeDraft = (id: string) => api<void>(`/outreach/drafts/${encodeURIComponent(id)}`, { method: "DELETE" });
+export const getStyles = () => api<Styles>("/outreach/style");
+export const saveStyle = (style: EmailStyleId) => api<Styles>("/outreach/style", { method: "PUT", body: json({ style }) });
+
+export type DraftFilter = "ALL" | DraftGroup;
+export const FILTERS: { filter: DraftFilter; label: string }[] = [
+  { filter: "ALL", label: "All" },
+  { filter: "READY", label: "Ready" },
+  { filter: "NEEDS_YOU", label: "Needs you" },
+  { filter: "IN_PROGRESS", label: "In progress" },
+  { filter: "CLOSED", label: "Closed" },
+];
+
+export function filterFromParam(value: string | null): DraftFilter {
+  return FILTERS.some((entry) => entry.filter === value) ? (value as DraftFilter) : "ALL";
+}
+
+export function inFilter(draft: Pick<OutreachDraft, "group">, filter: DraftFilter): boolean {
+  return filter === "ALL" || draft.group === filter;
+}
+
+export function filterCounts(drafts: Pick<OutreachDraft, "group">[]): Record<DraftFilter, number> {
+  const counts: Record<DraftFilter, number> = { ALL: drafts.length, READY: 0, NEEDS_YOU: 0, IN_PROGRESS: 0, CLOSED: 0 };
+  for (const draft of drafts) counts[draft.group] += 1;
+  return counts;
+}
+
+/** Puts a changed draft in the list (replacing an older copy, never a newer one), most recently changed first. */
+export function upsertDraft(drafts: OutreachDraft[], draft: OutreachDraft): OutreachDraft[] {
+  const existing = drafts.find((item) => item.id === draft.id);
+  if (existing && Date.parse(existing.updatedAt) > Date.parse(draft.updatedAt)) return drafts;
+  return [draft, ...drafts.filter((item) => item.id !== draft.id)]
+    .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+}
+
+/** Text the model has written so far, by draft. A reset clears it (the model is starting again). */
+export function applyDelta(live: Record<string, string>, delta: { id: string; text: string; reset: boolean }) {
+  if (delta.reset) {
+    const next = { ...live };
+    delete next[delta.id];
+    return next;
+  }
+  return { ...live, [delta.id]: (live[delta.id] ?? "") + delta.text };
+}
+
+/** What a draft in progress is doing, in words. */
+export function progressText(draft: Pick<OutreachDraft, "status" | "company">): string {
+  switch (draft.status) {
+    case "QUEUED": return "Waiting to start…";
+    case "FINDING_CONTACT": return `Looking for a published hiring address at ${draft.company}…`;
+    case "DRAFTING": return "Writing your email…";
+    default: return "";
+  }
+}
+
+/** Where an address came from. Lumio never calls an address verified. */
+export const SOURCE_TEXT: Record<RecipientSource, string> = {
+  JOB_POSTING: "Published in the job listing",
+  COMPANY_SITE: "Published on the employer's website",
+  OPERATOR: "Checked by the Lumio team",
+  CANDIDATE: "Added by you",
+};
+
+export function confidenceText(confidence: number | null): string | null {
+  if (confidence === null || Number.isNaN(confidence)) return null;
+  return `${Math.round(Math.max(0, Math.min(1, confidence)) * 100)}% confidence (an estimate, not a check that it works)`;
+}
+
+export const SKIP_TEXT: Record<SkipReason, string> = {
+  ALREADY_DRAFTED: "already has an email",
+  NO_CREDITS: "not enough credits",
+  UNAVAILABLE: "listing unavailable",
+};
+
+/** Most listings drafted in one go (the server's `lumio.outreach.batch-max`). */
+export const BATCH_MAX = 20;
+
+/**
+ * The model's text so far, for showing while it writes. Lumio fills in the greeting itself, so the model's
+ * placeholder for it is left out.
+ */
+export function livePreview(raw: string): { subject: string | null; body: string } {
+  const text = raw.replace(/^\s*```\w*\n?/, "").replace(/\[\[GREETING\]\]\s*/g, "");
+  const match = /^[*_#\s]{0,3}subject\s*:[*_\s]{0,3}(.*)(?:\n|$)/i.exec(text);
+  if (!match) return { subject: null, body: text.trimStart() };
+  return { subject: match[1].replace(/[*_\s]+$/, "") || null, body: text.slice(match[0].length).trimStart() };
+}
+
+/** Why a draft stopped, in words. Every case hands the credit back. */
+export function failureText(code: string | null): string {
+  switch (code) {
+    case "LISTING_GONE": return "This listing is no longer available, so the email wasn't finished. Your credit is back.";
+    case "TIMED_OUT":
+    case "STALLED": return "Writing this email stopped before it finished. Your credit is back; try again.";
+    default: return "This email couldn't be finished. Your credit is back; try again.";
+  }
+}
+
+/** The badge for a draft's state. */
+export function statusLabel(draft: Pick<OutreachDraft, "status">): { text: string; tone: "ready" | "attention" | "failed" | "progress" | "done" } {
+  switch (draft.status) {
+    case "READY": return { text: "Ready", tone: "ready" };
+    case "NEEDS_USER": return { text: "Needs you", tone: "attention" };
+    case "FAILED": return { text: "Didn't finish", tone: "failed" };
+    case "SENT": return { text: "Marked as sent", tone: "done" };
+    case "CLOSED": return { text: "Closed", tone: "done" };
+    default: return { text: "In progress", tone: "progress" };
+  }
+}
+
+/** What a rewrite costs: free for the first few, then a credit each. */
+export function rewriteLabel(draft: Pick<OutreachDraft, "freeRewritesLeft">): string {
+  if (draft.freeRewritesLeft > 0) return `Rewrite (${draft.freeRewritesLeft} free ${draft.freeRewritesLeft === 1 ? "rewrite" : "rewrites"} left)`;
+  return "Rewrite (1 credit)";
+}
+
+/** "Drafted 3 emails. 2 skipped: 1 already has an email, 1 not enough credits." */
+export function batchSummary(batch: Pick<Batch, "queued" | "skipped">): string {
+  const queued = batch.queued.length;
+  const head = queued === 0 ? "No emails were queued." : `Queued ${queued} ${queued === 1 ? "email" : "emails"}.`;
+  if (batch.skipped.length === 0) return head;
+  const counts = new Map<SkipReason, number>();
+  for (const skip of batch.skipped) counts.set(skip.reason, (counts.get(skip.reason) ?? 0) + 1);
+  const parts = [...counts].map(([reason, count]) => `${count} ${SKIP_TEXT[reason]}`);
+  return `${head} ${batch.skipped.length} skipped: ${parts.join(", ")}.`;
+}
+
+/** The button text for drafting a selection; each draft holds one credit. */
+export function draftActionLabel(count: number): string {
+  return `Draft outreach for ${count} (${count} ${count === 1 ? "credit" : "credits"})`;
+}
+
+/** Words as Lumio counts them: "B.Tech", "don't" and "40%" are one word each. */
+export function wordCount(text: string): number {
+  return text.match(/[\p{L}\p{N}]+(?:['’.\-&][\p{L}\p{N}]+)*/gu)?.length ?? 0;
+}
+
+/** The full email as it goes out: the text, then Lumio's footer. */
+export function fullText(draft: Pick<OutreachDraft, "content" | "footer">, content = draft.content): string {
+  return draft.footer ? `${content}\n\n--\n${draft.footer}` : content;
+}
+
+/** A link that opens the candidate's own mail app with the email filled in; nothing is sent by Lumio. */
+export function mailtoLink(draft: Pick<OutreachDraft, "recipient" | "subject" | "content" | "footer">): string | null {
+  if (!draft.recipient) return null;
+  const params = [`subject=${encodeURIComponent(draft.subject ?? "")}`, `body=${encodeURIComponent(fullText(draft))}`];
+  return `mailto:${encodeURIComponent(draft.recipient.email).replace("%40", "@")}?${params.join("&")}`;
+}
+
+type Source = {
+  addEventListener(type: string, listener: (event: MessageEvent<string>) => void): void;
+  close(): void;
+  onerror: ((event: Event) => void) | null;
+};
+
+/**
+ * Listens for live draft changes. Returns a function that stops listening. The browser reconnects on its own after a
+ * dropped connection; `onReconnect` lets the page reload the list in case it missed something meanwhile.
+ */
+export function openDraftStream(handlers: {
+  onDraft: (draft: OutreachDraft) => void;
+  onDelta: (delta: { id: string; text: string; reset: boolean }) => void;
+  onReconnect?: () => void;
+}, create: (url: string) => Source = (url) => new EventSource(url, { withCredentials: true }) as unknown as Source): () => void {
+  const source = create(`${apiBaseUrl()}/api/v1/outreach/stream`);
+  let dropped = false;
+  const parse = <T,>(event: MessageEvent<string>): T | null => {
+    try {
+      return JSON.parse(event.data) as T;
+    } catch {
+      return null;
+    }
+  };
+  source.addEventListener("open", () => {
+    if (dropped) handlers.onReconnect?.();
+    dropped = false;
+  });
+  source.addEventListener("draft", (event) => {
+    const draft = parse<OutreachDraft>(event);
+    if (draft) handlers.onDraft(draft);
+  });
+  source.addEventListener("delta", (event) => {
+    const delta = parse<{ id: string; text: string; reset: boolean }>(event);
+    if (delta) handlers.onDelta(delta);
+  });
+  source.onerror = () => { dropped = true; };
+  return () => source.close();
+}

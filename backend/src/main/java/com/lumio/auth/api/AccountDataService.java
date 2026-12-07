@@ -40,7 +40,9 @@ public class AccountDataService {
 		SECTIONS.put("applicationHistory", "SELECT e.application_id, e.from_stage, e.to_stage, e.note, e.created_at FROM application_events e JOIN applications a ON a.id=e.application_id WHERE a.user_id=?");
 		SECTIONS.put("reminders", "SELECT application_id, due_at, timezone, status, note, created_at FROM application_reminders WHERE user_id=?");
 		SECTIONS.put("reminderPreferences", "SELECT in_app_enabled, updated_at FROM reminder_preferences WHERE user_id=?");
-		SECTIONS.put("drafts", "SELECT draft_type, subject, content, generator, ai_model, ai_consent_at, created_at FROM outreach_drafts WHERE user_id=?");
+		SECTIONS.put("drafts", "SELECT draft_type, style, status, subject, content, generator, ai_model, ai_consent_at, "
+				+ "recipient_email, recipient_name, recipient_role, recipient_source, recipient_source_url, rewrite_count, "
+				+ "ready_at, sent_at, created_at, updated_at FROM outreach_drafts WHERE user_id=?");
 		SECTIONS.put("aiUsage", "SELECT provider, model, feature, status, input_tokens, output_tokens, created_at FROM ai_usage WHERE user_id=?");
 		SECTIONS.put("feedback", "SELECT category, rating, comment, created_at FROM candidate_feedback WHERE user_id=?");
 		SECTIONS.put("jobReports", "SELECT job_id, reason, note, created_at FROM job_reports WHERE user_id=?");

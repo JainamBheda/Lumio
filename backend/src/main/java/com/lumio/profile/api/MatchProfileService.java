@@ -167,6 +167,88 @@ public class MatchProfileService {
 		return new Checklist(resume(profile).confirmed(), dismissed);
 	}
 
+	/**
+	 * One confirmed result an outreach email may cite, as the candidate confirmed it. {@code kind} is EXPERIENCE,
+	 * PROJECT, ACHIEVEMENT or ADDED; {@code place} is the employer, project or awarding body when known.
+	 */
+	public record Win(String text, String kind, String place, List<String> metrics) { }
+
+	/**
+	 * What an outreach email may say about the candidate: confirmed resume facts and the candidate's own changes,
+	 * never unconfirmed parser output. Achievements the candidate hid are left out; measurable ones come first.
+	 */
+	public record OutreachProfile(boolean resumeConfirmed, String fullName, String degree, String fieldOfStudy,
+			String institution, Integer graduationYear, Integer experienceMonths, List<String> skills, List<Win> wins,
+			List<String> employers, List<String> roles, List<String> projects) { }
+
+	/** By account id, for drafting in the background. */
+	@Transactional(readOnly = true)
+	public OutreachProfile outreachProfile(UUID owner) {
+		CandidateProfileEntity profile = profiles.findById(owner).orElseGet(() -> new CandidateProfileEntity(owner));
+		Resume resume = resume(profile);
+		MatchProfile view = view(profile, resume, overrides(profile));
+		JsonNode data = profile.verifiedResumeFacts() == null ? null : profile.verifiedResumeFacts().path("data");
+		List<String> employers = new ArrayList<>();
+		List<String> roles = new ArrayList<>();
+		List<String> projects = new ArrayList<>();
+		if (resume.confirmed() && data != null) {
+			data.path("experience").forEach(entry -> {
+				String company = text(entry.path("company"));
+				String designation = text(entry.path("designation"));
+				if (company != null) employers.add(company);
+				if (designation != null) roles.add(designation);
+			});
+			data.path("projects").forEach(entry -> {
+				String name = text(entry.path("name"));
+				if (name != null) projects.add(name);
+			});
+		}
+		List<String> knownEmployers = distinct(employers, 10);
+		List<Win> wins = view.achievements().stream().filter(achievement -> !achievement.hidden()).limit(12)
+				.map(achievement -> win(achievement, knownEmployers)).toList();
+		return new OutreachProfile(resume.confirmed(), profile.fullName(), profile.degree(), profile.fieldOfStudy(),
+				profile.institution(), profile.graduationYear(), view.experience().months(),
+				view.skills().stream().map(Skill::name).limit(40).toList(), wins, knownEmployers, distinct(roles, 10),
+				distinct(projects, 10));
+	}
+
+	/** The email style the candidate chose last, or null. */
+	@Transactional(readOnly = true)
+	public String outreachStyle(UUID owner) {
+		return profiles.findById(owner).map(CandidateProfileEntity::outreachStyle).orElse(null);
+	}
+
+	/** Remembers the style; the outreach module validates the name and the database checks it. */
+	@Transactional
+	public void saveOutreachStyle(UUID owner, String style) {
+		CandidateProfileEntity profile = profiles.findById(owner).orElseGet(() -> new CandidateProfileEntity(owner));
+		profile.outreachStyle(style);
+		profiles.save(profile);
+	}
+
+	/** Reads the origin line this class writes in {@link #resume}: "Experience · Role at Employer", "Project · Name"... */
+	private static Win win(Achievement achievement, List<String> employers) {
+		String origin = achievement.origin() == null ? "" : achievement.origin();
+		int dot = origin.indexOf(" · ");
+		String head = dot < 0 ? origin : origin.substring(0, dot);
+		String rest = dot < 0 ? null : origin.substring(dot + 3).strip();
+		String kind = achievement.added() ? "ADDED" : switch (head) {
+			case "Experience" -> "EXPERIENCE";
+			case "Project" -> "PROJECT";
+			default -> "ACHIEVEMENT";
+		};
+		String place = null;
+		if (rest != null && !rest.isEmpty()) {
+			if ("EXPERIENCE".equals(kind)) {
+				int at = rest.lastIndexOf(" at ");
+				if (at >= 0) place = rest.substring(at + 4).strip();
+				else if (employers.stream().anyMatch(rest::equalsIgnoreCase)) place = rest;
+			}
+			else place = rest;
+		}
+		return new Win(achievement.text(), kind, place, achievement.metrics());
+	}
+
 	/** What matching compares with a listing: the onboarding profile, confirmed facts and the candidate's changes. */
 	@Transactional(readOnly = true)
 	public CandidateFacts candidateFacts(String email) {

@@ -44,6 +44,7 @@ public class CandidateProfileEntity {
 	@JdbcTypeCode(SqlTypes.JSON) @Column(name = "match_overrides", nullable = false, columnDefinition = "jsonb")
 	private tools.jackson.databind.JsonNode matchOverrides = new JsonMapper().createObjectNode();
 	@Column(name = "checklist_dismissed_at") private Instant checklistDismissedAt;
+	@Column(name = "outreach_style", length = 16) private String outreachStyle;
 
 	protected CandidateProfileEntity() { }
 
@@ -94,4 +95,6 @@ public class CandidateProfileEntity {
 	public Instant checklistDismissedAt() { return checklistDismissedAt; }
 	/** Null shows the getting-started checklist again. */
 	public void checklistDismissedAt(Instant value) { this.checklistDismissedAt = value; }
+	public String outreachStyle() { return outreachStyle; }
+	public void outreachStyle(String value) { this.outreachStyle = value; }
 }

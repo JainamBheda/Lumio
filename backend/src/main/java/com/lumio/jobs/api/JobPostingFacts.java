@@ -44,6 +44,23 @@ public class JobPostingFacts {
 				rs.getString(9)), jobId).stream().findFirst();
 	}
 
+	/**
+	 * The skills a listing asks for, as its stored analysis read them: required first, then preferred. Empty when the
+	 * listing hasn't been analysed yet.
+	 */
+	@Transactional(readOnly = true)
+	public List<String> skillsAsked(UUID jobId) {
+		return jdbc.queryForList("""
+				SELECT s.item ->> 'value' FROM jobs j, LATERAL (
+				    SELECT e.item, 1 AS rank, e.n FROM jsonb_array_elements(CASE WHEN jsonb_typeof(j.analysis -> 'requiredSkills')
+				        = 'array' THEN j.analysis -> 'requiredSkills' ELSE '[]'::jsonb END) WITH ORDINALITY AS e(item, n)
+				    UNION ALL
+				    SELECT e.item, 2 AS rank, e.n FROM jsonb_array_elements(CASE WHEN jsonb_typeof(j.analysis -> 'preferredSkills')
+				        = 'array' THEN j.analysis -> 'preferredSkills' ELSE '[]'::jsonb END) WITH ORDINALITY AS e(item, n)) s
+				WHERE j.id = ? AND jsonb_typeof(s.item) = 'object' ORDER BY s.rank, s.n
+				""", String.class, jobId).stream().filter(value -> value != null && !value.isBlank()).distinct().toList();
+	}
+
 	/** Careers page addresses of the employer's own job sources (not candidates' private ones). */
 	@Transactional(readOnly = true)
 	public List<String> careersPages(UUID companyId) {

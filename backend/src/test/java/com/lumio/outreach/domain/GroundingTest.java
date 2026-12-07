@@ -1,0 +1,89 @@
+package com.lumio.outreach.domain;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+class GroundingTest {
+
+	private static final String GREETING = "Hello Northwind Labs team,\n\n";
+	private static final String SIGN_OFF = "\n\nBest regards,\nAsha Rao";
+	/** Honest filler that brings a short test body into the style's length. */
+	private static final String PADDING = " I'd be glad to walk you through any of this work in more detail, and to answer "
+			+ "questions about how I approach problems, how I test what I build and how I learn a new codebase. I'm looking "
+			+ "for a team where I can keep learning while shipping work that people use. Thank you for reading, and for "
+			+ "considering my application for the Backend Engineer role. If it has already been filled, I'd still be "
+			+ "grateful to hear about similar openings on the team in the coming months.";
+
+	private final Grounding grounding = new Grounding();
+	private final OutreachFacts facts = OutreachFixtures.candidate();
+
+	private List<String> check(String middle) {
+		return grounding.problems(EmailStyle.STRAIGHT_PITCH, facts, "Application for Backend Engineer",
+				GREETING + middle + PADDING + SIGN_OFF);
+	}
+
+	@Test
+	void acceptsAnEmailThatOnlyRestatesConfirmedFacts() {
+		assertThat(check("I'm Asha Rao, a B.Tech graduate from VIT Vellore. At Infosys, I reduced API response time by "
+				+ "40% by adding Redis caching. I have 1 year of experience and I work with Java and Spring Boot.")).isEmpty();
+	}
+
+	@Test
+	void refusesAFigureThatIsNotInTheFacts() {
+		assertThat(check("At Infosys, I reduced API response time by 60% by adding Redis caching."))
+				.contains("It included a figure that isn't in your details.");
+	}
+
+	@Test
+	void refusesARealFigureMovedToADifferentClaim() {
+		assertThat(check("My code review process now handles 1,200 requests a day."))
+				.contains("It used a figure from your details in a different claim.");
+	}
+
+	@Test
+	void refusesExperienceTheProfileDoesNotShow() {
+		assertThat(check("I have 3 years of experience building backend services."))
+				.contains("It stated an amount of experience that differs from your profile.");
+	}
+
+	@Test
+	void refusesSkillsTheCandidateHasNotConfirmed() {
+		assertThat(check("I work with Java and Kubernetes every day."))
+				.contains("It mentioned a skill you haven't confirmed.");
+	}
+
+	@Test
+	void refusesAchievementsAndOrganisationsThatAreNotInTheFacts() {
+		assertThat(check("I led the migration of a billing system to microservices."))
+				.contains("It claimed an achievement that isn't in your details.");
+		assertThat(check("Before this I spent a summer at Globex Corporation on their search team."))
+				.contains("It named an organisation that isn't in your details.");
+	}
+
+	@Test
+	void refusesRelationshipsPlaceholdersAndContactDetails() {
+		assertThat(check("As we discussed last week, I am keen on the role.")).contains("It claimed a relationship or a referral.");
+		assertThat(check("I'd like to apply, [Hiring Manager].")).contains("It left a placeholder to fill in.");
+		assertThat(check("Reach me at asha@example.com any time.")).contains("It included contact details or links.");
+	}
+
+	@Test
+	void aQuotedListingSentenceIsNotTheCandidatesClaim() {
+		String quote = "Your listing says: \"" + facts.observation() + "\" That is the kind of work I want to do.";
+
+		assertThat(grounding.problems(EmailStyle.FIELD_NOTE, facts, "About your Backend Engineer listing",
+				GREETING + quote + PADDING + SIGN_OFF)).isEmpty();
+	}
+
+	@Test
+	void checksLengthAndTheThreeWinsFormat() {
+		assertThat(grounding.problems(EmailStyle.FOUR_LINES, facts, "Hi", GREETING + "I'd like to apply." + PADDING + PADDING
+				+ SIGN_OFF)).contains("It was too long for this style.");
+		assertThat(grounding.problems(EmailStyle.THREE_WINS, facts, "Hi", GREETING + "I'd like to apply." + PADDING + SIGN_OFF))
+				.contains("It didn't use the Three wins format.");
+		assertThat(grounding.problems(EmailStyle.GAP_PROOF, facts, "Hi", "")).containsExactly("The draft was empty.");
+	}
+}

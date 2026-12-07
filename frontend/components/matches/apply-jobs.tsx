@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { RefreshCwIcon, SearchIcon } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { RefreshCwIcon, SearchIcon, SendIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { ErrorState } from "@/components/common/error-state";
@@ -11,8 +11,11 @@ import { PageHeader } from "@/components/common/page-header";
 import { MatchCard, MatchCardSkeleton } from "@/components/matches/match-card";
 import { MatchFilters } from "@/components/matches/match-filters";
 import { OnboardingChecklist } from "@/components/matches/onboarding-checklist";
+import { StylePicker, type StyleChoice } from "@/components/outreach/style-picker";
 import { Button } from "@/components/ui/button";
 import { saveJob, unsaveJob } from "@/lib/career-api";
+import { creditStore } from "@/lib/credits-api";
+import { BATCH_MAX, batchSummary, draftActionLabel, queueDrafts } from "@/lib/outreach-api";
 import {
   activeFilters, appendPage, applyChange, EMPTY_FILTERS, getMatches, hideMatch, refreshMatches, saveMatches, tabFromParam,
   tabParam, TOP_CHOICES, topIds, unhideMatch,
@@ -58,6 +61,8 @@ export function ApplyJobs() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [top, setTop] = useState<number>(TOP_CHOICES[1]);
   const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const credits = useSyncExternalStore(creditStore.subscribe, creditStore.getSnapshot, creditStore.getServerSnapshot);
   const request = useRef(0);
   const sentinel = useRef<HTMLDivElement>(null);
 
@@ -173,6 +178,18 @@ export function ApplyJobs() {
     }
   }
 
+  /** Queues one email per selected job; the picker shows any error itself and stays open. */
+  async function draftSelected(choice: StyleChoice) {
+    const ids = [...selected];
+    const batch = await queueDrafts(ids, choice.style, choice.useAi, choice.consent);
+    void creditStore.refresh();
+    setSelected(new Set());
+    const message = batchSummary(batch);
+    const view = { label: "View emails", onClick: () => router.push("/outreach?filter=IN_PROGRESS") };
+    if (batch.queued.length > 0) toast.success(message, { action: view });
+    else toast.warning(message);
+  }
+
   async function refresh() {
     setBusy(true);
     try {
@@ -230,13 +247,21 @@ export function ApplyJobs() {
           {selected.size > 0 ? (
             <>
               <span className="text-muted-foreground" role="status">{selected.size} selected</span>
-              <Button size="sm" onClick={() => void saveSelected()} disabled={busy}>Save {selected.size}</Button>
+              <Button size="sm" variant="outline" onClick={() => void saveSelected()} disabled={busy}>Save {selected.size}</Button>
               <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear</Button>
+              <Button size="sm" className="ml-auto" onClick={() => { setPicking(true); void creditStore.refresh(30_000); }} disabled={busy || selected.size > BATCH_MAX}>
+                <SendIcon aria-hidden="true" />{draftActionLabel(selected.size)}
+              </Button>
             </>
-          ) : null}
-          <span className="ml-auto text-xs text-muted-foreground">Drafting outreach for selected jobs is coming next.</span>
+          ) : (
+            <span className="ml-auto text-xs text-muted-foreground">Select jobs to draft an email for each.</span>
+          )}
+          {selected.size > BATCH_MAX ? <span className="w-full text-xs text-muted-foreground">Draft up to {BATCH_MAX} at a time.</span> : null}
         </div>
       ) : null}
+
+      <StylePicker open={picking} onOpenChange={setPicking} count={selected.size}
+        available={credits.summary ? credits.summary.available : null} onConfirm={draftSelected} />
 
       {error ? <ErrorState title="Your matches could not be loaded" description={error}
         retry={<Button variant="outline" onClick={() => setReload((value) => value + 1)}>Try again</Button>} /> : null}

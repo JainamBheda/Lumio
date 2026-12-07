@@ -3,6 +3,8 @@ package com.lumio.auth.infrastructure;
 import java.time.Clock;
 import java.util.List;
 
+import jakarta.servlet.DispatcherType;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -128,6 +130,8 @@ public class SecurityConfig {
 				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
 				.securityContext(context -> context.securityContextRepository(securityContextRepository))
 				.authorizeHttpRequests(requests -> requests
+						// An async dispatch continues a request already authorised (the outreach event stream).
+						.dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
 						.requestMatchers(HttpMethod.GET, "/api/v1/auth/me").authenticated()
 						.requestMatchers(HttpMethod.POST, "/api/v1/auth/google/link/start").authenticated()
 						.requestMatchers("/api/v1/auth/**").permitAll()

@@ -1,0 +1,177 @@
+[
+  {
+    "id": "graduate-backend-gap-proof",
+    "style": "GAP_PROOF",
+    "facts": {
+      "candidateName": "Asha Rao", "degree": "B.Tech", "fieldOfStudy": "Computer Science", "institution": "VIT Vellore",
+      "graduationYear": 2025, "experienceMonths": 14,
+      "skills": ["Java", "Spring Boot", "PostgreSQL", "React", "Docker"],
+      "matchedSkills": ["Java", "Spring Boot", "PostgreSQL"],
+      "wins": [
+        {"text": "Reduced API response time by 40% by adding Redis caching", "place": "Infosys", "workplace": true},
+        {"text": "Built a campus placement portal used by 1,200 students", "place": "PlaceMe", "workplace": false}
+      ],
+      "employers": ["Infosys"], "roles": ["Software Engineering Intern"], "projects": ["PlaceMe"],
+      "jobTitle": "Backend Engineer", "company": "Northwind Labs",
+      "observation": "Northwind Labs builds routing software used by delivery fleets in 40 cities.",
+      "recipientName": null
+    },
+    "mustMention": ["Java and Spring Boot", "40%"]
+  },
+  {
+    "id": "student-frontend-straight-pitch",
+    "style": "STRAIGHT_PITCH",
+    "facts": {
+      "candidateName": "Rohan Mehta", "degree": "B.E.", "fieldOfStudy": "Information Technology", "institution": "PICT Pune",
+      "graduationYear": 2027, "experienceMonths": 3,
+      "skills": ["JavaScript", "TypeScript", "React", "CSS", "Figma"],
+      "matchedSkills": ["React", "TypeScript"],
+      "wins": [
+        {"text": "Shipped an accessible design system adopted by 4 student clubs", "place": "Codecell", "workplace": false}
+      ],
+      "employers": [], "roles": [], "projects": ["ClubKit"],
+      "jobTitle": "Frontend Developer Intern", "company": "Brightpath Analytics",
+      "observation": null, "recipientName": "Meera Iyer"
+    },
+    "mustMention": ["Hi Meera,", "student", "graduating in 2027"]
+  },
+  {
+    "id": "data-field-note",
+    "style": "FIELD_NOTE",
+    "facts": {
+      "candidateName": "Fatima Shaikh", "degree": "B.Sc", "fieldOfStudy": "Statistics", "institution": "St. Xavier's College",
+      "graduationYear": 2024, "experienceMonths": 18,
+      "skills": ["Python", "SQL", "Power BI", "Excel", "Pandas"],
+      "matchedSkills": ["SQL", "Python", "Power BI"],
+      "wins": [
+        {"text": "Automated a weekly sales report, saving the team 6 hours a week", "place": "Orbitra Retail", "workplace": true},
+        {"text": "Cleaned and modelled 2 years of store data for a demand forecast", "place": "Orbitra Retail", "workplace": true}
+      ],
+      "employers": ["Orbitra Retail"], "roles": ["Data Analyst Intern"], "projects": [],
+      "jobTitle": "Data Analyst", "company": "Kestrel Health",
+      "observation": "Kestrel Health runs diagnostic labs in small towns across Maharashtra.",
+      "recipientName": null
+    },
+    "mustMention": ["\"Kestrel Health runs diagnostic labs in small towns across Maharashtra.\"", "Orbitra Retail"]
+  },
+  {
+    "id": "devops-three-wins",
+    "style": "THREE_WINS",
+    "facts": {
+      "candidateName": "Karthik Subramanian", "degree": "B.Tech", "fieldOfStudy": "Electronics", "institution": "NIT Trichy",
+      "graduationYear": 2023, "experienceMonths": 30,
+      "skills": ["AWS", "Docker", "Kubernetes", "Terraform", "Linux", "Python"],
+      "matchedSkills": ["Kubernetes", "Terraform", "AWS"],
+      "wins": [
+        {"text": "Cut cloud spend by 22% by right-sizing Kubernetes workloads", "place": "Tidewell Energy", "workplace": true},
+        {"text": "Moved 30 services to Terraform-managed infrastructure", "place": "Tidewell Energy", "workplace": true},
+        {"text": "Brought deployment time down from 40 minutes to 8", "place": "Tidewell Energy", "workplace": true}
+      ],
+      "employers": ["Tidewell Energy"], "roles": ["DevOps Engineer"], "projects": [],
+      "jobTitle": "Site Reliability Engineer", "company": "Larkspur Robotics",
+      "observation": null, "recipientName": "Daniel Fernandes"
+    },
+    "mustMention": ["- Cut cloud spend by 22%", "2 years"]
+  },
+  {
+    "id": "fresher-four-lines",
+    "style": "FOUR_LINES",
+    "facts": {
+      "candidateName": "Neha Gupta", "degree": "BCA", "fieldOfStudy": null, "institution": "Christ University",
+      "graduationYear": 2026, "experienceMonths": null,
+      "skills": ["Java", "SQL", "HTML", "CSS"],
+      "matchedSkills": ["Java", "SQL"],
+      "wins": [
+        {"text": "Won second place in an inter-college coding contest of 300 teams", "place": "Christ University", "workplace": false}
+      ],
+      "employers": [], "roles": [], "projects": ["LibraryDesk"],
+      "jobTitle": "Graduate Trainee", "company": "Quillmark Finance",
+      "observation": "We're a fifteen-year-old lender serving small shop owners in Karnataka.",
+      "recipientName": null
+    },
+    "mustMention": ["Graduate Trainee", "300 teams"]
+  },
+  {
+    "id": "mba-product-straight-pitch",
+    "style": "STRAIGHT_PITCH",
+    "facts": {
+      "candidateName": "Vikram Singh", "degree": "MBA", "fieldOfStudy": "Marketing", "institution": "IIM Indore",
+      "graduationYear": 2025, "experienceMonths": 26,
+      "skills": ["Product Management", "SQL", "Figma", "Jira", "Excel"],
+      "matchedSkills": ["Product Management", "Jira"],
+      "wins": [
+        {"text": "Launched a referral feature that grew weekly sign-ups by 18%", "place": "Saffronleaf Learning", "workplace": true}
+      ],
+      "employers": ["Saffronleaf Learning"], "roles": ["Associate Product Manager"], "projects": [],
+      "jobTitle": "Associate Product Manager", "company": "Monsoonfield Games",
+      "observation": null, "recipientName": null
+    },
+    "mustMention": ["an MBA graduate", "18%"]
+  },
+  {
+    "id": "qa-gap-proof-no-wins",
+    "style": "GAP_PROOF",
+    "facts": {
+      "candidateName": "Ananya Das", "degree": "B.Tech", "fieldOfStudy": "Computer Science", "institution": "KIIT",
+      "graduationYear": 2026, "experienceMonths": 6,
+      "skills": ["Selenium", "Java", "Postman", "SQL"],
+      "matchedSkills": ["Selenium", "Postman"],
+      "wins": [],
+      "employers": ["Lotusway Logistics"], "roles": ["QA Intern"], "projects": ["TestPilot"],
+      "jobTitle": "QA Engineer", "company": "Lotusway Logistics",
+      "observation": "Lotusway Logistics moves cold-chain freight for pharmacies across eastern India.",
+      "recipientName": null
+    },
+    "mustMention": ["Selenium and Postman", "TestPilot"]
+  },
+  {
+    "id": "ml-field-note-no-observation",
+    "style": "FIELD_NOTE",
+    "facts": {
+      "candidateName": "Siddharth Rao", "degree": "M.Tech", "fieldOfStudy": "Artificial Intelligence", "institution": "IIIT Hyderabad",
+      "graduationYear": 2026, "experienceMonths": null,
+      "skills": ["Python", "PyTorch", "Machine Learning", "NLP"],
+      "matchedSkills": ["Python", "PyTorch"],
+      "wins": [
+        {"text": "Published a paper on Hindi text summarisation at a student workshop", "place": "IIIT Hyderabad", "workplace": false}
+      ],
+      "employers": [], "roles": [], "projects": ["Saransh"],
+      "jobTitle": "Machine Learning Engineer", "company": "Larkspur Robotics",
+      "observation": null, "recipientName": "Priya Nair"
+    },
+    "mustMention": ["Hi Priya,", "Hindi text summarisation"]
+  },
+  {
+    "id": "sparse-three-wins",
+    "style": "THREE_WINS",
+    "sparse": true,
+    "facts": {
+      "candidateName": "Arjun Patel", "degree": null, "fieldOfStudy": null, "institution": null,
+      "graduationYear": null, "experienceMonths": null,
+      "skills": ["Python", "SQL", "Excel"],
+      "matchedSkills": [],
+      "wins": [],
+      "employers": [], "roles": [], "projects": ["ExpenseBook"],
+      "jobTitle": "Business Analyst", "company": "Orbitra Retail",
+      "observation": null, "recipientName": null
+    },
+    "mustMention": ["- My project ExpenseBook."]
+  },
+  {
+    "id": "experienced-four-lines-recipient",
+    "style": "FOUR_LINES",
+    "facts": {
+      "candidateName": "Lakshmi Menon", "degree": "B.Com", "fieldOfStudy": "Accounting", "institution": "Loyola College",
+      "graduationYear": 2022, "experienceMonths": 40,
+      "skills": ["Excel", "Tally", "SQL", "Power BI"],
+      "matchedSkills": ["Excel", "Power BI"],
+      "wins": [
+        {"text": "Closed monthly books 3 days faster by automating reconciliations in Excel", "place": "Quillmark Finance", "workplace": true}
+      ],
+      "employers": ["Quillmark Finance"], "roles": ["Accounts Executive"], "projects": [],
+      "jobTitle": "Financial Analyst", "company": "Tidewell Energy",
+      "observation": null, "recipientName": "Rahul Bose"
+    },
+    "mustMention": ["Hi Rahul,", "At Quillmark Finance, I closed monthly books 3 days faster"]
+  }
+]

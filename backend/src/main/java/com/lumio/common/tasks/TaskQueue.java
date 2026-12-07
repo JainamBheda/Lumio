@@ -49,6 +49,13 @@ public class TaskQueue {
 				UUID.randomUUID(), kind, key, json, Math.max(0, delay.toMillis()) / 1000.0, maxAttempts) == 1;
 	}
 
+	/** Whether a task of this kind and key is waiting or running. */
+	public boolean outstanding(String kind, String key) {
+		Boolean exists = jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM background_tasks WHERE kind=? AND dedupe_key=? "
+				+ "AND status IN ('PENDING','RUNNING'))", Boolean.class, kind, key);
+		return Boolean.TRUE.equals(exists);
+	}
+
 	/** Tasks of a kind that are waiting or running, for tests and operations. */
 	public int outstanding(String kind) {
 		Integer count = jdbc.queryForObject(

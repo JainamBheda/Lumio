@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,20 +14,24 @@ import com.lumio.auth.api.AccountIdentityService;
 import com.lumio.common.analytics.ProductEvents;
 import com.lumio.common.error.ApiException;
 import com.lumio.common.error.ErrorCodes;
+import com.lumio.credits.api.CreditService;
 import com.lumio.jobs.api.JobCatalogService;
 import com.lumio.jobs.api.JobResponses;
 import com.lumio.outreach.domain.DraftFacts;
 import com.lumio.outreach.domain.DraftGuard;
+import com.lumio.outreach.domain.DraftStatus;
 import com.lumio.outreach.domain.DraftTemplates;
 import com.lumio.outreach.domain.DraftType;
-import com.lumio.outreach.infrastructure.OutreachDraftEntity;
-import com.lumio.outreach.infrastructure.OutreachDraftRepository;
+import com.lumio.outreach.infrastructure.DraftStore;
 import com.lumio.profile.api.CandidateProfileService;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** Creates editable drafts. Lumio never sends anything. */
+/**
+ * Drafts the candidate asks for one at a time (cover letter, referral request, note...), and the draft list shared
+ * with styled emails. Lumio never sends anything from here.
+ */
 @Service
 public class OutreachDraftService {
 
@@ -45,23 +48,30 @@ public class OutreachDraftService {
 			- Reply with JSON only: {"subject": string or null, "body": string}.
 			""";
 
-	private final OutreachDraftRepository drafts;
+	private final DraftStore drafts;
 	private final AccountIdentityService identity;
 	private final JobCatalogService jobs;
 	private final CandidateProfileService profiles;
 	private final AiGateway ai;
+	private final CreditService credits;
+	private final DraftViews views;
+	private final OutreachStream stream;
 	private final ProductEvents events;
 	private final ObjectMapper mapper;
 	private final DraftTemplates templates = new DraftTemplates();
 	private final DraftGuard guard = new DraftGuard();
 
-	public OutreachDraftService(OutreachDraftRepository drafts, AccountIdentityService identity, JobCatalogService jobs,
-			CandidateProfileService profiles, AiGateway ai, ProductEvents events, ObjectMapper mapper) {
+	public OutreachDraftService(DraftStore drafts, AccountIdentityService identity, JobCatalogService jobs,
+			CandidateProfileService profiles, AiGateway ai, CreditService credits, DraftViews views, OutreachStream stream,
+			ProductEvents events, ObjectMapper mapper) {
 		this.drafts = drafts;
 		this.identity = identity;
 		this.jobs = jobs;
 		this.profiles = profiles;
 		this.ai = ai;
+		this.credits = credits;
+		this.views = views;
+		this.stream = stream;
 		this.events = events;
 		this.mapper = mapper;
 	}
@@ -78,7 +88,10 @@ public class OutreachDraftService {
 
 	public OutreachResponses.Draft regenerate(String email, UUID id, OutreachRequests.RegenerateRequest request) {
 		UUID owner = identity.requireUserId(email);
-		var previous = drafts.findByIdAndUserId(id, owner).orElseThrow(OutreachDraftService::notFound);
+		var previous = drafts.findOwned(id, owner).orElseThrow(EmailDraftService::notFound);
+		if (previous.styled()) {
+			throw new ApiException(409, ErrorCodes.CONFLICT, "Use rewrite", "Rewrite this email instead.");
+		}
 		return create(email, owner, previous.jobId(), type(previous.draftType()), request.useAi(), request.consent(),
 				previous.version() + 1);
 	}
@@ -89,7 +102,7 @@ public class OutreachDraftService {
 			throw new ApiException(400, ErrorCodes.VALIDATION_FAILED, "Consent required",
 					"Confirm what may be shared before using AI.");
 		}
-		if (drafts.countByUserId(owner) >= MAX_DRAFTS) {
+		if (drafts.count(owner) >= MAX_DRAFTS) {
 			throw new ApiException(429, ErrorCodes.RATE_LIMITED, "Too many drafts", "Delete some drafts first.");
 		}
 		var job = jobs.get(jobId, owner);
@@ -125,32 +138,42 @@ public class OutreachDraftService {
 		}
 		if (text == null) text = templates.write(type, facts);
 
-		var draft = drafts.save(new OutreachDraftEntity(UUID.randomUUID(), owner, jobId, type.name(), text.body(),
-				"AI".equals(generator) ? Instant.now() : null, model, PROMPT_VERSION));
-		draft.describe(clip(text.subject(), 200), generator, version);
-		draft = drafts.save(draft);
+		UUID id = UUID.randomUUID();
+		drafts.insertWritten(id, owner, jobId, type.name(), "AI".equals(generator) ? Instant.now() : null,
+				new DraftStore.Written(clip(text.subject(), 200), text.body(), generator, model, PROMPT_VERSION, null), version);
 		events.record(owner, ProductEvents.Name.DRAFT_CREATED);
-		return response(draft, notice);
+		return views.view(drafts.find(id).orElseThrow(), notice);
 	}
 
+	/** Every draft, styled emails included, most recently changed first. */
 	@Transactional(readOnly = true)
 	public List<OutreachResponses.Draft> list(String email) {
-		return drafts.findByUserIdOrderByUpdatedAtDesc(identity.requireUserId(email)).stream()
-				.map(d -> response(d, null)).toList();
+		return drafts.list(identity.requireUserId(email)).stream().map(views::view).toList();
 	}
 
+	/** Text changes are free. A styled email can be edited while it is ready or waiting for an address. */
 	@Transactional
 	public OutreachResponses.Draft edit(String email, UUID id, OutreachRequests.EditRequest request) {
-		var draft = drafts.findByIdAndUserId(id, identity.requireUserId(email)).orElseThrow(OutreachDraftService::notFound);
-		draft.update(request.content().strip());
-		if (request.subject() != null) draft.subject(request.subject().strip());
-		return response(draft, null);
+		UUID owner = identity.requireUserId(email);
+		var draft = drafts.lockOwned(id, owner).orElseThrow(EmailDraftService::notFound);
+		if (draft.styled() && !DraftStatus.valueOf(draft.status()).editable()) {
+			throw new ApiException(409, ErrorCodes.CONFLICT, "Not possible now", "This draft can't be changed now.");
+		}
+		String subject = request.subject() == null ? draft.subject() : request.subject().strip();
+		drafts.edit(id, subject, request.content().strip());
+		var view = views.view(drafts.find(id).orElseThrow());
+		stream.draft(owner, view);
+		return view;
 	}
 
+	/** Deletes a draft. One still being prepared hands its credit back. */
 	@Transactional
 	public void delete(String email, UUID id) {
-		var draft = drafts.findByIdAndUserId(id, identity.requireUserId(email)).orElseThrow(OutreachDraftService::notFound);
-		drafts.delete(draft);
+		var draft = drafts.lockOwned(id, identity.requireUserId(email)).orElseThrow(EmailDraftService::notFound);
+		if (DraftStatus.valueOf(draft.status()).inProgress() && draft.reservationId() != null) {
+			credits.release(draft.reservationId(), "REMOVED");
+		}
+		drafts.delete(id);
 	}
 
 	private DraftFacts facts(String email, JobResponses.JobDetail job) {
@@ -204,15 +227,5 @@ public class OutreachDraftService {
 
 	private static String clip(String value, int max) {
 		return value == null || value.length() <= max ? value : value.substring(0, max);
-	}
-
-	private static OutreachResponses.Draft response(OutreachDraftEntity d, String notice) {
-		return new OutreachResponses.Draft(d.id(), d.jobId(), d.draftType(), d.subject(), d.content(), d.generator(),
-				d.version(), d.createdAt(), d.updatedAt(), d.aiModel(), d.promptVersion(), notice);
-	}
-
-	private static ApiException notFound() {
-		return new ApiException(HttpStatus.NOT_FOUND.value(), ErrorCodes.NOT_FOUND, "Draft not found",
-				"The requested draft is unavailable.");
 	}
 }

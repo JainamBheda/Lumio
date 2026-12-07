@@ -12,7 +12,7 @@ Each module is a package under `com.lumio`. Product behavior stays in its owning
 | contacts | Published-only contact search for a listing (the listing, the employer's own site, operator records), mail-domain checks, the shared suppression list and recipient opt-out. See [job-outreach.md](../job-outreach.md) |
 | jobs | Permitted ATS listings, private candidate-submitted links, provenance, freshness, search, saved and hidden jobs, deterministic description analysis stored per listing, and precomputed Apply Jobs matches |
 | matching | Deterministic eligibility, explainable compatibility estimates (`match-v3`) and match labels |
-| outreach | Gemini generated, editable drafts that the candidate sends manually |
+| outreach | Styled application emails drafted in batches in the background (published contact, grounded template or AI text, credit spent when ready, live progress over server-sent events), plus editable drafts written on request. The candidate sends them; see [job-outreach.md](../job-outreach.md#drafting-phase-4) |
 | applications | Candidate-owned stages and history |
 | reminders | Candidate-owned in-app follow-up reminders |
 | feedback | Candidate match ratings and feedback provenance |

@@ -63,6 +63,14 @@ V9 adds company and source-board configuration, normalized jobs, private saved j
 - `email_domains` (whether a mail domain receives mail), `contact_site_checks` (when each employer's site was last read and the outcome), `contact_discovery_runs` (steps, counts and timing per search; no addresses) and `opt_out_requests` (hashes, kept a day, to limit link requests).
 - Retention, purged daily: runs 90 days, mail domains 30 days, site contacts 180 days after last seen, posting contacts 90 days after the listing closed. See [job-outreach.md](../job-outreach.md).
 
+`V22__outreach_drafting.sql`:
+
+- `outreach_drafts` gains `status` (`QUEUED`, `FINDING_CONTACT`, `DRAFTING`, `READY`, `NEEDS_USER`, `FAILED`, `SENT`, `CLOSED`; existing rows are `READY`), `status_changed_at`, `style` (null for drafts written on request), `batch_id`, `reservation_id` (the credit hold), `error_code`, `notice`, `rewrite_count`, `ready_at` and `sent_at`.
+- A copy of the recipient: `contact_id` (set null if the contact is deleted), `recipient_email` (lower-case), `recipient_hash` (SHA-256), `recipient_name`, `recipient_role`, `recipient_source` (`JOB_POSTING`, `COMPANY_SITE`, `OPERATOR`, `CANDIDATE`), `recipient_source_url` and `recipient_confidence`. Address, hash and source are all set or all null. A `READY` styled draft must have a recipient; a sent one may lose it when the person asks for deletion.
+- One styled draft per `(user_id, job_id)` (partial unique index); indexes on drafts in progress and on `recipient_hash` (for opt-outs).
+- `candidate_profiles.outreach_style` and `ai_usage.cached_input_tokens`.
+- Drafts cascade on account deletion and are in the export with their status, style and recipient copy.
+
 ## Creating a migration
 
 1. Add `backend/src/main/resources/db/migration/V<n>__short_snake_case_description.sql`, using the next integer after the highest committed version. For example, `V3__resume_documents.sql`.

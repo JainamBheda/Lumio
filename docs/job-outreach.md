@@ -12,7 +12,7 @@ behind it.
 | 1 | Matching profile, credit ledger | Built |
 | 2 | Enrichment stored per job, title aliases, scoring `match-v3`, precomputed matches, Apply Jobs page | Built |
 | 3 | Published contacts only, suppression list, recipient opt-out page | Built |
-| 4 | Batch drafting with styles, grounding, live progress, credit commit on ready | Planned |
+| 4 | Batch drafting with styles, grounding, live progress, credit commit on ready | Built |
 | 5 | Gmail connection (`gmail.send` only), throttled send queue | Planned |
 | 6 | More sources and providers, each confirmed with the founder first | Planned |
 
@@ -172,8 +172,8 @@ Also: `POST /matches/refresh`, `PUT`/`DELETE /matches/{jobId}/hidden`, `POST /ma
 - `/jobs` is **Apply Jobs** (`components/matches/`): Matches, Saved and Hidden tabs (`?tab=saved`), filters, infinite
   scroll, and cards with a match percentage and label, the three signals, skill chips (matched first, then "+N more"),
   source and freshness, Save, Hide (with undo) and Apply on the employer's page.
-- **Select top N** (5, 10 or 20) selects the best unsaved matches; "Save N" saves them together. Drafting outreach for
-  a selection comes in phase 4.
+- **Select top N** (5, 10 or 20) selects the best unsaved matches; "Save N" saves them together, and "Draft outreach
+  for N (N credits)" drafts an email for each (phase 4).
 - **Get started** checklist: confirm your CV, connect Gmail (phase 5) and write your first three outreach drafts. It
   can be hidden; the choice is kept on the account.
 - The full search moved to `/jobs/search`. `/jobs/saved` redirects to the Saved tab.
@@ -248,13 +248,14 @@ listings from the same employer never read its site at the same time. Each run r
    Ties go to confidence, then a name.
 
 The outcome is **found** (a person or hiring address), **an inbox only**, or **needs the candidate** (nothing
-published: phase 4 asks the candidate to add an address they found themselves).
+published: the draft waits under "Needs you" for the candidate to add an address they found themselves).
 
 Confidence is an estimate from the source and type, lowered for each flag. It is shown as a percentage, never as
 "verified". Badges: **Published by employer** (with the link to where), **Checked by Lumio team**, and **Generic
 inbox**.
 
-Phase 4 queues the search through `common/tasks` (`CONTACT_DISCOVERY`, keyed by listing). Operators run it from Admin.
+Drafting runs the search as the first step of each draft's `OUTREACH_DRAFT` task (see below); the per-employer site
+cache means listings at the same employer share one site read. Operators run it from Admin.
 
 ### Listings a candidate added privately
 
@@ -308,10 +309,10 @@ These notes record design intent. The founder needs legal review before public l
   Lumio keeps only what the page shows, links to the source, keeps it for a limited time, and offers removal without
   an account.
 - **GDPR (if EU recipients are written to):** legitimate interest needs a balancing test. Recipients get the
-  right to object (opt-out) and erasure (delete what Lumio holds). Article 14 notice is planned with the email footer in
-  phase 4.
-- **CAN-SPAM (US):** these are one-to-one job applications from an individual, but every email will still carry a
-  working opt-out link (phase 4) honoured across all users at once, well inside the 10-business-day limit.
+  right to object (opt-out) and erasure (delete what Lumio holds). Every styled email carries a short Article 14 notice
+  in its footer: who is writing, through what, where Lumio found the address, and how to object or have it deleted.
+- **CAN-SPAM (US):** these are one-to-one job applications from an individual, but every email still carries a
+  working opt-out link honoured across all users at once, well inside the 10-business-day limit.
 
 ### Admin
 
@@ -341,6 +342,148 @@ spelled-out inbox, one leaves the address to the employer's site, and one employ
 serves the `.example` sites from memory and treats their mail domains as receiving mail. Nothing in the seed reaches
 the internet, and every name in it is made up. Never enable the profile in production.
 
+## Drafting (phase 4)
+
+The candidate selects listings on Apply Jobs, picks a style and chooses **Draft outreach for N (N credits)**. Lumio
+writes one email per listing in the background. Each email finds a published address, is written from confirmed
+facts only, is checked, and is shown live as it goes. Nothing is sent: the candidate opens it in their own mail app
+or copies it. Sending from Gmail is phase 5.
+
+### Styles
+
+Our own five styles (`outreach/domain/EmailStyle`):
+
+| Style | Shape | Words |
+| --- | --- | --- |
+| **Gap & proof** | A need the listing names, answered by a result from the CV | 120–180 |
+| **Straight pitch** | Who the candidate is, their best results, the skills that fit | 120–180 |
+| **Field note** | Quotes one sentence the employer wrote about itself, then a matching story | 120–180 |
+| **Three wins** | A short opening, three results as bullets, a one-line ask | 120–180 |
+| **Four lines** | Three or four sentences | 50–90 |
+
+The style chosen last is saved on the profile (`candidate_profiles.outreach_style`), offered first next time and can
+be changed in Settings. Field note quotes a sentence from the listing only when it is about the employer ("We…",
+"Our…", "At <employer>…") and is not boilerplate (`ListingReader`); otherwise it reads like Straight pitch.
+
+### States
+
+`QUEUED → FINDING_CONTACT → DRAFTING → READY | NEEDS_USER | FAILED`, then `READY → SENT | CLOSED`
+(`outreach/domain/DraftStatus`). The board groups them: **In progress**, **Ready**, **Needs you** (no published
+address, or the work stopped) and **Closed** (marked sent or closed). A failed draft can be tried again in place.
+One styled email per listing per candidate (a partial unique index).
+
+### How one draft is written
+
+`DraftBatchService.batch` checks the style, consent, the batch size (`LUMIO_OUTREACH_BATCH_MAX`) and that the CV is
+confirmed. Then, for each listing in its own transaction, it holds a credit and queues an `OUTREACH_DRAFT` task.
+When credits run out, that listing and the rest are reported as skipped. Listings already drafted or no longer
+visible are skipped too.
+
+The task (`process`):
+
+1. Extends the hold and moves to `FINDING_CONTACT`.
+2. Runs the published-contacts search (phase 3). A listing that has gone fails with `LISTING_GONE`.
+3. Moves to `DRAFTING` and reads the facts (`OutreachFactsReader`): the confirmed profile, results with their
+   figures and where they happened, and the listing's title, employer and the skills it asks for that the candidate
+   has.
+4. Writes the email (`StyledDraftWriter`).
+5. With a usable, unsuppressed address: copies the recipient onto the draft, marks it `READY` and spends the
+   credit. Without one: `NEEDS_USER`, and the credit is handed back.
+
+A scheduled sweep fails drafts that stopped moving for `LUMIO_OUTREACH_STUCK_MINUTES` with no task left
+(`STALLED`), and hands their credit back. The credit ledger's own sweep is the second safety net.
+
+### Writing and checking
+
+- **Without AI** (the default until the founder approves a provider), the style's template writes the email from
+  the facts (`StyledTemplates`). It says less rather than invent anything: a sparse profile gets a shorter email.
+- **With AI** (provider available, AI enabled, and the candidate's consent for this batch), the model streams the
+  email through `AiGateway.stream`. The system prompt and the candidate block come first and stay the same across a
+  batch, so providers that cache prompts reuse them; the listing comes last. Cached prompt tokens are recorded in
+  `ai_usage.cached_input_tokens`. The recipient is never sent to the model: it writes `[[GREETING]]` and Lumio puts
+  in "Hi Priya," or "Hello <employer> team,".
+- **The check** (`Grounding`) runs on every email, AI or template. It rejects:
+  - placeholders, links, contact details and claimed relationships;
+  - a length far outside the style's range, or the wrong number of bullets for Three wins;
+  - a figure that isn't in the facts, or that is used away from the result it belongs to;
+  - an experience claim other than the confirmed one;
+  - a skill the candidate hasn't confirmed;
+  - an achievement verb that doesn't match a stated result or role;
+  - an organisation name that isn't in the facts.
+- A rejected AI email is written once more with the reasons. If that fails too, the template is used and the draft
+  says why (`notice`). The model's rejected attempts are recorded as rejected in `ai_usage`.
+- A second "list the unsupported claims" model call was **not** built: with the monthly AI quota per candidate
+  (default 20), it would halve the emails a candidate can draft. The rules above catch the same classes of claim.
+
+### Footer and the recipient's rights
+
+Every styled email with a recipient shows, below the text, a footer the candidate can't edit. It says the email was
+sent through Lumio at the applicant's request, where Lumio found the address (the listing, the employer's site, the
+Lumio team, or the applicant), and links to the opt-out page. It is built when the draft is read, so an older draft
+always carries a working link. Copy and "Open in mail app" include it.
+
+When an address is opted out, `AddressSuppressed` takes it off every unsent draft: a ready draft goes back to
+**Needs you** with a notice. With "also delete what Lumio holds", the copy on sent and closed drafts is removed too.
+
+### Credits
+
+| Event | Credit |
+| --- | --- |
+| Draft queued | 1 held (`LUMIO_OUTREACH_HOLD_MINUTES`, extended at each step) |
+| Draft ready | The hold is spent |
+| No published address | The hold is handed back; adding an address later spends 1 (once per draft) |
+| Failed, stalled, listing gone, or removed before ready | The hold is handed back |
+| Rewrite | Free for the first `LUMIO_OUTREACH_FREE_REWRITES`, then 1 each |
+| Edit, change of address, mark as sent, close | Free |
+
+### Live progress
+
+`GET /api/v1/outreach/stream` is a server-sent event stream for the signed-in candidate (`OutreachStream`): a
+`draft` event whenever a draft changes (sent after the transaction commits), and `delta` events with the model's
+text as it writes. A heartbeat keeps proxies from closing it. The client reconnects on its own and reloads the list
+when it does. The stream keeps its connections in memory, so it assumes a single backend instance; more instances
+would need Postgres `LISTEN/NOTIFY`.
+
+### API
+
+| Method and path | Does |
+| --- | --- |
+| `POST /api/v1/outreach/batches {jobIds, style, useAi, consent}` | Queues up to 20 emails; `202` with queued and skipped (`ALREADY_DRAFTED`, `NO_CREDITS`, `UNAVAILABLE`) |
+| `GET /api/v1/outreach/drafts` | Every draft, styled and older ones |
+| `PUT /api/v1/outreach/drafts/{id}` | Saves edits |
+| `PUT /api/v1/outreach/drafts/{id}/recipient {email, name}` | Adds or changes the address; refuses bad syntax, no-reply addresses, disposable domains, domains that receive no mail, and suppressed addresses |
+| `POST /api/v1/outreach/drafts/{id}/rewrite {style, useAi, consent}` | Writes it again |
+| `POST /api/v1/outreach/drafts/{id}/retry` | Queues a failed draft again |
+| `POST /api/v1/outreach/drafts/{id}/sent`, `/close` | Marks it sent (after the candidate sent it themselves) or closes it |
+| `DELETE /api/v1/outreach/drafts/{id}` | Removes it, handing back a held credit |
+| `GET`/`PUT /api/v1/outreach/style` | The styles and the candidate's choice |
+| `GET /api/v1/outreach/stream` | Live progress (above) |
+
+The older single-draft endpoints (`POST /outreach/drafts`, `/regenerate`) still write cover letters, referral
+requests, LinkedIn notes and follow-ups.
+
+### UI
+
+- **Apply Jobs:** "Draft outreach for N (N credits)" opens the style picker (a side sheet): the five styles with
+  their word ranges and a sample line, "Write with AI" and its consent when AI is on, and what happens to credits.
+- **Outreach** (`/outreach`, `components/outreach/`): filter chips All / Ready / Needs you / In progress / Closed
+  (kept in the address bar), skeletons while loading, live progress and the text as it is written. Each email shows
+  its address with where it was published and a confidence estimate (never "verified"), the editable subject and
+  text with a word count against the style, the footer preview, and Copy, Open in mail app, Mark as sent, Rewrite,
+  Close and Remove. "Needs you" emails take an address. Older draft types sit under **Write something else**.
+- **Settings:** an Email style card.
+
+### Evaluation
+
+`OutreachEvalTest` runs ten made-up cases (`src/test/resources/outreach-eval/cases.json`) covering every style. The
+templates must pass the check and the length range on every run. With `-Dlumio.eval=true` and a provider key in the
+environment, each provider writes every case and the test prints the pass rate, tokens (cached included) and cost,
+to pick the cheapest model that passes:
+
+```bash
+./mvnw test -Dtest=OutreachEvalTest -Dlumio.eval=true -Dlumio.eval.input-cost=0.15 -Dlumio.eval.output-cost=0.60
+```
+
 ## Credits
 
 The `credits` module holds the ledger.
@@ -348,10 +491,10 @@ The `credits` module holds the ledger.
 | Rule | Value |
 | --- | --- |
 | Free plan | 15 credits (`LUMIO_CREDITS_FREE_GRANT`), granted once per account the first time its balance is read, including existing accounts |
-| Spent | 1 credit when an outreach draft reaches `ready` (phase 4) |
+| Spent | 1 credit when an outreach draft reaches `ready` (see Drafting) |
 | Never spent | A draft that fails, times out or is removed before it is ready |
 | Needs-you drafts | Still cost 1 credit when they become ready after the candidate adds an address |
-| Rewrites | 3 free per draft, then 1 credit each (phase 4) |
+| Rewrites | 3 free per draft, then 1 credit each |
 | Paid plans and top-ups | Not built. `CreditService.topUp` is the hook. Pricing is the founder's decision |
 
 How it works (`credits/api/CreditService`):
@@ -397,6 +540,9 @@ UI:
 | `candidate_profiles.checklist_dismissed_at` | Whether the getting-started checklist is hidden | Shown again, or account deletion |
 | `background_tasks` | Waiting refreshes, keyed by account id; no profile data | Done, or 30 days after a final failure. Waiting tasks are removed on account deletion |
 | `jobs.analysis` and its columns | The listing's extracted requirements, shared by every candidate | As long as the listing |
+| `outreach_drafts` (styled) | The email, its style and state, and a copy of the recipient (address, its hash, name, role, where it was published, confidence) so a later change to the contact doesn't alter it | The candidate removes it or deletes the account. The recipient copy goes when that person opts out (unsent drafts) or asks for deletion (all drafts) |
+| `candidate_profiles.outreach_style` | The style offered first | Changed, or account deletion |
+| `ai_usage.cached_input_tokens` | Prompt tokens the provider served from its cache, for cost | As `ai_usage` |
 
 All candidate rows are deleted with the account (foreign-key cascade, plus an explicit delete of waiting tasks) and
 included in `GET /api/v1/account/export`. The transaction reasons are short fixed labels, never draft text.
@@ -418,6 +564,12 @@ included in `GET /api/v1/account/export`. The transaction reasons are short fixe
 | `LUMIO_CONTACTS_SITE_PAGES` | 6 | Most pages of an employer's site read in one search |
 | `LUMIO_CONTACTS_SITE_FRESH_DAYS` | 90 | Days before a site that gave an address is read again |
 | `LUMIO_CONTACTS_SITE_EMPTY_DAYS` | 30 | Days before a site that gave none, or blocked reading, is read again |
+| `LUMIO_OUTREACH_BATCH_MAX` | 20 | Most listings drafted in one request |
+| `LUMIO_OUTREACH_FREE_REWRITES` | 3 | Free rewrites per draft |
+| `LUMIO_OUTREACH_HOLD_MINUTES` | 120 | How long a queued draft holds its credit; extended at each step |
+| `LUMIO_OUTREACH_STUCK_MINUTES` | 15 | Minutes without progress before a draft fails and hands its credit back |
+| `LUMIO_OUTREACH_SWEEP_DELAY_MS` | 60000 | How often stalled drafts are looked for |
+| `LUMIO_OUTREACH_HEARTBEAT_MS` | 25000 | Live-progress heartbeat |
 
 Changing a weight or label threshold triggers a full refresh for each candidate the next time they are scored.
 
@@ -436,6 +588,15 @@ Changing a weight or label threshold triggers a full refresh for each candidate 
   - `ContactDiscoveryIT` (fake site reader and DNS): early stop, one site read reused across listings and concurrent
     runs, the negative cache, mail checks and flags, opt-out with deletion, operator removal suppresses, private
     listings stay private, the task handler, admin-only access, opt-out link limits.
-  - `IdentitySchemaMigrationIT`: V19, V20 and V21 constraints.
-- Frontend: `tests/credits-api.test.ts`, `tests/match-profile.test.ts`, `tests/matches-api.test.ts` and
-  `tests/contacts-api.test.ts`.
+  - `OutreachBatchIT` (a stub AI server, fake site reader and DNS): one draft per listing until credits run out;
+    one site read per employer and a credit spent only when each draft is ready; Needs you, then an address added
+    and paid once, with the greeting following it; removal and stalls hand the credit back; free then paid
+    rewrites; only a ready draft can be marked sent; opt-out and erasure take the address off drafts; an AI draft
+    streamed live over the event stream, checked and recorded with cached tokens; an AI draft failing the check
+    twice is replaced by the template; the API and styles.
+  - `IdentitySchemaMigrationIT`: V19 to V22 constraints.
+- Outreach unit tests: `DraftLifecycleTest`, `DraftTextTest`, `ListingReaderTest`, `StyledTemplatesTest`,
+  `GroundingTest`, `StyledDraftWriterTest`, `OutreachEvalTest`, and `StreamingProviderTest` (Groq and Gemini
+  streaming and cached tokens against a local server).
+- Frontend: `tests/credits-api.test.ts`, `tests/match-profile.test.ts`, `tests/matches-api.test.ts`,
+  `tests/contacts-api.test.ts` and `tests/outreach-api.test.ts`.

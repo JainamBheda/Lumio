@@ -68,13 +68,13 @@ public class OptOutService {
 
 	/**
 	 * Stops all email to the token's address. With {@code deleteData}, also deletes the record the Lumio team checked
-	 * (name, role, profile link). Repeating it is harmless.
+	 * (name, role, profile link) and the address from candidates' drafts, sent ones included. Repeating it is harmless.
 	 */
 	public Result confirm(String token, boolean deleteData) {
 		String hash = tokens.verify(token).orElseThrow(() -> new ApiException(400, ErrorCodes.TOKEN_INVALID,
 				"Invalid link", "This link isn't valid. Ask for a new one below."));
 		return transactions.execute(status -> {
-			int deleted = suppression.suppressHash(hash, SuppressionService.Reason.OPTED_OUT);
+			int deleted = suppression.suppressHash(hash, SuppressionService.Reason.OPTED_OUT, deleteData);
 			if (deleteData) deleted += operatorContacts.deleteByEmailHash(hash);
 			return new Result(true, deleted);
 		});
