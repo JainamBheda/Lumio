@@ -19,7 +19,8 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /**
  * Live draft progress for the candidate's open pages, over server-sent events. {@code draft} carries a whole draft
- * after its change is committed; {@code delta} carries text as the model writes it ({@code reset} means start over).
+ * after its change is committed; {@code delta} carries text as the model writes it ({@code reset} means start over);
+ * {@code queue} carries the send queue's state after it changes.
  * Held in memory, so it assumes one backend instance; a page that reconnects reloads the list.
  */
 @Component
@@ -56,6 +57,11 @@ public class OutreachStream {
 	/** Sends the draft once the current transaction commits (at once outside a transaction). */
 	public void draft(UUID user, OutreachResponses.Draft draft) {
 		afterCommit(() -> send(user, "draft", draft));
+	}
+
+	/** Sends the candidate's send queue state once the current transaction commits. */
+	public void queue(UUID user, OutreachResponses.SendQueue state) {
+		afterCommit(() -> send(user, "queue", state));
 	}
 
 	public void delta(UUID user, UUID draftId, String text) {

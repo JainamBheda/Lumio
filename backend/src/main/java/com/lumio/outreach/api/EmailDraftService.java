@@ -29,13 +29,13 @@ import com.lumio.profile.api.MatchProfileService;
 
 /**
  * What the candidate does with a styled email: add an address, rewrite it, retry a failed one, mark it sent (from
- * their own mail app) or set it aside. Nothing here sends email.
+ * their own mail app) or set it aside. Sending through Gmail is {@link EmailSendService}.
  */
 @Service
 public class EmailDraftService {
 
-	static final String OPTED_OUT_NOTICE = "The address this was going to has asked not to get email through Lumio. "
-			+ "Add a different address, or close this draft.";
+	static final String OPTED_OUT_NOTICE = "Lumio can't send to the address this was going to: its owner asked not to "
+			+ "get email through Lumio, or email to it bounced. Add a different address, or close this draft.";
 
 	private final DraftStore store;
 	private final AccountIdentityService identity;
@@ -184,8 +184,9 @@ public class EmailDraftService {
 			DraftStore.Row row = store.lockOwned(id, owner).orElseThrow(EmailDraftService::notFound);
 			if (!row.styled() || !DraftStatus.valueOf(row.status()).canMoveTo(to)) throw conflict(refusal);
 			if (to == DraftStatus.SENT) {
-				if (row.recipientEmail() == null) throw conflict(refusal);
-				store.sent(id);
+				// A draft in the send queue is Gmail's to send; cancel it first to send it another way.
+				if (row.recipientEmail() == null || !DraftStatus.READY.name().equals(row.status())) throw conflict(refusal);
+				store.sent(id, "MANUAL");
 			}
 			else {
 				store.moveTo(id, to.name());

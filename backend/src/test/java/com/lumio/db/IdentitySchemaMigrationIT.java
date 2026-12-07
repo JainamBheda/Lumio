@@ -54,7 +54,91 @@ class IdentitySchemaMigrationIT {
 				WHERE success = true
 				ORDER BY installed_rank
 				""")).contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17",
-						"18", "19", "20", "21", "22");
+						"18", "19", "20", "21", "22", "23");
+	}
+
+	@Test
+	void gmailSendingKeepsSealedTokensAndOneOpenSendPerDraft() throws SQLException {
+		assertThat(columns("gmail_connections").keySet()).containsExactlyInAnyOrder("user_id", "gmail_address", "scopes",
+				"refresh_token_enc", "access_token_enc", "access_expires_at", "key_id", "status", "connected_at", "updated_at");
+		assertThat(primaryKeyColumns("gmail_connections")).containsExactly("user_id");
+		assertThat(columns("email_sends").keySet()).containsExactlyInAnyOrder("id", "user_id", "draft_id", "recipient_hash",
+				"status", "queued_at", "attempted_at", "finished_at", "gmail_message_id", "gmail_thread_id", "error_code");
+		assertThat(indexNames("email_sends")).contains("email_sends_one_open_per_draft", "idx_email_sends_queued",
+				"idx_email_sends_user_attempts", "idx_email_sends_recipient");
+		assertThat(primaryKeyColumns("email_send_queues")).containsExactly("user_id");
+		assertThat(columns("outreach_drafts").keySet()).contains("sent_via", "bounced_at");
+		try (Connection connection = openConnection(); Statement statement = connection.createStatement()) {
+			UUID userId = UUID.randomUUID();
+			UUID company = UUID.randomUUID();
+			UUID source = UUID.randomUUID();
+			UUID job = UUID.randomUUID();
+			UUID draftId = UUID.randomUUID();
+			insertUser(connection, userId, "sending-" + userId + "@example.com");
+			statement.executeUpdate("INSERT INTO companies (id, name, normalized_name) VALUES ('" + company + "', 'Send Co', "
+					+ "'send co " + company + "')");
+			statement.executeUpdate("INSERT INTO job_sources (id, company_id, provider, board_id, enabled) VALUES ('" + source
+					+ "', '" + company + "', 'LEVER', 'send-" + source + "', false)");
+			statement.executeUpdate("INSERT INTO jobs (id, company_id, source_id, external_id, title, description, apply_url, "
+					+ "source_url, normalized_title, normalized_company, normalized_location, normalized_description) VALUES ('"
+					+ job + "', '" + company + "', '" + source + "', 'x', 'T', 'D', 'https://a.example', 'https://a.example', "
+					+ "'t', 'c', '', 'd')");
+			String hash = "'" + "b".repeat(64) + "'";
+			// A styled email waiting to be sent has someone to send it to.
+			assertThatThrownBy(() -> statement.executeUpdate("INSERT INTO outreach_drafts (id, user_id, job_id, draft_type, content, "
+					+ "style, status) VALUES (gen_random_uuid(), '" + userId + "', '" + job + "', 'EMAIL', 'x', 'GAP_PROOF', 'SENDING')"))
+					.isInstanceOf(SQLException.class);
+			statement.executeUpdate("INSERT INTO outreach_drafts (id, user_id, job_id, draft_type, content, style, status, "
+					+ "recipient_email, recipient_hash, recipient_source) VALUES ('" + draftId + "', '" + userId + "', '" + job
+					+ "', 'EMAIL', 'x', 'GAP_PROOF', 'SENDING', 'a@b.example', " + hash + ", 'CANDIDATE')");
+			// Sent says how, and a bounce comes only after a send.
+			assertThatThrownBy(() -> statement.executeUpdate("UPDATE outreach_drafts SET sent_at = now() WHERE id = '" + draftId + "'"))
+					.isInstanceOf(SQLException.class);
+			assertThatThrownBy(() -> statement.executeUpdate("UPDATE outreach_drafts SET bounced_at = now() WHERE id = '" + draftId
+					+ "'")).isInstanceOf(SQLException.class);
+			assertThatThrownBy(() -> statement.executeUpdate("UPDATE outreach_drafts SET sent_via = 'PIGEON', sent_at = now() "
+					+ "WHERE id = '" + draftId + "'")).isInstanceOf(SQLException.class);
+
+			String send = "INSERT INTO email_sends (id, user_id, draft_id, recipient_hash, status, attempted_at, gmail_message_id) "
+					+ "VALUES (gen_random_uuid(), '" + userId + "', '" + draftId + "', " + hash + ", '%s', %s, %s)";
+			statement.executeUpdate(send.formatted("QUEUED", "NULL", "NULL"));
+			// One waiting or running send per draft; a send under way was attempted; a sent one has Gmail's id.
+			assertThatThrownBy(() -> statement.executeUpdate(send.formatted("QUEUED", "NULL", "NULL"))).isInstanceOf(SQLException.class);
+			statement.executeUpdate("UPDATE email_sends SET status = 'CANCELLED' WHERE draft_id = '" + draftId + "'");
+			assertThatThrownBy(() -> statement.executeUpdate(send.formatted("SENDING", "NULL", "NULL"))).isInstanceOf(SQLException.class);
+			assertThatThrownBy(() -> statement.executeUpdate(send.formatted("SENT", "now()", "NULL"))).isInstanceOf(SQLException.class);
+			statement.executeUpdate(send.formatted("SENT", "now()", "'msg-1'"));
+			assertThatThrownBy(() -> statement.executeUpdate(send.formatted("LOST", "now()", "NULL"))).isInstanceOf(SQLException.class);
+
+			// Tokens and the queue: an address in lower case, an access token with its expiry, a pause with its reason.
+			String connection1 = "INSERT INTO gmail_connections (user_id, gmail_address, scopes, refresh_token_enc, key_id%s) "
+					+ "VALUES ('" + userId + "', '%s', 's', 'gt1.k.x', 'k'%s)";
+			assertThatThrownBy(() -> statement.executeUpdate(connection1.formatted("", "Asha@Gmail.com", "")))
+					.isInstanceOf(SQLException.class);
+			assertThatThrownBy(() -> statement.executeUpdate(connection1.formatted(", access_token_enc", "asha@gmail.com",
+					", 'gt1.k.y'"))).isInstanceOf(SQLException.class);
+			statement.executeUpdate(connection1.formatted("", "asha@gmail.com", ""));
+			assertThatThrownBy(() -> statement.executeUpdate("UPDATE gmail_connections SET status = 'BROKEN' WHERE user_id = '"
+					+ userId + "'")).isInstanceOf(SQLException.class);
+			assertThatThrownBy(() -> statement.executeUpdate("INSERT INTO email_send_queues (user_id, paused_at) VALUES ('" + userId
+					+ "', now())")).isInstanceOf(SQLException.class);
+			statement.executeUpdate("INSERT INTO email_send_queues (user_id, paused_at, pause_code) VALUES ('" + userId
+					+ "', now(), 'GMAIL_RATE_LIMITED')");
+
+			// Removing the draft keeps its sends for the limits; deleting the account removes everything.
+			statement.executeUpdate("DELETE FROM outreach_drafts WHERE id = '" + draftId + "'");
+			assertThat(queryStrings("SELECT count(*)::text FROM email_sends WHERE user_id = '" + userId + "' AND draft_id IS NULL"))
+					.containsExactly("2");
+			statement.executeUpdate("DELETE FROM users WHERE id = '" + userId + "'");
+			assertThat(queryStrings("SELECT count(*)::text FROM email_sends WHERE user_id = '" + userId + "'")).containsExactly("0");
+			assertThat(queryStrings("SELECT count(*)::text FROM gmail_connections WHERE user_id = '" + userId + "'"))
+					.containsExactly("0");
+			assertThat(queryStrings("SELECT count(*)::text FROM email_send_queues WHERE user_id = '" + userId + "'"))
+					.containsExactly("0");
+			statement.executeUpdate("DELETE FROM jobs WHERE id = '" + job + "'");
+			statement.executeUpdate("DELETE FROM job_sources WHERE id = '" + source + "'");
+			statement.executeUpdate("DELETE FROM companies WHERE id = '" + company + "'");
+		}
 	}
 
 	@Test
@@ -227,7 +311,7 @@ class IdentitySchemaMigrationIT {
 				WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
 				ORDER BY table_name
 				""")).containsExactly("ai_usage", "application_events", "application_reminders", "applications", "auth_tokens", "background_tasks", "candidate_feedback", "candidate_profiles", "companies", "company_contacts", "contact_discovery_runs", "contact_reports", "contact_site_checks",
-					"credit_accounts", "credit_reservations", "credit_transactions", "email_domains", "external_identities", "flyway_schema_history", "hidden_jobs", "ingestion_runs", "ingestion_source_locks", "job_match_state", "job_matches", "job_reports", "job_skills", "job_source_audit", "job_source_references", "job_sources", "job_status_history", "jobs", "oidc_link_requests", "opt_out_requests", "outreach_drafts", "product_events",
+					"credit_accounts", "credit_reservations", "credit_transactions", "email_domains", "email_send_queues", "email_sends", "external_identities", "flyway_schema_history", "gmail_connections", "hidden_jobs", "ingestion_runs", "ingestion_source_locks", "job_match_state", "job_matches", "job_reports", "job_skills", "job_source_audit", "job_source_references", "job_sources", "job_status_history", "jobs", "oidc_link_requests", "opt_out_requests", "outreach_drafts", "product_events",
 					"public_hiring_contacts", "readiness_dismissals", "readiness_rubrics", "reminder_notifications", "reminder_preferences", "resume_extractions", "resume_storage_cleanup", "resume_upload_intents", "resumes", "saved_jobs", "suppression_list", "users");
 	}
 

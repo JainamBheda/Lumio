@@ -156,3 +156,13 @@ test("the checklist marks each step from what is known", () => {
   assert.deepEqual(later.map((step) => step.done), [true, false, true]);
   assert.equal(later[2].detail, "3 of 3 drafts written");
 });
+
+test("the Gmail step links to Settings unless sending is switched off, and is done once connected", () => {
+  const off = checklistSteps({ resumeConfirmed: true, drafts: 0, gmail: "OFF" })[1];
+  assert.equal(off.href, null);
+  assert.match(off.detail, /isn't switched on/);
+  const waiting = checklistSteps({ resumeConfirmed: true, drafts: 0, gmail: "NOT_CONNECTED" })[1];
+  assert.deepEqual([waiting.done, waiting.href, waiting.title], [false, "/settings#inbox", "Connect Gmail"]);
+  assert.equal(checklistSteps({ resumeConfirmed: true, drafts: 0, gmail: "RECONNECT" })[1].title, "Reconnect Gmail");
+  assert.equal(checklistSteps({ resumeConfirmed: true, drafts: 0, gmail: "CONNECTED" })[1].done, true);
+});

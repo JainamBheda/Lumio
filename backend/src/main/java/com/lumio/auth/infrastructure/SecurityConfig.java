@@ -47,6 +47,9 @@ public class SecurityConfig {
 	/** Every operator-only API. A new admin endpoint must live under one of these. */
 	static final String[] ADMIN_PATHS = {"/api/v1/admin/**", "/api/v1/contacts/admin", "/api/v1/contacts/admin/**"};
 
+	/** The only path that takes a state-changing request without a CSRF token. */
+	static final String ONE_CLICK_OPT_OUT = "/api/v1/opt-out/one-click";
+
 	@Bean
 	public PasswordEncoder passwordEncoder() {
 		// BCrypt cost 12 is a supported, deliberately expensive adaptive hash.
@@ -125,7 +128,8 @@ public class SecurityConfig {
 				.addFilterAfter(new SessionRevocationFilter(sessions), SecurityContextHolderFilter.class)
 				.addFilterBefore(new GoogleOidcAvailabilityFilter(google, authProperties),
 						OAuth2AuthorizationRequestRedirectFilter.class)
-				.csrf(csrf -> csrf.csrfTokenRepository(csrfTokenRepository))
+				// RFC 8058 one-click opt-out: mail providers POST without cookies or a token; the signed link is the proof.
+				.csrf(csrf -> csrf.csrfTokenRepository(csrfTokenRepository).ignoringRequestMatchers(ONE_CLICK_OPT_OUT))
 				.cors(cors -> cors.configurationSource(corsConfigurationSource))
 				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
 				.securityContext(context -> context.securityContextRepository(securityContextRepository))
@@ -141,7 +145,9 @@ public class SecurityConfig {
 						.permitAll()
 						.requestMatchers("/error").permitAll()
 						// Recipients of outreach email opt out without an account (signed link or emailed link).
-						.requestMatchers("/api/v1/opt-out", "/api/v1/opt-out/request").permitAll()
+						.requestMatchers("/api/v1/opt-out", "/api/v1/opt-out/request", ONE_CLICK_OPT_OUT).permitAll()
+						// Google returns here after Gmail consent; the state kept in the session proves the request.
+						.requestMatchers(HttpMethod.GET, "/api/v1/gmail/callback").permitAll()
 						// Role check in the chain, before any controller runs, for every admin path (unknown ones too).
 						// Controllers still call AdminAuthorizationService.requireAdmin as a second check.
 						.requestMatchers(ADMIN_PATHS).access((authentication, context) ->

@@ -65,6 +65,22 @@ class PiiRedactorTest {
 	}
 
 	@Test
+	void redactsGoogleOAuthCredentialsAndSealedTokens() {
+		String access = "ya29.a0AfB_byC" + "x".repeat(40);
+		String refresh = "1//0gLx" + "Y".repeat(40);
+		String code = "4/0AeaYSH" + "z".repeat(30);
+		String sealed = "gt1.0123456789ab." + "Q".repeat(60);
+
+		assertThat(PiiRedactor.redact("got " + access + " and " + refresh)).isEqualTo("got [REDACTED] and [REDACTED]");
+		assertThat(PiiRedactor.redact("GET /api/v1/gmail/callback?code=" + code + "&state=x"))
+				.isEqualTo("GET /api/v1/gmail/callback?code=[REDACTED]&state=x");
+		assertThat(PiiRedactor.redact("row " + sealed)).isEqualTo("row [REDACTED]");
+		// Ordinary text that merely looks similar stays.
+		assertThat(PiiRedactor.redact("Rated 4/5 by 1/2 of users, see /docs/4/intro"))
+				.isEqualTo("Rated 4/5 by 1/2 of users, see /docs/4/intro");
+	}
+
+	@Test
 	void neutralizesControlCharacters() {
 		assertThat(PiiRedactor.redact("line one\nline two\r")).isEqualTo("line one line two ");
 	}

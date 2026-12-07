@@ -42,7 +42,7 @@ export function MobileNav() {
         </div>
         <SheetFooter className="border-t p-4">
           <p className="text-xs leading-5 text-muted-foreground">
-            Drafts are never sent automatically. Review each source before applying.
+            Emails go out only when you click Send. Review each source before applying.
           </p>
         </SheetFooter>
       </SheetContent>

@@ -21,7 +21,9 @@ public enum DraftStatus {
 	NEEDS_USER,
 	/** The work stopped; the credit was handed back. */
 	FAILED,
-	/** The candidate sent it. */
+	/** The candidate clicked Send: waiting in their send queue or going out through Gmail. */
+	SENDING,
+	/** Sent, through Gmail or by the candidate from their own mail app. */
 	SENT,
 	/** The candidate set it aside. */
 	CLOSED;
@@ -30,9 +32,11 @@ public enum DraftStatus {
 			QUEUED, EnumSet.of(FINDING_CONTACT, FAILED),
 			FINDING_CONTACT, EnumSet.of(DRAFTING, FAILED),
 			DRAFTING, EnumSet.of(READY, NEEDS_USER, FAILED),
-			READY, EnumSet.of(SENT, CLOSED, NEEDS_USER),
+			READY, EnumSet.of(SENDING, SENT, CLOSED, NEEDS_USER),
 			NEEDS_USER, EnumSet.of(READY, CLOSED),
 			FAILED, EnumSet.of(QUEUED, CLOSED),
+			// Back to READY when cancelled, refused or when Lumio can't tell whether it went out.
+			SENDING, EnumSet.of(SENT, READY, NEEDS_USER),
 			SENT, EnumSet.noneOf(DraftStatus.class),
 			CLOSED, EnumSet.noneOf(DraftStatus.class));
 
@@ -53,10 +57,11 @@ public enum DraftStatus {
 	/** The filter a draft appears under on the drafts page. */
 	public String group() {
 		return switch (this) {
-			case QUEUED, FINDING_CONTACT, DRAFTING -> "IN_PROGRESS";
+			case QUEUED, FINDING_CONTACT, DRAFTING, SENDING -> "IN_PROGRESS";
 			case READY -> "READY";
 			case NEEDS_USER, FAILED -> "NEEDS_YOU";
-			case SENT, CLOSED -> "CLOSED";
+			case SENT -> "SENT";
+			case CLOSED -> "CLOSED";
 		};
 	}
 }

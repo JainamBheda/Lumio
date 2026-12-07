@@ -30,7 +30,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * Drafts the candidate asks for one at a time (cover letter, referral request, note...), and the draft list shared
- * with styled emails. Lumio never sends anything from here.
+ * with styled emails. Nothing is sent from here; sending is {@link EmailSendService}, on the candidate's click.
  */
 @Service
 public class OutreachDraftService {
@@ -170,6 +170,10 @@ public class OutreachDraftService {
 	@Transactional
 	public void delete(String email, UUID id) {
 		var draft = drafts.lockOwned(id, identity.requireUserId(email)).orElseThrow(EmailDraftService::notFound);
+		if (DraftStatus.SENDING.name().equals(draft.status())) {
+			throw new ApiException(409, ErrorCodes.CONFLICT, "Not possible now",
+					"This email is waiting to be sent. Cancel sending first.");
+		}
 		if (DraftStatus.valueOf(draft.status()).inProgress() && draft.reservationId() != null) {
 			credits.release(draft.reservationId(), "REMOVED");
 		}

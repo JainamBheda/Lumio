@@ -167,12 +167,22 @@ export function applyChange(tab: MatchTab, items: MatchCard[], counts: MatchCoun
 
 export type ChecklistStep = { key: "cv" | "gmail" | "outreach"; title: string; detail: string; done: boolean; href: string | null };
 
-/** Getting started: a confirmed CV, a connected inbox (later), then the first outreach drafts. */
-export function checklistSteps(state: { resumeConfirmed: boolean; drafts: number }, target = 3): ChecklistStep[] {
+/** Gmail as the checklist sees it: switched off, not connected, needing a reconnect, or connected. */
+export type ChecklistGmail = "OFF" | "NOT_CONNECTED" | "RECONNECT" | "CONNECTED";
+
+/** Getting started: a confirmed CV, a connected inbox, then the first outreach drafts. */
+export function checklistSteps(state: { resumeConfirmed: boolean; drafts: number; gmail?: ChecklistGmail }, target = 3): ChecklistStep[] {
   const drafted = Math.min(state.drafts, target);
+  const gmail = state.gmail ?? "OFF";
+  const gmailDetail = {
+    OFF: "Sending from Gmail isn't switched on yet.",
+    NOT_CONNECTED: "Send the emails you approve from your own inbox.",
+    RECONNECT: "Google asked to connect again.",
+    CONNECTED: "Emails you approve go out from your inbox.",
+  }[gmail];
   return [
     { key: "cv", title: "Confirm your CV", detail: state.resumeConfirmed ? "Matches use your confirmed details." : "Upload your CV and check what Lumio read.", done: state.resumeConfirmed, href: "/resume" },
-    { key: "gmail", title: "Connect Gmail", detail: "Send from your own inbox. Coming soon.", done: false, href: null },
+    { key: "gmail", title: gmail === "RECONNECT" ? "Reconnect Gmail" : "Connect Gmail", detail: gmailDetail, done: gmail === "CONNECTED", href: gmail === "OFF" ? null : "/settings#inbox" },
     { key: "outreach", title: "Write your first outreach", detail: `${drafted} of ${target} drafts written`, done: drafted >= target, href: "/outreach" },
   ];
 }

@@ -3,11 +3,12 @@ import test from "node:test";
 
 import { clearCsrfTokenCache } from "../lib/auth-api.ts";
 import {
-  applyDelta, batchSummary, closeDraft, confidenceText, draftActionLabel, failureText, filterCounts, filterFromParam, fullText,
-  getStyles, inFilter, listDrafts, livePreview, mailtoLink, markDraftSent, openDraftStream, progressText, queueDrafts, removeDraft,
-  retryDraft, rewriteDraft, rewriteLabel, saveDraftText, saveStyle, setRecipient, SOURCE_TEXT, statusLabel, STYLE_COPY, STYLE_ORDER,
-  upsertDraft, wordCount,
-  type OutreachDraft,
+  applyDelta, batchSummary, cancelSend, closeDraft, confidenceText, draftActionLabel, failureText, filterCounts, filterFromParam,
+  fullText, getSendQueue, getStyles, inFilter, listDrafts, livePreview, mailtoLink, markBounced, markDraftSent, openDraftStream,
+  progressText, queueDrafts, queueText, removeDraft, resumeSending, retryDraft, rewriteDraft, rewriteLabel, saveDraftText, saveStyle,
+  sendable, sendDrafts, sendSummary, SEND_SKIP_TEXT, setRecipient, SOURCE_TEXT, statusLabel, STYLE_COPY, STYLE_ORDER, upsertDraft,
+  wordCount,
+  type OutreachDraft, type SendQueue,
 } from "../lib/outreach-api.ts";
 
 function draft(overrides: Partial<OutreachDraft> = {}): OutreachDraft {
@@ -19,7 +20,14 @@ function draft(overrides: Partial<OutreachDraft> = {}): OutreachDraft {
       sourceUrl: "https://northwind.example/careers", confidence: 0.8 },
     generator: "TEMPLATE", version: 1, createdAt: "2026-12-07T10:00:00Z", updatedAt: "2026-12-07T10:00:00Z", aiModel: "none",
     promptVersion: "outreach-style-v1", notice: null, errorCode: null, freeRewritesLeft: 3, readyAt: "2026-12-07T10:00:00Z",
-    sentAt: null, ...overrides,
+    sentAt: null, sentVia: null, bouncedAt: null, ...overrides,
+  };
+}
+
+function queue(overrides: Partial<SendQueue> = {}): SendQueue {
+  return {
+    gmail: "CONNECTED", fromAddress: "asha@mail.example", queued: 0, sentToday: 0, dailyLimit: 20, paused: false,
+    pauseCode: null, pauseText: null, nextAt: null, ...overrides,
   };
 }
 
@@ -77,13 +85,58 @@ test("every call that changes a draft sends the session and the CSRF token", asy
   }
 });
 
-test("drafts fall into the five filters and count once each", () => {
-  const all = [draft(), draft({ id: "d2", group: "NEEDS_YOU" }), draft({ id: "d3", group: "NEEDS_YOU" }),
-    draft({ id: "d4", group: "IN_PROGRESS" }), draft({ id: "d5", group: "CLOSED" })];
+test("sending, cancelling, resuming and reporting a bounce send the session and the CSRF token", async () => {
+  const calls = await capture(async () => {
+    await getSendQueue();
+    await sendDrafts(["d1", "d2"]);
+    await resumeSending();
+    await cancelSend("d/1");
+    await markBounced("d1");
+  });
 
-  assert.deepEqual(filterCounts(all), { ALL: 5, READY: 1, NEEDS_YOU: 2, IN_PROGRESS: 1, CLOSED: 1 });
+  assert.match(calls[0].url, /\/api\/v1\/outreach\/sends$/);
+  assert.equal(new Headers(calls[0].init?.headers).get("X-CSRF-TOKEN"), null);
+  assert.equal(calls[1].init?.method, "POST");
+  assert.equal(calls[1].init?.body, JSON.stringify({ draftIds: ["d1", "d2"] }));
+  assert.match(calls[2].url, /\/outreach\/sends\/resume$/);
+  assert.match(calls[3].url, /\/outreach\/drafts\/d%2F1\/cancel-send$/);
+  assert.match(calls[4].url, /\/outreach\/drafts\/d1\/bounced$/);
+  for (const call of calls.slice(1)) {
+    assert.equal(new Headers(call.init?.headers).get("X-CSRF-TOKEN"), "csrf");
+    assert.equal(call.init?.credentials, "include");
+  }
+});
+
+test("only ready styled emails with an address can be sent, and held-back ones say why", () => {
+  const all = [draft(), draft({ id: "d2", recipient: null }), draft({ id: "d3", status: "NEEDS_USER", group: "NEEDS_YOU" }),
+    draft({ id: "d4", style: null }), draft({ id: "d5", status: "SENDING", group: "IN_PROGRESS" })];
+  assert.deepEqual(sendable(all).map((d) => d.id), ["d1"]);
+
+  assert.equal(sendSummary({ queued: ["a", "b"], skipped: [] }), "Sending 2 emails from your Gmail, one at a time.");
+  assert.equal(sendSummary({ queued: [], skipped: [{ draftId: "a", reason: "OPTED_OUT" }, { draftId: "b", reason: "RECIPIENT_LIMIT" },
+    { draftId: "c", reason: "OPTED_OUT" }] }),
+  "No emails were added to your send queue. 3 held back: 2 the address opted out, 1 the address has had enough email this week.");
+  for (const text of Object.values(SEND_SKIP_TEXT)) assert.doesNotMatch(text, /verif/i);
+});
+
+test("the queue line says when the next email goes, or why sending stopped", () => {
+  const now = new Date("2026-12-07T10:00:00");
+  assert.equal(queueText(queue(), now), null);
+  assert.equal(queueText(queue({ paused: true, pauseText: "Gmail asked Lumio to slow down." }), now), "Gmail asked Lumio to slow down.");
+  assert.equal(queueText(queue({ queued: 1, nextAt: "2026-12-07T10:00:30" }), now), "1 email waiting to send. The next one goes out in a moment.");
+  assert.match(queueText(queue({ queued: 2, nextAt: "2026-12-07T10:05:00" }), now) ?? "", /^2 emails waiting to send\. The next one goes out around /);
+  assert.match(queueText(queue({ queued: 1, sentToday: 20, nextAt: "2026-12-08T09:00:00" }), now) ?? "",
+    /You've reached 20 emails in 24 hours; the next one goes out tomorrow at /);
+});
+
+test("drafts fall into the six filters and count once each", () => {
+  const all = [draft(), draft({ id: "d2", group: "NEEDS_YOU" }), draft({ id: "d3", group: "NEEDS_YOU" }),
+    draft({ id: "d4", group: "IN_PROGRESS" }), draft({ id: "d5", group: "CLOSED" }), draft({ id: "d6", group: "SENT" })];
+
+  assert.deepEqual(filterCounts(all), { ALL: 6, READY: 1, NEEDS_YOU: 2, IN_PROGRESS: 1, SENT: 1, CLOSED: 1 });
   assert.equal(all.filter((d) => inFilter(d, "NEEDS_YOU")).length, 2);
-  assert.equal(all.filter((d) => inFilter(d, "ALL")).length, 5);
+  assert.equal(all.filter((d) => inFilter(d, "ALL")).length, 6);
+  assert.equal(filterFromParam("SENT"), "SENT");
   assert.equal(filterFromParam("CLOSED"), "CLOSED");
   assert.equal(filterFromParam("nonsense"), "ALL");
   assert.equal(filterFromParam(null), "ALL");
@@ -161,6 +214,10 @@ test("states, failures and rewrite costs read plainly and always mention the cre
   assert.equal(statusLabel({ status: "NEEDS_USER" }).text, "Needs you");
   assert.equal(statusLabel({ status: "FINDING_CONTACT" }).tone, "progress");
   assert.equal(statusLabel({ status: "SENT" }).text, "Marked as sent");
+  assert.equal(statusLabel({ status: "SENT", sentVia: "GMAIL" }).text, "Sent from Gmail");
+  assert.deepEqual(statusLabel({ status: "SENT", sentVia: "GMAIL", bouncedAt: "2026-12-07T10:00:00Z" }), { text: "Bounced", tone: "failed" });
+  assert.deepEqual(statusLabel({ status: "SENDING" }), { text: "Waiting to send", tone: "progress" });
+  assert.equal(progressText({ status: "SENDING", company: "Acme" }), "Waiting to send from your Gmail…");
   for (const code of ["LISTING_GONE", "TIMED_OUT", "STALLED", null]) assert.match(failureText(code), /Your credit is back/);
   assert.equal(rewriteLabel({ freeRewritesLeft: 3 }), "Rewrite (3 free rewrites left)");
   assert.equal(rewriteLabel({ freeRewritesLeft: 1 }), "Rewrite (1 free rewrite left)");
@@ -178,15 +235,19 @@ test("the live stream listens with credentials and passes on drafts, text and re
   };
   const drafts: OutreachDraft[] = [];
   const deltas: string[] = [];
+  const queues: SendQueue[] = [];
   let reconnects = 0;
 
   const stop = openDraftStream({
     onDraft: (d) => drafts.push(d),
     onDelta: (d) => deltas.push(d.text),
+    onQueue: (q) => queues.push(q),
     onReconnect: () => { reconnects += 1; },
   }, (address) => { url = address; return source; });
 
   assert.match(url, /\/api\/v1\/outreach\/stream$/);
+  listeners.get("queue")?.({ data: JSON.stringify(queue({ queued: 2 })) } as MessageEvent<string>);
+  assert.equal(queues[0]?.queued, 2);
   listeners.get("draft")?.({ data: JSON.stringify(draft()) } as MessageEvent<string>);
   listeners.get("delta")?.({ data: JSON.stringify({ id: "d1", text: "Hel", reset: false }) } as MessageEvent<string>);
   listeners.get("delta")?.({ data: "not json" } as MessageEvent<string>);

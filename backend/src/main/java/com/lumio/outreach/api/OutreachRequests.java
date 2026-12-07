@@ -31,4 +31,7 @@ public final class OutreachRequests {
 	public record RewriteRequest(@Size(max = 32) String style, boolean useAi, boolean consent) { }
 
 	public record StyleRequest(@NotBlank @Size(max = 32) String style) { }
+
+	/** Ready emails the candidate approved for sending from their Gmail, in the order to send them. */
+	public record SendRequest(@NotEmpty @Size(max = EmailSendService.MAX_PER_REQUEST) List<@NotNull UUID> draftIds) { }
 }

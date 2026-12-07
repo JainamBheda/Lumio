@@ -41,7 +41,7 @@ export const site = {
     {
       href: "/outreach",
       label: "Outreach",
-      description: "Draft-only conversations",
+      description: "Emails you approve and send",
     },
     {
       href: "/settings",

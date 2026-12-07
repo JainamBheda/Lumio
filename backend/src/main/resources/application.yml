@@ -171,6 +171,30 @@ lumio:
     sweep-delay-ms: ${LUMIO_OUTREACH_SWEEP_DELAY_MS:60000}
     # Comment lines on the live progress stream, so proxies keep it open.
     heartbeat-ms: ${LUMIO_OUTREACH_HEARTBEAT_MS:25000}
+    sending:
+      # Emails one candidate's queue sends in any 24 hours; the rest wait.
+      daily-limit: ${LUMIO_SEND_DAILY_LIMIT:20}
+      # A random gap in this range follows each email, so a queue never goes out at machine speed.
+      min-spacing-seconds: ${LUMIO_SEND_MIN_SPACING_SECONDS:45}
+      max-spacing-seconds: ${LUMIO_SEND_MAX_SPACING_SECONDS:150}
+      # Emails to one address from all candidates together within the window, at most.
+      recipient-limit: ${LUMIO_SEND_RECIPIENT_LIMIT:3}
+      recipient-window-days: ${LUMIO_SEND_RECIPIENT_WINDOW_DAYS:7}
+      # Candidates who must report a bounce before an address is suppressed for everyone.
+      bounce-reports-to-suppress: ${LUMIO_SEND_BOUNCE_REPORTS_TO_SUPPRESS:2}
+      # Restarts queues whose daily limit has lifted.
+      sweep-delay-ms: ${LUMIO_SEND_SWEEP_DELAY_MS:60000}
+  gmail:
+    # Sending from the candidate's own Gmail (gmail.send only). Needs the Google client above, this redirect URI
+    # registered on it, and a token encryption key. See docs/gmail-sending.md.
+    enabled: ${LUMIO_GMAIL_ENABLED:false}
+    redirect-uri: ${LUMIO_GMAIL_REDIRECT_URI:http://localhost:8080/api/v1/gmail/callback}
+    # Base64 of 32 random bytes (openssl rand -base64 32). Seals stored Gmail tokens; required when enabled.
+    token-encryption-key: ${LUMIO_TOKEN_ENCRYPTION_KEY:}
+    # Keys used before, comma-separated, kept until every stored token has been sealed again with the current one.
+    old-token-encryption-keys: ${LUMIO_TOKEN_ENCRYPTION_OLD_KEYS:}
+  # This backend's public address, for links that must reach it directly (the one-click opt-out in email headers).
+  public-api-url: ${LUMIO_PUBLIC_API_URL:http://localhost:8080}
   tasks:
     # Background work: match refreshes, contact finding and drafting. 0 workers runs tasks on the poller.
     workers: ${LUMIO_TASK_WORKERS:4}

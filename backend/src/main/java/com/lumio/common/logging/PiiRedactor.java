@@ -42,6 +42,14 @@ public final class PiiRedactor {
 	private static final Pattern OPT_OUT_TOKEN = Pattern.compile(
 			"(?<![A-Za-z0-9_-])o1\\.[A-Za-z0-9_-]{43}\\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])");
 
+	/**
+	 * Google OAuth credentials for the Gmail connection: access tokens ({@code ya29.}), refresh tokens ({@code 1//}) and
+	 * authorization codes ({@code 4/}), and Lumio's sealed copies of them ({@code gt1.<key id>.<sealed>}).
+	 */
+	private static final Pattern GOOGLE_OAUTH = Pattern.compile(
+			"(?<![A-Za-z0-9_/-])(?:ya29\\.[A-Za-z0-9_.-]{10,}|1//[A-Za-z0-9_-]{20,}|4/[A-Za-z0-9_-]{20,}"
+					+ "|gt1\\.[0-9a-f]{12}\\.[A-Za-z0-9_-]{16,})");
+
 	private static final Pattern INDIAN_MOBILE = Pattern.compile(
 			"(?<![A-Za-z0-9-])(?:\\+?91[-\\s]?)?[6-9]\\d{4}[-\\s]?\\d{5}(?![A-Za-z0-9-])");
 
@@ -66,6 +74,7 @@ public final class PiiRedactor {
 		result = RESUME_ASSIGNMENT.matcher(result).replaceAll("$1$2" + REDACTED);
 		result = JWT.matcher(result).replaceAll(REDACTED);
 		result = OPT_OUT_TOKEN.matcher(result).replaceAll(REDACTED);
+		result = GOOGLE_OAUTH.matcher(result).replaceAll(REDACTED);
 		result = EMAIL.matcher(result).replaceAll(REDACTED);
 		result = SPELLED_EMAIL.matcher(result).replaceAll(REDACTED);
 		result = SPELLED_EMAIL_CAPS.matcher(result).replaceAll(REDACTED);

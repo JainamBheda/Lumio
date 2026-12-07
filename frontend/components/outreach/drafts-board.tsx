@@ -7,15 +7,17 @@ import { toast } from "sonner";
 
 import { ErrorState } from "@/components/common/error-state";
 import { PageHeader } from "@/components/common/page-header";
-import { EmailDraftCard, type Run } from "@/components/outreach/email-draft-card";
+import { EmailDraftCard, type Run, type Sender } from "@/components/outreach/email-draft-card";
 import { OtherDrafts } from "@/components/outreach/other-drafts";
+import { SendAllSheet } from "@/components/outreach/send-all-sheet";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { outreachOptions, searchJobs, type Job, type OutreachOptions } from "@/lib/career-api";
 import { creditStore } from "@/lib/credits-api";
 import {
-  applyDelta, filterCounts, filterFromParam, FILTERS, getStyles, inFilter, listDrafts, openDraftStream, upsertDraft,
-  type DraftFilter, type OutreachDraft, type StyleInfo,
+  applyDelta, filterCounts, filterFromParam, FILTERS, getSendQueue, getStyles, inFilter, listDrafts, openDraftStream, queueText,
+  resumeSending, sendable, sendDrafts, sendSummary, upsertDraft,
+  type DraftFilter, type OutreachDraft, type SendQueue, type StyleInfo,
 } from "@/lib/outreach-api";
 import { cn } from "@/lib/utils";
 
@@ -26,8 +28,9 @@ const EMPTY: Record<DraftFilter, { title: string; description: string }> = {
   },
   READY: { title: "Nothing ready yet", description: "Emails appear here once they have an address and their text is checked." },
   NEEDS_YOU: { title: "Nothing needs you", description: "When Lumio can't find a published address, the email waits here for you to add one." },
-  IN_PROGRESS: { title: "Nothing in progress", description: "Emails being written show their progress here." },
-  CLOSED: { title: "Nothing closed", description: "Emails you mark as sent or close move here." },
+  IN_PROGRESS: { title: "Nothing in progress", description: "Emails being written or waiting to send show their progress here." },
+  SENT: { title: "Nothing sent yet", description: "Emails you send from Gmail, or mark as sent from your own mail app, move here." },
+  CLOSED: { title: "Nothing closed", description: "Emails you close move here." },
 };
 
 function CardSkeleton() {
@@ -62,6 +65,9 @@ export function DraftsBoard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<Set<string>>(new Set());
+  const [queue, setQueue] = useState<SendQueue | null>(null);
+  const [sendingAll, setSendingAll] = useState(false);
+  const [resuming, setResuming] = useState(false);
   const known = useRef<Map<string, OutreachDraft>>(new Map());
 
   useEffect(() => {
@@ -70,14 +76,16 @@ export function DraftsBoard() {
 
   const load = useCallback(async () => {
     try {
-      const [saved, catalog, ai, available] = await Promise.all([
+      const [saved, catalog, ai, available, sends] = await Promise.all([
         listDrafts(), getStyles(), outreachOptions().catch(() => null),
         searchJobs({ sort: "BEST_MATCH", size: 50 }).catch(() => ({ items: [] as Job[] })),
+        getSendQueue().catch(() => null),
       ]);
       setDrafts(saved);
       setStyles(catalog.styles);
       setOptions(ai);
       setJobs(available.items);
+      setQueue(sends);
       setError("");
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "Couldn't load your emails.");
@@ -100,8 +108,41 @@ export function DraftsBoard() {
       if (draft.status !== "DRAFTING") setLive((current) => applyDelta(current, { id: draft.id, text: "", reset: true }));
     },
     onDelta: (delta) => setLive((current) => applyDelta(current, delta)),
+    onQueue: setQueue,
     onReconnect: () => void load(),
   }), [load]);
+
+  // Only the emails the candidate picked are added to the queue; the server sends them one at a time.
+  const send = useCallback(async (ids: string[]): Promise<boolean> => {
+    setBusy((current) => new Set([...current, ...ids]));
+    try {
+      const result = await sendDrafts(ids);
+      setQueue(result.queue);
+      if (result.skipped.length > 0) toast.warning(sendSummary(result));
+      else toast.success(sendSummary(result));
+      const saved = await listDrafts().catch(() => null);
+      if (saved) setDrafts(saved);
+      return result.queued.length > 0;
+    } catch (problem) {
+      toast.error(problem instanceof Error ? problem.message : "Those emails couldn't be sent.");
+      void getSendQueue().then(setQueue).catch(() => undefined);
+      return false;
+    } finally {
+      setBusy((current) => { const next = new Set(current); for (const id of ids) next.delete(id); return next; });
+    }
+  }, []);
+
+  async function resume() {
+    setResuming(true);
+    try {
+      setQueue(await resumeSending());
+      toast.success("Sending again.");
+    } catch (problem) {
+      toast.error(problem instanceof Error ? problem.message : "Sending couldn't be restarted.");
+    } finally {
+      setResuming(false);
+    }
+  }
 
   const runFor = useCallback((id: string): Run => async (action, done) => {
     setBusy((current) => new Set(current).add(id));
@@ -125,6 +166,11 @@ export function DraftsBoard() {
   const other = drafts.filter((draft) => draft.style === null);
   const counts = filterCounts(styled);
   const shown = styled.filter((draft) => inFilter(draft, filter));
+  const ready = sendable(styled);
+  const connected = queue?.gmail === "CONNECTED";
+  const sender: Sender | null = queue ? { gmail: queue.gmail, from: queue.fromAddress, send } : null;
+  const status = queue ? queueText(queue) : null;
+  const needsInbox = queue?.pauseCode === "GMAIL_NOT_CONNECTED" || queue?.pauseCode === "GMAIL_RECONNECT";
 
   function choose(next: DraftFilter) {
     router.replace(next === "ALL" ? pathname : `${pathname}?filter=${next}`, { scroll: false });
@@ -133,11 +179,43 @@ export function DraftsBoard() {
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Outreach" title="Your emails"
-        description="Lumio writes each email from your confirmed CV and sends it to a hiring address the employer published. Nothing is sent for you: open it in your mail app or copy it."
-        actions={<Button asChild variant="outline"><Link href="/jobs">Choose jobs to draft</Link></Button>} />
+        description="Lumio writes each email from your confirmed CV, addressed to a hiring contact the employer published. An email goes out from your Gmail only when you click Send; you can also open it in your mail app or copy it."
+        actions={(
+          <div className="flex flex-wrap gap-2">
+            {connected && ready.length > 0 ? (
+              <Button onClick={() => setSendingAll(true)} disabled={loading}>Send all ready ({ready.length})</Button>
+            ) : null}
+            <Button asChild variant="outline"><Link href="/jobs">Choose jobs to draft</Link></Button>
+          </div>
+        )} />
 
       {error ? <ErrorState title="Your emails could not be loaded" description={error}
         retry={<Button variant="outline" onClick={() => { setLoading(true); void load(); }}>Try again</Button>} /> : null}
+
+      {status && queue ? (
+        <div role="status" className={cn("flex flex-wrap items-center gap-3 rounded-xl border p-3 text-sm",
+          queue.paused ? "border-amber-500/40 bg-amber-500/10" : "bg-muted/40")}>
+          <p className="min-w-0 flex-1">{status}</p>
+          {queue.paused && needsInbox ? (
+            <Button size="sm" variant="outline" asChild><Link href="/settings#inbox">Open Settings</Link></Button>
+          ) : null}
+          {queue.paused && connected ? (
+            <Button size="sm" onClick={() => void resume()} disabled={resuming}>{resuming ? "Resuming…" : "Resume sending"}</Button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {!loading && queue && ready.length > 0 && (queue.gmail === "NOT_CONNECTED" || queue.gmail === "RECONNECT") ? (
+        <p className="text-sm text-muted-foreground">
+          <Link className="font-medium text-foreground underline underline-offset-2" href="/settings#inbox">
+            {queue.gmail === "RECONNECT" ? "Reconnect Gmail" : "Connect Gmail"}
+          </Link> to send your {ready.length} ready {ready.length === 1 ? "email" : "emails"} from your own inbox.
+        </p>
+      ) : null}
+
+      {queue && connected ? (
+        <SendAllSheet open={sendingAll} onOpenChange={setSendingAll} drafts={ready} queue={queue} onConfirm={send} />
+      ) : null}
 
       <div role="group" aria-label="Show emails" className="flex flex-wrap gap-2">
         {FILTERS.map((entry) => (
@@ -161,7 +239,7 @@ export function DraftsBoard() {
         <div className="space-y-3">
           {shown.map((draft) => (
             <EmailDraftCard key={draft.id} draft={draft} live={live[draft.id]} styles={styles} options={options}
-              pending={busy.has(draft.id)} run={runFor(draft.id)} />
+              pending={busy.has(draft.id)} run={runFor(draft.id)} sender={sender} />
           ))}
         </div>
       )}

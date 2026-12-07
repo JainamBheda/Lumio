@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
-import { ExternalLinkIcon, Loader2Icon, MailIcon } from "lucide-react";
+import { ExternalLinkIcon, Loader2Icon, MailIcon, SendIcon } from "lucide-react";
 
 import { AiChoice, StyleOptions } from "@/components/outreach/style-picker";
 import { Button } from "@/components/ui/button";
@@ -11,11 +12,14 @@ import { Textarea } from "@/components/ui/textarea";
 import type { OutreachOptions } from "@/lib/career-api";
 import { monogram } from "@/lib/matches-api";
 import {
-  closeDraft, confidenceText, failureText, fullText, livePreview, mailtoLink, markDraftSent, progressText, removeDraft,
-  retryDraft, rewriteDraft, rewriteLabel, saveDraftText, setRecipient, SOURCE_TEXT, statusLabel, STYLE_COPY, wordCount,
-  type EmailStyleId, type OutreachDraft, type StyleInfo,
+  cancelSend, closeDraft, confidenceText, failureText, fullText, livePreview, mailtoLink, markBounced, markDraftSent, progressText,
+  removeDraft, retryDraft, rewriteDraft, rewriteLabel, saveDraftText, setRecipient, SOURCE_TEXT, statusLabel, STYLE_COPY, wordCount,
+  type EmailStyleId, type GmailState, type OutreachDraft, type StyleInfo,
 } from "@/lib/outreach-api";
 import { cn } from "@/lib/utils";
+
+/** The candidate's Gmail as the card needs it; null while unknown. */
+export type Sender = { gmail: GmailState; from: string | null; send: (ids: string[]) => Promise<boolean> };
 
 const TONES: Record<ReturnType<typeof statusLabel>["tone"], string> = {
   ready: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
@@ -28,13 +32,19 @@ const TONES: Record<ReturnType<typeof statusLabel>["tone"], string> = {
 export type Run = (action: () => Promise<OutreachDraft | void>, done?: string) => Promise<boolean>;
 
 /** One styled email: its progress while Lumio works, then the address, the text and what can be done with it. */
-export function EmailDraftCard({ draft, live, styles, options, pending, run }: {
+export function EmailDraftCard({ draft, live, styles, options, pending, run, sender }: {
   draft: OutreachDraft; live: string | undefined; styles: StyleInfo[]; options: OutreachOptions | null; pending: boolean; run: Run;
+  sender: Sender | null;
 }) {
   const status = statusLabel(draft);
   const editable = draft.status === "READY" || draft.status === "NEEDS_USER";
-  const inProgress = draft.group === "IN_PROGRESS";
+  const sending = draft.status === "SENDING";
+  const inProgress = draft.group === "IN_PROGRESS" && !sending;
+  const finished = draft.group === "SENT" || draft.group === "CLOSED";
   const style = draft.style ? STYLE_COPY[draft.style] : null;
+  const sentLine = draft.sentAt
+    ? `${draft.sentVia === "GMAIL" ? "Sent from Gmail" : "Marked as sent"} ${new Date(draft.sentAt).toLocaleDateString()}`
+    : null;
 
   return (
     <article className="rounded-xl border bg-card p-4 shadow-xs sm:p-5" aria-labelledby={`draft-${draft.id}`} aria-busy={inProgress}>
@@ -51,7 +61,8 @@ export function EmailDraftCard({ draft, live, styles, options, pending, run }: {
             {[
               style?.label,
               inProgress || !draft.content ? null : draft.generator === "AI" ? `Written with AI (${draft.aiModel})` : "Written from a template",
-              draft.sentAt ? `Marked as sent ${new Date(draft.sentAt).toLocaleDateString()}` : null,
+              sentLine,
+              draft.bouncedAt ? `Marked as bounced ${new Date(draft.bouncedAt).toLocaleDateString()}` : null,
             ].filter(Boolean).join(" · ")}
           </p>
         </div>
@@ -59,6 +70,12 @@ export function EmailDraftCard({ draft, live, styles, options, pending, run }: {
 
       <div className="mt-4 space-y-4">
         {inProgress ? <Progress draft={draft} live={live} /> : null}
+        {sending ? (
+          <p className="flex items-center gap-2 text-sm" role="status">
+            <Loader2Icon aria-hidden="true" className="size-4 animate-spin text-muted-foreground motion-reduce:animate-none" />
+            {progressText(draft)}
+          </p>
+        ) : null}
         {draft.status === "FAILED" ? (
           <div className="space-y-3">
             <p className="text-sm">{failureText(draft.errorCode)}</p>
@@ -69,11 +86,21 @@ export function EmailDraftCard({ draft, live, styles, options, pending, run }: {
           </div>
         ) : null}
         {draft.notice && !inProgress ? <p role="status" className="text-sm text-amber-700 dark:text-amber-300">{draft.notice}</p> : null}
-        {editable || draft.group === "CLOSED" ? <Contact draft={draft} editable={editable} pending={pending} run={run} /> : null}
-        {editable ? <Editor key={`${draft.id}:${draft.updatedAt}`} draft={draft} live={live} styles={styles} options={options} pending={pending} run={run} /> : null}
-        {draft.group === "CLOSED" && draft.content ? <ReadOnly draft={draft} /> : null}
-        {!editable && !inProgress ? (
-          <div className="flex justify-end">
+        {editable || sending || finished ? <Contact draft={draft} editable={editable} pending={pending} run={run} /> : null}
+        {editable ? (
+          <Editor key={`${draft.id}:${draft.updatedAt}`} draft={draft} live={live} styles={styles} options={options} pending={pending}
+            run={run} sender={sender} />
+        ) : null}
+        {(sending || finished) && draft.content ? <ReadOnly draft={draft} open={sending} /> : null}
+        {sending ? (
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <p className="mr-auto text-xs text-muted-foreground">You can cancel until it goes out.</p>
+            <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(() => cancelSend(draft.id), "Sending cancelled.")}>Cancel sending</Button>
+          </div>
+        ) : null}
+        {!editable && !inProgress && !sending ? (
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {draft.group === "SENT" && draft.recipient && !draft.bouncedAt ? <Bounce draft={draft} pending={pending} run={run} /> : null}
             <Button size="sm" variant="ghost" disabled={pending} onClick={() => void run(() => removeDraft(draft.id), "Removed.")}>Remove</Button>
           </div>
         ) : null}
@@ -175,13 +202,16 @@ function Contact({ draft, editable, pending, run }: { draft: OutreachDraft; edit
   );
 }
 
-function Editor({ draft, live, styles, options, pending, run }: {
+function Editor({ draft, live, styles, options, pending, run, sender }: {
   draft: OutreachDraft; live: string | undefined; styles: StyleInfo[]; options: OutreachOptions | null; pending: boolean; run: Run;
+  sender: Sender | null;
 }) {
   const [subject, setSubject] = useState(draft.subject ?? "");
   const [content, setContent] = useState(draft.content);
   const [copied, setCopied] = useState("");
   const [rewriting, setRewriting] = useState(false);
+  const [confirmSend, setConfirmSend] = useState(false);
+  const [sendBusy, setSendBusy] = useState(false);
   const [style, setStyle] = useState<EmailStyleId | null>(draft.style);
   const [useAi, setUseAi] = useState(false);
   const [consent, setConsent] = useState(false);
@@ -190,6 +220,15 @@ function Editor({ draft, live, styles, options, pending, run }: {
   const changed = content !== draft.content || subject !== (draft.subject ?? "");
   const ready = draft.status === "READY";
   const mailto = ready && !changed ? mailtoLink(draft) : null;
+  const canSend = ready && draft.recipient !== null && sender?.gmail === "CONNECTED";
+
+  async function send() {
+    if (!sender) return;
+    setSendBusy(true);
+    const ok = await sender.send([draft.id]);
+    setSendBusy(false);
+    if (ok) setConfirmSend(false);
+  }
 
   async function copy() {
     try {
@@ -223,10 +262,15 @@ function Editor({ draft, live, styles, options, pending, run }: {
         </div>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
+        {canSend ? (
+          <Button size="sm" disabled={pending || changed || confirmSend} onClick={() => setConfirmSend(true)}>
+            <SendIcon aria-hidden="true" />Send from Gmail
+          </Button>
+        ) : null}
         <Button size="sm" variant="outline" disabled={pending || !changed || !content.trim()}
           onClick={() => void run(() => saveDraftText(draft.id, content, subject), "Edits saved.")}>Save edits</Button>
         <Button size="sm" variant="outline" onClick={() => void copy()}>Copy</Button>
-        {mailto ? <Button size="sm" asChild><a href={mailto}>Open in mail app</a></Button> : null}
+        {mailto ? <Button size="sm" variant={canSend ? "outline" : "default"} asChild><a href={mailto}>Open in mail app</a></Button> : null}
         {ready && draft.recipient ? (
           <Button size="sm" variant="outline" disabled={pending || changed} onClick={() => void run(() => markDraftSent(draft.id), "Marked as sent.")}>Mark as sent</Button>
         ) : null}
@@ -235,7 +279,29 @@ function Editor({ draft, live, styles, options, pending, run }: {
         <Button size="sm" variant="ghost" disabled={pending} onClick={() => void run(() => removeDraft(draft.id), "Removed.")}>Remove</Button>
         {copied ? <span role="status" className="text-xs text-muted-foreground">{copied}</span> : null}
       </div>
-      {changed && ready ? <p className="text-xs text-muted-foreground">Save your edits before opening the email in your mail app or marking it sent.</p> : null}
+      {changed && ready ? <p className="text-xs text-muted-foreground">Save your edits before sending, opening the email in your mail app or marking it sent.</p> : null}
+      {confirmSend && canSend && draft.recipient ? (
+        <div className="space-y-2 rounded-lg border border-brand/40 bg-brand/5 p-3 text-sm" role="group" aria-label="Confirm sending">
+          <p>
+            Send this email to <span className="font-medium break-all">{draft.recipient.email}</span>
+            {sender?.from ? <> from <span className="font-medium break-all">{sender.from}</span></> : null}?
+          </p>
+          <p className="text-xs text-muted-foreground">
+            It goes out exactly as shown, with Lumio&apos;s footer, usually within a few minutes. You can cancel until then.
+          </p>
+          <div className="flex gap-2">
+            <Button size="sm" disabled={sendBusy || pending} onClick={() => void send()}>{sendBusy ? "Adding…" : "Send"}</Button>
+            <Button size="sm" variant="ghost" disabled={sendBusy} onClick={() => setConfirmSend(false)}>Don&apos;t send</Button>
+          </div>
+        </div>
+      ) : null}
+      {ready && draft.recipient && (sender?.gmail === "NOT_CONNECTED" || sender?.gmail === "RECONNECT") ? (
+        <p className="text-xs text-muted-foreground">
+          <Link className="underline underline-offset-2" href="/settings#inbox">
+            {sender.gmail === "RECONNECT" ? "Reconnect Gmail" : "Connect Gmail"}
+          </Link> to send from your own inbox.
+        </p>
+      ) : null}
       {rewriting ? (
         <div className="space-y-3 rounded-lg border p-3">
           <p className="text-sm font-medium">Rewrite this email</p>
@@ -255,11 +321,32 @@ function Editor({ draft, live, styles, options, pending, run }: {
   );
 }
 
-function ReadOnly({ draft }: { draft: OutreachDraft }) {
+function ReadOnly({ draft, open = false }: { draft: OutreachDraft; open?: boolean }) {
   return (
-    <details className="rounded-lg border p-3 text-sm">
+    <details className="rounded-lg border p-3 text-sm" open={open}>
       <summary className="cursor-pointer font-medium">{draft.subject ?? "Email"}</summary>
       <p className="mt-2 whitespace-pre-wrap text-muted-foreground">{draft.content}</p>
     </details>
+  );
+}
+
+/** Reporting a bounce: the candidate's own sends to the address stop, and enough reports stop everyone's. */
+function Bounce({ draft, pending, run }: { draft: OutreachDraft; pending: boolean; run: Run }) {
+  const [confirming, setConfirming] = useState(false);
+  if (!confirming) {
+    return <Button size="sm" variant="ghost" disabled={pending} onClick={() => setConfirming(true)}>Mark as bounced</Button>;
+  }
+  return (
+    <div className="basis-full space-y-2 rounded-lg border p-3 text-sm" role="group" aria-label="Mark as bounced">
+      <p>Did this email come back undelivered? Lumio won&apos;t send to <span className="font-medium break-all">{draft.recipient?.email}</span> for you again.</p>
+      <p className="text-xs text-muted-foreground">When more than one person reports the same address, Lumio stops all email to it.</p>
+      <div className="flex gap-2">
+        <Button size="sm" variant="destructive" disabled={pending}
+          onClick={() => void run(() => markBounced(draft.id), "Marked as bounced.").then((ok) => { if (ok) setConfirming(false); })}>
+          Mark as bounced
+        </Button>
+        <Button size="sm" variant="ghost" disabled={pending} onClick={() => setConfirming(false)}>Cancel</Button>
+      </div>
+    </div>
   );
 }

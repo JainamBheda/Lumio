@@ -39,17 +39,24 @@ public class OptOutService {
 	private final OptOutMailer mailer;
 	private final TransactionTemplate transactions;
 	private final String baseUrl;
+	private final String apiUrl;
 
 	public OptOutService(OptOutTokens tokens, SuppressionService suppression, PublicHiringContactService operatorContacts,
 			ContactStore store, OptOutMailer mailer, PlatformTransactionManager transactionManager,
-			@Value("${lumio.auth.base-url:http://localhost:3000}") String baseUrl) {
+			@Value("${lumio.auth.base-url:http://localhost:3000}") String baseUrl,
+			@Value("${lumio.public-api-url:http://localhost:8080}") String apiUrl) {
 		this.tokens = tokens;
 		this.suppression = suppression;
 		this.operatorContacts = operatorContacts;
 		this.store = store;
 		this.mailer = mailer;
 		this.transactions = new TransactionTemplate(transactionManager);
-		this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
+		this.baseUrl = trimSlash(baseUrl);
+		this.apiUrl = trimSlash(apiUrl);
+	}
+
+	private static String trimSlash(String url) {
+		return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
 	}
 
 	public record Status(boolean valid, boolean suppressed) { }
@@ -58,7 +65,27 @@ public class OptOutService {
 
 	/** The opt-out link for an address, for the footer of every outreach email. */
 	public String link(String email) {
-		return baseUrl + "/opt-out?t=" + tokens.issue(EmailHash.of(email));
+		return pageFor(tokens.issue(EmailHash.of(email)));
+	}
+
+	/**
+	 * The one-click opt-out address for the {@code List-Unsubscribe} header (RFC 8058): mail providers POST to it
+	 * without cookies; a person who opens it lands on the opt-out page.
+	 */
+	public String oneClickLink(String email) {
+		return apiUrl + "/api/v1/opt-out/one-click?t=" + tokens.issue(EmailHash.of(email));
+	}
+
+	/** The opt-out page for a token, where a person who followed the one-click address by hand can confirm. */
+	public String pageFor(String token) {
+		return baseUrl + "/opt-out?t=" + (token == null ? "" : java.net.URLEncoder.encode(token, java.nio.charset.StandardCharsets.UTF_8));
+	}
+
+	/** A one-click opt-out from a mail provider: stops all email to the address; deletes nothing else. */
+	public boolean oneClick(String token) {
+		if (tokens.verify(token).isEmpty()) return false;
+		confirm(token, false);
+		return true;
 	}
 
 	public Status status(String token) {

@@ -7,6 +7,7 @@ import static com.lumio.outreach.domain.DraftStatus.FINDING_CONTACT;
 import static com.lumio.outreach.domain.DraftStatus.NEEDS_USER;
 import static com.lumio.outreach.domain.DraftStatus.QUEUED;
 import static com.lumio.outreach.domain.DraftStatus.READY;
+import static com.lumio.outreach.domain.DraftStatus.SENDING;
 import static com.lumio.outreach.domain.DraftStatus.SENT;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -33,8 +34,9 @@ class DraftLifecycleTest {
 	}
 
 	@Test
-	void onlyAReadyDraftCanBeMarkedSentAndSentOrClosedIsFinal() {
-		assertThat(Arrays.stream(DraftStatus.values()).filter(status -> status.canMoveTo(SENT))).containsExactly(READY);
+	void onlyAReadyOrSendingDraftCanBecomeSentAndSentOrClosedIsFinal() {
+		assertThat(Arrays.stream(DraftStatus.values()).filter(status -> status.canMoveTo(SENT)))
+				.containsExactlyInAnyOrder(READY, SENDING);
 		assertThat(Arrays.stream(DraftStatus.values()).filter(status -> status.canMoveTo(CLOSED)))
 				.containsExactlyInAnyOrder(READY, NEEDS_USER, FAILED);
 		for (DraftStatus next : DraftStatus.values()) {
@@ -54,10 +56,22 @@ class DraftLifecycleTest {
 	}
 
 	@Test
+	void onlyAReadyDraftEntersTheSendQueueAndLeavesItSentOrBackToReady() {
+		assertThat(Arrays.stream(DraftStatus.values()).filter(status -> status.canMoveTo(SENDING))).containsExactly(READY);
+		assertThat(SENDING.canMoveTo(SENT)).isTrue();
+		assertThat(SENDING.canMoveTo(READY)).isTrue();
+		assertThat(SENDING.canMoveTo(NEEDS_USER)).isTrue();
+		assertThat(SENDING.canMoveTo(CLOSED)).isFalse();
+		assertThat(SENDING.editable()).isFalse();
+		assertThat(SENDING.inProgress()).as("no credit is held while sending").isFalse();
+	}
+
+	@Test
 	void everyStatusHasOneFilter() {
 		assertThat(Arrays.stream(DraftStatus.values()).map(DraftStatus::group).distinct())
-				.containsExactlyInAnyOrder("IN_PROGRESS", "READY", "NEEDS_YOU", "CLOSED");
+				.containsExactlyInAnyOrder("IN_PROGRESS", "READY", "NEEDS_YOU", "SENT", "CLOSED");
 		assertThat(FAILED.group()).isEqualTo("NEEDS_YOU");
-		assertThat(SENT.group()).isEqualTo("CLOSED");
+		assertThat(SENDING.group()).isEqualTo("IN_PROGRESS");
+		assertThat(SENT.group()).isEqualTo("SENT");
 	}
 }

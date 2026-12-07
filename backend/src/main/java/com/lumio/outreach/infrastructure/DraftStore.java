@@ -25,7 +25,8 @@ public class DraftStore {
 			Instant aiConsentAt, int version, UUID batchId, UUID reservationId, UUID contactId, String recipientEmail,
 			String recipientHash, String recipientName, String recipientRole, String recipientSource,
 			String recipientSourceUrl, BigDecimal recipientConfidence, String errorCode, String notice, int rewriteCount,
-			Instant readyAt, Instant sentAt, Instant statusChangedAt, Instant createdAt, Instant updatedAt) {
+			Instant readyAt, Instant sentAt, Instant statusChangedAt, Instant createdAt, Instant updatedAt, String sentVia,
+			Instant bouncedAt) {
 
 		public boolean styled() {
 			return style != null;
@@ -45,7 +46,7 @@ public class DraftStore {
 			       d.generator, d.ai_model, d.prompt_version, d.ai_consent_at, d.version, d.batch_id, d.reservation_id,
 			       d.contact_id, d.recipient_email, d.recipient_hash, d.recipient_name, d.recipient_role, d.recipient_source,
 			       d.recipient_source_url, d.recipient_confidence, d.error_code, d.notice, d.rewrite_count, d.ready_at,
-			       d.sent_at, d.status_changed_at, d.created_at, d.updated_at
+			       d.sent_at, d.status_changed_at, d.created_at, d.updated_at, d.sent_via, d.bounced_at
 			FROM outreach_drafts d JOIN jobs j ON j.id = d.job_id JOIN companies c ON c.id = j.company_id
 			""";
 
@@ -172,11 +173,50 @@ public class DraftStore {
 				clip(text.notice(), 300), ts(consentAt), counted, id);
 	}
 
-	public void sent(UUID id) {
+	/** Sent through Gmail ({@code GMAIL}) or by the candidate from their own mail app ({@code MANUAL}). */
+	public void sent(UUID id, String via) {
 		jdbc.update("""
-				UPDATE outreach_drafts SET status = 'SENT', sent_at = now(), status_changed_at = now(), updated_at = now()
+				UPDATE outreach_drafts SET status = 'SENT', sent_at = now(), sent_via = ?, error_code = NULL, notice = NULL,
+				    status_changed_at = now(), updated_at = now()
 				WHERE id = ?
+				""", via, id);
+	}
+
+	/** In the candidate's send queue. */
+	public void sending(UUID id) {
+		jdbc.update("""
+				UPDATE outreach_drafts SET status = 'SENDING', error_code = NULL, notice = NULL, status_changed_at = now(),
+				    updated_at = now() WHERE id = ?
 				""", id);
+	}
+
+	/** Out of the send queue and ready again, with a code and a sentence when something went wrong. */
+	public void unsent(UUID id, String errorCode, String notice) {
+		jdbc.update("""
+				UPDATE outreach_drafts SET status = 'READY', error_code = ?, notice = ?, status_changed_at = now(),
+				    updated_at = now() WHERE id = ?
+				""", errorCode, clip(notice, 300), id);
+	}
+
+	public void bounced(UUID id, String notice) {
+		jdbc.update("UPDATE outreach_drafts SET bounced_at = now(), notice = ?, updated_at = now() WHERE id = ?",
+				clip(notice, 300), id);
+	}
+
+	/** Whether this candidate reported an email to the address as bounced. */
+	public boolean bouncedFor(UUID userId, String hash) {
+		Boolean found = jdbc.queryForObject("""
+				SELECT EXISTS (SELECT 1 FROM outreach_drafts WHERE user_id = ? AND recipient_hash = ? AND bounced_at IS NOT NULL)
+				""", Boolean.class, userId, hash);
+		return Boolean.TRUE.equals(found);
+	}
+
+	/** Candidates who reported an email to the address as bounced since then. */
+	public int bounceReporters(String hash, Instant since) {
+		Integer count = jdbc.queryForObject("""
+				SELECT count(DISTINCT user_id) FROM outreach_drafts WHERE recipient_hash = ? AND bounced_at >= ?
+				""", Integer.class, hash, Timestamp.from(since));
+		return count == null ? 0 : count;
 	}
 
 	public void delete(UUID id) {
@@ -184,16 +224,18 @@ public class DraftStore {
 	}
 
 	/**
-	 * Removes an address that was suppressed from drafts. Unsent drafts that were ready wait for a new address; with
-	 * {@code erase}, sent and closed drafts lose it too. Returns the drafts changed, as they are now.
+	 * Removes an address that was suppressed from drafts. Unsent drafts that were ready (or waiting to be sent) wait
+	 * for a new address; with {@code erase}, sent and closed drafts lose it too. Returns the drafts changed, as they are
+	 * now. The caller takes queued sends to the address out of the queue.
 	 */
 	public List<Row> dropRecipient(String hash, boolean erase, String notice) {
 		List<UUID> changed = jdbc.queryForList("""
 				UPDATE outreach_drafts SET
-				    status = CASE WHEN status = 'READY' THEN 'NEEDS_USER' ELSE status END,
-				    status_changed_at = CASE WHEN status = 'READY' THEN now() ELSE status_changed_at END,
-				    notice = CASE WHEN status IN ('READY', 'NEEDS_USER') THEN ? ELSE notice END,
-				    error_code = CASE WHEN status IN ('READY', 'NEEDS_USER') THEN 'RECIPIENT_OPTED_OUT' ELSE error_code END,
+				    status = CASE WHEN status IN ('READY', 'SENDING') THEN 'NEEDS_USER' ELSE status END,
+				    status_changed_at = CASE WHEN status IN ('READY', 'SENDING') THEN now() ELSE status_changed_at END,
+				    notice = CASE WHEN status IN ('READY', 'SENDING', 'NEEDS_USER') THEN ? ELSE notice END,
+				    error_code = CASE WHEN status IN ('READY', 'SENDING', 'NEEDS_USER') THEN 'RECIPIENT_OPTED_OUT'
+				        ELSE error_code END,
 				    contact_id = NULL, recipient_email = NULL, recipient_hash = NULL, recipient_name = NULL, recipient_role = NULL,
 				    recipient_source = NULL, recipient_source_url = NULL, recipient_confidence = NULL, updated_at = now()
 				WHERE recipient_hash = ? AND (? OR status NOT IN ('SENT', 'CLOSED'))
@@ -230,6 +272,6 @@ public class DraftStore {
 				rs.getObject(16, UUID.class), rs.getObject(17, UUID.class), rs.getObject(18, UUID.class), rs.getString(19),
 				rs.getString(20), rs.getString(21), rs.getString(22), rs.getString(23), rs.getString(24), rs.getBigDecimal(25),
 				rs.getString(26), rs.getString(27), rs.getInt(28), instant(rs, 29), instant(rs, 30), instant(rs, 31),
-				instant(rs, 32), instant(rs, 33));
+				instant(rs, 32), instant(rs, 33), rs.getString(34), instant(rs, 35));
 	}
 }

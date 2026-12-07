@@ -4,6 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -13,6 +14,7 @@ import com.lumio.auth.domain.EmailAddress;
 import com.lumio.auth.infrastructure.UserAccountRepository;
 import com.lumio.common.error.ApiException;
 import com.lumio.common.error.ErrorCodes;
+import com.lumio.common.events.AccountDeleting;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -42,7 +44,12 @@ public class AccountDataService {
 		SECTIONS.put("reminderPreferences", "SELECT in_app_enabled, updated_at FROM reminder_preferences WHERE user_id=?");
 		SECTIONS.put("drafts", "SELECT draft_type, style, status, subject, content, generator, ai_model, ai_consent_at, "
 				+ "recipient_email, recipient_name, recipient_role, recipient_source, recipient_source_url, rewrite_count, "
-				+ "ready_at, sent_at, created_at, updated_at FROM outreach_drafts WHERE user_id=?");
+				+ "ready_at, sent_at, sent_via, bounced_at, created_at, updated_at FROM outreach_drafts WHERE user_id=?");
+		// The connected Gmail account; its sealed tokens are never exported.
+		SECTIONS.put("gmailConnection", "SELECT gmail_address, scopes, status, connected_at, updated_at FROM gmail_connections WHERE user_id=?");
+		SECTIONS.put("emailSends", "SELECT draft_id, status, queued_at, attempted_at, finished_at, gmail_message_id, "
+				+ "gmail_thread_id, error_code FROM email_sends WHERE user_id=?");
+		SECTIONS.put("sendQueue", "SELECT paused_at, pause_code, next_at, updated_at FROM email_send_queues WHERE user_id=?");
 		SECTIONS.put("aiUsage", "SELECT provider, model, feature, status, input_tokens, output_tokens, created_at FROM ai_usage WHERE user_id=?");
 		SECTIONS.put("feedback", "SELECT category, rating, comment, created_at FROM candidate_feedback WHERE user_id=?");
 		SECTIONS.put("jobReports", "SELECT job_id, reason, note, created_at FROM job_reports WHERE user_id=?");
@@ -64,14 +71,16 @@ public class AccountDataService {
 	private final UserAccountRepository users;
 	private final PasswordEncoder passwords;
 	private final AuthSessionService sessions;
+	private final ApplicationEventPublisher events;
 
 	public AccountDataService(JdbcTemplate jdbc, ObjectMapper mapper, UserAccountRepository users,
-			PasswordEncoder passwords, AuthSessionService sessions) {
+			PasswordEncoder passwords, AuthSessionService sessions, ApplicationEventPublisher events) {
 		this.jdbc = jdbc;
 		this.mapper = mapper;
 		this.users = users;
 		this.passwords = passwords;
 		this.sessions = sessions;
+		this.events = events;
 	}
 
 	@Transactional(readOnly = true)
@@ -101,6 +110,8 @@ public class AccountDataService {
 					"That confirmation does not match this account.");
 		}
 		UUID id = user.id();
+		// Modules undo what lives outside the database (the Gmail grant at Google) once this commits.
+		events.publishEvent(new AccountDeleting(id));
 		// Files are removed by the existing storage cleanup queue.
 		jdbc.update("INSERT INTO resume_storage_cleanup(storage_provider, object_key) SELECT storage_provider, object_key "
 				+ "FROM resume_upload_intents WHERE user_id=? ON CONFLICT (object_key) DO NOTHING", id);
@@ -113,8 +124,8 @@ public class AccountDataService {
 		jdbc.update("UPDATE job_reports SET note=NULL WHERE user_id=?", id);
 		jdbc.update("UPDATE contact_reports SET note=NULL WHERE user_id=?", id);
 		jdbc.update("UPDATE job_source_audit SET actor='deleted account' WHERE actor=?", user.email());
-		// Waiting background work for this account (match refreshes are keyed by account id). Matches, match state
-		// and hidden listings go with the account row.
+		// Waiting background work for this account (match refreshes and the send queue are keyed by account id).
+		// Matches, match state, hidden listings, the Gmail connection, sends and the send queue go with the account row.
 		jdbc.update("DELETE FROM background_tasks WHERE dedupe_key=? AND status<>'RUNNING'", id.toString());
 		jdbc.update("DELETE FROM users WHERE id=?", id);
 		sessions.revokeAll(user.email());

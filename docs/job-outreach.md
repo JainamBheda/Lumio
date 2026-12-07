@@ -13,7 +13,7 @@ behind it.
 | 2 | Enrichment stored per job, title aliases, scoring `match-v3`, precomputed matches, Apply Jobs page | Built |
 | 3 | Published contacts only, suppression list, recipient opt-out page | Built |
 | 4 | Batch drafting with styles, grounding, live progress, credit commit on ready | Built |
-| 5 | Gmail connection (`gmail.send` only), throttled send queue | Planned |
+| 5 | Gmail connection (`gmail.send` only), throttled send queue | Built |
 | 6 | More sources and providers, each confirmed with the founder first | Planned |
 
 ## Founder decisions
@@ -174,8 +174,9 @@ Also: `POST /matches/refresh`, `PUT`/`DELETE /matches/{jobId}/hidden`, `POST /ma
   source and freshness, Save, Hide (with undo) and Apply on the employer's page.
 - **Select top N** (5, 10 or 20) selects the best unsaved matches; "Save N" saves them together, and "Draft outreach
   for N (N credits)" drafts an email for each (phase 4).
-- **Get started** checklist: confirm your CV, connect Gmail (phase 5) and write your first three outreach drafts. It
-  can be hidden; the choice is kept on the account.
+- **Get started** checklist: confirm your CV, connect Gmail (links to Settings; done once connected, and shown as not
+  switched on while sending is off) and write your first three outreach drafts. It can be hidden; the choice is kept
+  on the account.
 - The full search moved to `/jobs/search`. `/jobs/saved` redirects to the Saved tab.
 
 ## Published contacts (phase 3)
@@ -279,7 +280,13 @@ Ways in:
   is the same whether or not Lumio knows the address. At most 3 links per address per day, plus a per-IP limit.
 - **Operator removal.** Removing a contact after a candidate's report publishes `ContactAddressRemoved`. The address
   is suppressed with reason removal.
-- **Bounces and complaints:** phase 5 ("Mark as bounced").
+- **One-click unsubscribe.** Every email Lumio sends carries RFC 8058 `List-Unsubscribe` and `List-Unsubscribe-Post`
+  headers. A mail provider's unsubscribe button posts to `/api/v1/opt-out/one-click?t=…`, which suppresses the
+  address at once (no cookies or CSRF token; the signed token is the proof). Opening that address in a browser
+  redirects to the opt-out page.
+- **Bounces.** "Mark as bounced" on a sent email stops that candidate's sends to the address. When enough different
+  candidates report it (`LUMIO_SEND_BOUNCE_REPORTS_TO_SUPPRESS`, 2), it is suppressed with reason bounced.
+- **Complaints:** with send-only access Lumio can't see them; a recipient uses the opt-out link or header.
 
 The page is public, needs no account, sends the CSRF token, is kept out of search engines and sends no referrer.
 
@@ -346,8 +353,8 @@ the internet, and every name in it is made up. Never enable the profile in produ
 
 The candidate selects listings on Apply Jobs, picks a style and chooses **Draft outreach for N (N credits)**. Lumio
 writes one email per listing in the background. Each email finds a published address, is written from confirmed
-facts only, is checked, and is shown live as it goes. Nothing is sent: the candidate opens it in their own mail app
-or copies it. Sending from Gmail is phase 5.
+facts only, is checked, and is shown live as it goes. Nothing is sent while drafting: the candidate sends each email
+from their Gmail with a click (see Sending), opens it in their own mail app, or copies it.
 
 ### Styles
 
@@ -367,10 +374,12 @@ be changed in Settings. Field note quotes a sentence from the listing only when 
 
 ### States
 
-`QUEUED → FINDING_CONTACT → DRAFTING → READY | NEEDS_USER | FAILED`, then `READY → SENT | CLOSED`
-(`outreach/domain/DraftStatus`). The board groups them: **In progress**, **Ready**, **Needs you** (no published
-address, or the work stopped) and **Closed** (marked sent or closed). A failed draft can be tried again in place.
-One styled email per listing per candidate (a partial unique index).
+`QUEUED → FINDING_CONTACT → DRAFTING → READY | NEEDS_USER | FAILED`, then `READY → SENDING → SENT`,
+`READY → SENT` (marked sent by hand) or `READY → CLOSED` (`outreach/domain/DraftStatus`). A `SENDING` draft goes back
+to `READY` when cancelled or handed back, or to `NEEDS_USER` if its address opts out while it waits. The board groups
+them: **In progress** (being written, or waiting to send), **Ready**, **Needs you** (no published address, or the work
+stopped), **Sent** and **Closed**. A failed draft can be tried again in place. One styled email per listing per
+candidate (a partial unique index).
 
 ### How one draft is written
 
@@ -434,13 +443,13 @@ When an address is opted out, `AddressSuppressed` takes it off every unsent draf
 | No published address | The hold is handed back; adding an address later spends 1 (once per draft) |
 | Failed, stalled, listing gone, or removed before ready | The hold is handed back |
 | Rewrite | Free for the first `LUMIO_OUTREACH_FREE_REWRITES`, then 1 each |
-| Edit, change of address, mark as sent, close | Free |
+| Edit, change of address, send, mark as sent, close | Free |
 
 ### Live progress
 
 `GET /api/v1/outreach/stream` is a server-sent event stream for the signed-in candidate (`OutreachStream`): a
-`draft` event whenever a draft changes (sent after the transaction commits), and `delta` events with the model's
-text as it writes. A heartbeat keeps proxies from closing it. The client reconnects on its own and reloads the list
+`draft` event whenever a draft changes (sent after the transaction commits), `delta` events with the model's
+text as it writes, and `queue` events when the send queue changes. A heartbeat keeps proxies from closing it. The client reconnects on its own and reloads the list
 when it does. The stream keeps its connections in memory, so it assumes a single backend instance; more instances
 would need Postgres `LISTEN/NOTIFY`.
 
@@ -454,8 +463,8 @@ would need Postgres `LISTEN/NOTIFY`.
 | `PUT /api/v1/outreach/drafts/{id}/recipient {email, name}` | Adds or changes the address; refuses bad syntax, no-reply addresses, disposable domains, domains that receive no mail, and suppressed addresses |
 | `POST /api/v1/outreach/drafts/{id}/rewrite {style, useAi, consent}` | Writes it again |
 | `POST /api/v1/outreach/drafts/{id}/retry` | Queues a failed draft again |
-| `POST /api/v1/outreach/drafts/{id}/sent`, `/close` | Marks it sent (after the candidate sent it themselves) or closes it |
-| `DELETE /api/v1/outreach/drafts/{id}` | Removes it, handing back a held credit |
+| `POST /api/v1/outreach/drafts/{id}/sent`, `/close` | Marks a ready draft sent (after the candidate sent it themselves) or closes it |
+| `DELETE /api/v1/outreach/drafts/{id}` | Removes it, handing back a held credit (not while it waits to send) |
 | `GET`/`PUT /api/v1/outreach/style` | The styles and the candidate's choice |
 | `GET /api/v1/outreach/stream` | Live progress (above) |
 
@@ -466,12 +475,60 @@ requests, LinkedIn notes and follow-ups.
 
 - **Apply Jobs:** "Draft outreach for N (N credits)" opens the style picker (a side sheet): the five styles with
   their word ranges and a sample line, "Write with AI" and its consent when AI is on, and what happens to credits.
-- **Outreach** (`/outreach`, `components/outreach/`): filter chips All / Ready / Needs you / In progress / Closed
-  (kept in the address bar), skeletons while loading, live progress and the text as it is written. Each email shows
-  its address with where it was published and a confidence estimate (never "verified"), the editable subject and
+- **Outreach** (`/outreach`, `components/outreach/`): filter chips All / Ready / Needs you / In progress / Sent /
+  Closed (kept in the address bar), skeletons while loading, live progress and the text as it is written. Each email
+  shows its address with where it was published and a confidence estimate (never "verified"), the editable subject and
   text with a word count against the style, the footer preview, and Copy, Open in mail app, Mark as sent, Rewrite,
-  Close and Remove. "Needs you" emails take an address. Older draft types sit under **Write something else**.
+  Close and Remove. "Needs you" emails take an address. Older draft types sit under **Write something else**. Sending
+  controls are under Sending.
 - **Settings:** an Email style card.
+
+## Sending (phase 5)
+
+The candidate connects their Gmail once in Settings, then sends the emails they choose. Lumio holds only the
+permission to send (`gmail.send`); it can't read their mail. The full rules, Google Console setup, token handling and
+pause codes are in [gmail-sending.md](gmail-sending.md).
+
+### How an email goes out
+
+1. **The click.** "Send from Gmail" on a ready email shows the recipient and the sending address and asks to confirm.
+   "Send all ready (N)" opens a sheet listing every recipient, the sending address and the daily limit. Only then does
+   `POST /api/v1/outreach/sends` run.
+2. **Queued.** In one transaction per request, each chosen draft is checked (ready, has an address, not suppressed,
+   not reported bounced by this candidate, under the per-address limit) and either queued (`email_sends` row
+   `QUEUED`, draft `SENDING`) or reported as held back. A paused queue resumes.
+3. **One at a time.** A `GMAIL_SEND` task keyed by the candidate takes the oldest queued email, checks the daily
+   limit, locks the draft and rechecks it, the suppression list and the per-address limit, builds the MIME message and
+   claims the send (`SENDING`, committed) before calling Gmail.
+4. **After Gmail answers.** Accepted: the send is `SENT` with Gmail's message and thread ids, the draft is `SENT` via
+   `GMAIL`, and the next run is scheduled after a random gap. Not accepted (nothing sent): the send goes back to the
+   queue and the queue pauses. Unknown: the send is `UNKNOWN`, the draft goes back to Ready with a note to check the
+   Sent folder, and the queue pauses. Lumio never resends on its own.
+5. **Daily limit.** When 20 emails have gone in the last 24 hours, the queue waits until the oldest is a day old;
+   a sweep restarts it.
+
+A candidate can cancel a waiting email until it is claimed; a waiting email can't be edited, deleted or marked sent.
+If its address opts out while it waits, it leaves the queue and the draft goes to Needs you.
+
+### Limits
+
+| Limit | Default | Why |
+| --- | --- | --- |
+| Per candidate | 20 in any 24 hours | Gmail's own limits and the candidate's sender reputation |
+| Spacing | 45–150 s, random | Never at machine speed |
+| Per address, all candidates | 3 in 7 days | One employer inbox isn't flooded by many Lumio users |
+| Bounce reports to suppress for everyone | 2 different candidates | One report blocks only the reporter's own sends |
+
+### Sending UI
+
+- **Settings → Connected inbox** (`#inbox`): what Lumio can and can't do with Gmail, Connect (or Reconnect) Gmail, the
+  connected address and date, and Disconnect with a confirmation. The result of Google's consent page shows as a
+  notice (`?gmail=`). With sending switched off the card says so and offers nothing.
+- **Outreach:** Send from Gmail on each ready email, Send all ready (N), a queue line (how many are waiting, when the
+  next goes, the daily limit, or why sending paused, with Resume or Open Settings), Cancel sending on a waiting email,
+  "Sent from Gmail" or "Marked as sent" on sent ones, and Mark as bounced with a confirmation. Without Gmail connected,
+  a link to connect it; Open in mail app and Copy stay either way.
+- The sidebar says "Emails go out only when you click Send."
 
 ### Evaluation
 
@@ -543,6 +600,10 @@ UI:
 | `outreach_drafts` (styled) | The email, its style and state, and a copy of the recipient (address, its hash, name, role, where it was published, confidence) so a later change to the contact doesn't alter it | The candidate removes it or deletes the account. The recipient copy goes when that person opts out (unsent drafts) or asks for deletion (all drafts) |
 | `candidate_profiles.outreach_style` | The style offered first | Changed, or account deletion |
 | `ai_usage.cached_input_tokens` | Prompt tokens the provider served from its cache, for cost | As `ai_usage` |
+| `gmail_connections` | The connected Gmail address, granted scopes, and sealed refresh and access tokens, to send on the candidate's click | Disconnect (also revoked at Google) or account deletion (revoked too) |
+| `email_sends` | Each email the candidate sent or queued: the recipient's hash (no address), status, times and Gmail's message and thread ids, for the queue, the daily and per-address limits and the candidate's record | Account deletion. Removing the draft keeps the row without the link |
+| `email_send_queues` | Whether the candidate's queue is paused, why, and when the next email may go | Account deletion |
+| `outreach_drafts.sent_via`, `bounced_at` | How a draft was sent, and whether the candidate reported a bounce (bounce reports from different candidates decide suppression) | As the draft |
 
 All candidate rows are deleted with the account (foreign-key cascade, plus an explicit delete of waiting tasks) and
 included in `GET /api/v1/account/export`. The transaction reasons are short fixed labels, never draft text.
@@ -570,6 +631,16 @@ included in `GET /api/v1/account/export`. The transaction reasons are short fixe
 | `LUMIO_OUTREACH_STUCK_MINUTES` | 15 | Minutes without progress before a draft fails and hands its credit back |
 | `LUMIO_OUTREACH_SWEEP_DELAY_MS` | 60000 | How often stalled drafts are looked for |
 | `LUMIO_OUTREACH_HEARTBEAT_MS` | 25000 | Live-progress heartbeat |
+| `LUMIO_GMAIL_ENABLED` | false | Offer sending from Gmail |
+| `LUMIO_GMAIL_REDIRECT_URI` | `http://localhost:8080/api/v1/gmail/callback` | Where Google returns after consent; registered on the Google client |
+| `LUMIO_TOKEN_ENCRYPTION_KEY` | none | Base64 of 32 random bytes; seals stored Gmail tokens. Required when sending is on |
+| `LUMIO_TOKEN_ENCRYPTION_OLD_KEYS` | none | Earlier keys, comma-separated, while rotating |
+| `LUMIO_PUBLIC_API_URL` | `http://localhost:8080` | The backend's public address, for the one-click unsubscribe header |
+| `LUMIO_SEND_DAILY_LIMIT` | 20 | Emails per candidate in any 24 hours |
+| `LUMIO_SEND_MIN_SPACING_SECONDS`, `_MAX_` | 45, 150 | Random gap after each email |
+| `LUMIO_SEND_RECIPIENT_LIMIT`, `LUMIO_SEND_RECIPIENT_WINDOW_DAYS` | 3, 7 | Emails to one address from all candidates per window |
+| `LUMIO_SEND_BOUNCE_REPORTS_TO_SUPPRESS` | 2 | Different candidates reporting a bounce before the address is suppressed for all |
+| `LUMIO_SEND_SWEEP_DELAY_MS` | 60000 | How often queues held by the daily limit are restarted |
 
 Changing a weight or label threshold triggers a full refresh for each candidate the next time they are scored.
 
@@ -594,9 +665,18 @@ Changing a weight or label threshold triggers a full refresh for each candidate 
     rewrites; only a ready draft can be marked sent; opt-out and erasure take the address off drafts; an AI draft
     streamed live over the event stream, checked and recorded with cached tokens; an AI draft failing the check
     twice is replaced by the template; the API and styles.
-  - `IdentitySchemaMigrationIT`: V19 to V22 constraints.
+  - `GmailSendIT` (a local stub of Google's token, revocation and Gmail endpoints): connecting with PKCE and sealed
+    tokens, single-use state, refusing extra or missing scopes (and revoking), sending only the chosen emails with
+    the one-click headers, refresh and one retry on `401`, pause and resume on `429`, an unknown outcome never resent,
+    a stale claim handed back, `invalid_grant` asking to reconnect, suppression while queued, the per-address limit,
+    bounce reports, the daily limit, cancel, owner isolation, one-click unsubscribe without CSRF, and revocation on
+    disconnect and account deletion.
+  - `OutreachBatchIT` also checks that with sending switched off nothing can be sent.
+  - `IdentitySchemaMigrationIT`: V19 to V23 constraints.
 - Outreach unit tests: `DraftLifecycleTest`, `DraftTextTest`, `ListingReaderTest`, `StyledTemplatesTest`,
-  `GroundingTest`, `StyledDraftWriterTest`, `OutreachEvalTest`, and `StreamingProviderTest` (Groq and Gemini
-  streaming and cached tokens against a local server).
+  `GroundingTest`, `StyledDraftWriterTest`, `OutreachEvalTest`, `StreamingProviderTest` (Groq and Gemini
+  streaming and cached tokens against a local server), `SendPolicyTest` and `OutgoingEmailTest`.
+- Gmail unit tests: `TokenCipherTest` (round trip, tampering, wrong account, key rotation) and `GmailGrantTest`
+  (scope checks, ID token claims, PKCE per RFC 7636).
 - Frontend: `tests/credits-api.test.ts`, `tests/match-profile.test.ts`, `tests/matches-api.test.ts`,
-  `tests/contacts-api.test.ts` and `tests/outreach-api.test.ts`.
+  `tests/contacts-api.test.ts`, `tests/outreach-api.test.ts` and `tests/gmail-api.test.ts`.

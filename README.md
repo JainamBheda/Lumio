@@ -2,7 +2,7 @@
 
 Privacy-conscious job discovery and application workspace for Indian students and fresh graduates.
 
-This repository includes identity (email/password and optional Google OpenID Connect sign-in), candidate profile onboarding, private resume file management, permitted job discovery, application tracking, in-app reminders, verified contact provenance, and draft-only outreach.
+This repository includes identity (email/password and optional Google OpenID Connect sign-in), candidate profile onboarding, private resume file management, permitted job discovery, application tracking, in-app reminders, published-only contact provenance with recipient opt-out, and outreach emails the candidate approves and sends from their own Gmail (send-only permission, one click per send, throttled).
 
 ## Layout
 

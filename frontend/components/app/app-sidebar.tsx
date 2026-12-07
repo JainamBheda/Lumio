@@ -30,7 +30,7 @@ export function AppSidebar() {
       <div className="space-y-3 border-t border-sidebar-border p-4">
         <CreditPanel />
         <p className="text-xs leading-5 text-muted-foreground">
-          Drafts are never sent automatically. Review each source before applying.
+          Emails go out only when you click Send. Review each source before applying.
         </p>
       </div>
     </aside>

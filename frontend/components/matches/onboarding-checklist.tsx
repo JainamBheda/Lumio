@@ -7,23 +7,29 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { drafts } from "@/lib/career-api";
-import { checklistSteps, getChecklist, setChecklistDismissed, type Checklist } from "@/lib/matches-api";
+import { getGmail } from "@/lib/gmail-api";
+import { checklistSteps, getChecklist, setChecklistDismissed, type Checklist, type ChecklistGmail } from "@/lib/matches-api";
 import { cn } from "@/lib/utils";
 
 /** Three steps to the first outreach. Hidden once dismissed; the choice is kept on the account. */
 export function OnboardingChecklist() {
   const [state, setState] = useState<Checklist | null>(null);
   const [draftCount, setDraftCount] = useState(0);
+  const [gmail, setGmail] = useState<ChecklistGmail>("OFF");
 
   useEffect(() => {
     let live = true;
     getChecklist().then((value) => { if (live) setState(value); }).catch(() => { /* The checklist is optional. */ });
     drafts().then((items) => { if (live) setDraftCount(items.length); }).catch(() => { /* Counted as none. */ });
+    getGmail().then((status) => {
+      if (!live) return;
+      setGmail(!status.available ? "OFF" : status.connected ? "CONNECTED" : status.reconnect ? "RECONNECT" : "NOT_CONNECTED");
+    }).catch(() => { /* Shown as switched off. */ });
     return () => { live = false; };
   }, []);
 
   if (!state || state.dismissed) return null;
-  const steps = checklistSteps({ resumeConfirmed: state.resumeConfirmed, drafts: draftCount });
+  const steps = checklistSteps({ resumeConfirmed: state.resumeConfirmed, drafts: draftCount, gmail });
   const done = steps.filter((step) => step.done).length;
 
   async function dismiss() {

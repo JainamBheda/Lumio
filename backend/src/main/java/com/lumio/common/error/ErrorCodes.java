@@ -30,6 +30,10 @@ public final class ErrorCodes {
 	public static final String EMAIL_ALREADY_EXISTS = "EMAIL_ALREADY_EXISTS";
 	public static final String PASSWORD_MISMATCH = "PASSWORD_MISMATCH";
 	public static final String INSUFFICIENT_CREDITS = "INSUFFICIENT_CREDITS";
+	/** Sending from Gmail is switched off for this deployment. */
+	public static final String GMAIL_UNAVAILABLE = "GMAIL_UNAVAILABLE";
+	/** The candidate has no working Gmail connection (never connected, disconnected, or Google asked to sign in again). */
+	public static final String GMAIL_NOT_CONNECTED = "GMAIL_NOT_CONNECTED";
 	public static final String UNEXPECTED_ERROR = "UNEXPECTED_ERROR";
 
 	private ErrorCodes() {

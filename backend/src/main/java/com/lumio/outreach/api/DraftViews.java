@@ -41,11 +41,11 @@ public class DraftViews {
 		return new OutreachResponses.Draft(d.id(), d.jobId(), d.jobTitle(), d.company(), d.draftType(), d.style(),
 				status.name(), status.group(), d.subject(), d.content(), footer, recipient, d.generator(), d.version(),
 				d.createdAt(), d.updatedAt(), d.aiModel(), d.promptVersion(), notice, d.errorCode(), rewritesLeft, d.readyAt(),
-				d.sentAt());
+				d.sentAt(), d.sentVia(), d.bouncedAt());
 	}
 
-	/** The lines below every styled email. Plain text; phase 5 also renders them in the HTML part. */
-	String footer(String email, String source) {
+	/** The lines below every styled email, in both the plain text and the HTML part of what Gmail sends. */
+	public String footer(String email, String source) {
 		String where = switch (source == null ? "" : source) {
 			case "JOB_POSTING" -> "Lumio found your address in the job listing it was published in.";
 			case "COMPANY_SITE" -> "Lumio found your address on your organisation's website.";

@@ -335,7 +335,8 @@ class OutreachBatchIT {
 		OutreachResponses.Draft sent = emails.markSent(email, id);
 
 		assertThat(sent.status()).isEqualTo("SENT");
-		assertThat(sent.group()).isEqualTo("CLOSED");
+		assertThat(sent.group()).isEqualTo("SENT");
+		assertThat(sent.sentVia()).isEqualTo("MANUAL");
 		assertThat(sent.sentAt()).isNotNull();
 		assertThatThrownBy(() -> emails.close(email, id)).isInstanceOf(ApiException.class);
 		assertThatThrownBy(() -> emails.rewrite(email, id, new RewriteRequest(null, false, false)))
@@ -451,6 +452,23 @@ class OutreachBatchIT {
 		mockMvc.perform(post("/api/v1/outreach/batches").with(user(email)).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"jobIds\":[\"" + job + "\"],\"style\":\"FIELD_NOTE\"}")).andExpect(status().isForbidden());
 		mockMvc.perform(get("/api/v1/outreach/stream")).andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void withGmailSendingSwitchedOffNothingCanBeSentFromLumio() throws Exception {
+		UUID id = readyDraft();
+
+		mockMvc.perform(get("/api/v1/gmail").with(user(email))).andExpect(status().isOk())
+				.andExpect(jsonPath("$.available").value(false)).andExpect(jsonPath("$.connected").value(false));
+		mockMvc.perform(post("/api/v1/gmail/connect").with(user(email)).with(csrf()))
+				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("GMAIL_UNAVAILABLE"));
+		mockMvc.perform(post("/api/v1/outreach/sends").with(user(email)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+						.content("{\"draftIds\":[\"" + id + "\"]}"))
+				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("GMAIL_UNAVAILABLE"));
+		mockMvc.perform(get("/api/v1/outreach/sends").with(user(email)))
+				.andExpect(jsonPath("$.gmail").value("OFF")).andExpect(jsonPath("$.queued").value(0));
+		mockMvc.perform(get("/api/v1/gmail")).andExpect(status().isUnauthorized());
+		assertThat(draft(id).status()).isEqualTo("READY");
 	}
 
 	private UUID readyDraft() {

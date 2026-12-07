@@ -71,6 +71,13 @@ V9 adds company and source-board configuration, normalized jobs, private saved j
 - `candidate_profiles.outreach_style` and `ai_usage.cached_input_tokens`.
 - Drafts cascade on account deletion and are in the export with their status, style and recipient copy.
 
+`V23__gmail_sending.sql`:
+
+- `gmail_connections`: one row per user who connected Gmail. `gmail_address` (lower-case), the granted `scopes`, `refresh_token_enc` and `access_token_enc` (AES-256-GCM, `gt1.<keyId>.<…>`, bound to the user and token kind; never stored in the clear), `access_expires_at` (set together with the access token), `key_id`, `status` (`CONNECTED`, `RECONNECT`), `connected_at`. Cascades on account deletion; the export lists the address, scopes and dates, never the tokens.
+- `email_sends`: one row per email the candidate chose to send. `draft_id` (set null if the draft is removed), `recipient_hash` (SHA-256, no address), `status` (`QUEUED`, `SENDING`, `SENT`, `UNKNOWN`, `CANCELLED`), `queued_at`, `attempted_at` (set once it left the queue), `finished_at`, Gmail's `gmail_message_id` and `gmail_thread_id` (required for `SENT`), `error_code`. At most one open (`QUEUED` or `SENDING`) send per draft. Cascades on account deletion.
+- `email_send_queues`: per user, `paused_at` with `pause_code` (both set or both null) and `next_at`, the earliest time the next email may go.
+- `outreach_drafts` gains status `SENDING` (a `SENDING` styled draft must have a recipient), `sent_via` (`GMAIL`, `MANUAL`; set exactly when `sent_at` is; earlier sent drafts become `MANUAL`) and `bounced_at` (only after `sent_at`), indexed by `recipient_hash` for bounce counts.
+
 ## Creating a migration
 
 1. Add `backend/src/main/resources/db/migration/V<n>__short_snake_case_description.sql`, using the next integer after the highest committed version. For example, `V3__resume_documents.sql`.

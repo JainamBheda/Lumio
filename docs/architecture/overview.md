@@ -9,9 +9,9 @@ Lumio is a modular monolith.
 - Logs are structured JSON with per-request trace ids and PII redaction.
 - ArchUnit tests enforce module boundaries in CI.
 
-Email/password identity and optional Google OpenID Connect sign-in are implemented in the `auth` module. Candidate profiles, private resumes, source-backed job discovery, deterministic matching with precomputed Apply Jobs matches, credits, application tracking, in-app reminders (in `applications/reminders`), published-only contact search with recipient opt-out, administration, and draft-only outreach are also implemented. Modules are listed in [modules.md](modules.md):
+Email/password identity and optional Google OpenID Connect sign-in are implemented in the `auth` module. Candidate profiles, private resumes, source-backed job discovery, deterministic matching with precomputed Apply Jobs matches, credits, application tracking, in-app reminders (in `applications/reminders`), published-only contact search with recipient opt-out, administration, outreach drafting, and sending the emails a candidate approves from their own Gmail (send-only) are also implemented. Modules are listed in [modules.md](modules.md):
 
-`auth`, `profile`, `credits`, `resume`, `company`, `jobs`, `matching`, `contacts`, `outreach`, `applications`, `reminders`, `ai`, `admin`, `common`.
+`auth`, `profile`, `credits`, `resume`, `company`, `jobs`, `matching`, `contacts`, `outreach`, `gmail`, `applications`, `reminders`, `ai`, `admin`, `common`.
 
 Google OIDC is identity-only and handled by Spring Security in the `auth` module: an authorization-code flow with `openid`, `email`, and `profile` scopes. See [docs/google-oidc.md](../google-oidc.md) for console setup and account rules.
 

@@ -2,8 +2,9 @@ import { api } from "./api-client.ts";
 import { apiBaseUrl } from "./auth-api.ts";
 
 export type EmailStyleId = "GAP_PROOF" | "STRAIGHT_PITCH" | "FIELD_NOTE" | "THREE_WINS" | "FOUR_LINES";
-export type DraftStatus = "QUEUED" | "FINDING_CONTACT" | "DRAFTING" | "READY" | "NEEDS_USER" | "FAILED" | "SENT" | "CLOSED";
-export type DraftGroup = "IN_PROGRESS" | "READY" | "NEEDS_YOU" | "CLOSED";
+export type DraftStatus =
+  | "QUEUED" | "FINDING_CONTACT" | "DRAFTING" | "READY" | "NEEDS_USER" | "FAILED" | "SENDING" | "SENT" | "CLOSED";
+export type DraftGroup = "IN_PROGRESS" | "READY" | "NEEDS_YOU" | "SENT" | "CLOSED";
 export type RecipientSource = "JOB_POSTING" | "COMPANY_SITE" | "OPERATOR" | "CANDIDATE";
 
 /** Who a styled email goes to. `confidence` is Lumio's estimate (0–1), null for an address the candidate added. */
@@ -15,14 +16,24 @@ export type Recipient = {
 /**
  * A draft. Styled emails (`style` set) move through `status`; `footer` is the text Lumio adds below the email when it
  * is sent, and can't be edited. Drafts written on request (cover letter, note…) have no style and are always READY.
+ * `sentVia` says whether Lumio sent it through Gmail or the candidate marked it sent from their own mail app.
  */
 export type OutreachDraft = {
   id: string; jobId: string; jobTitle: string; company: string; draftType: string; style: EmailStyleId | null;
   status: DraftStatus; group: DraftGroup; subject: string | null; content: string; footer: string | null;
   recipient: Recipient | null; generator: "AI" | "TEMPLATE"; version: number; createdAt: string; updatedAt: string;
   aiModel: string; promptVersion: string; notice: string | null; errorCode: string | null; freeRewritesLeft: number;
-  readyAt: string | null; sentAt: string | null;
+  readyAt: string | null; sentAt: string | null; sentVia: "GMAIL" | "MANUAL" | null; bouncedAt: string | null;
 };
+
+/** The candidate's send queue. `gmail` OFF means sending isn't switched on for this Lumio. */
+export type GmailState = "OFF" | "NOT_CONNECTED" | "RECONNECT" | "CONNECTED";
+export type SendQueue = {
+  gmail: GmailState; fromAddress: string | null; queued: number; sentToday: number; dailyLimit: number; paused: boolean;
+  pauseCode: string | null; pauseText: string | null; nextAt: string | null;
+};
+export type SendSkipReason = "NOT_READY" | "OPTED_OUT" | "BOUNCED" | "RECIPIENT_LIMIT";
+export type Sends = { queued: string[]; skipped: { draftId: string; reason: SendSkipReason }[]; queue: SendQueue };
 
 export type SkipReason = "ALREADY_DRAFTED" | "NO_CREDITS" | "UNAVAILABLE";
 export type Batch = { batchId: string; queued: { jobId: string; draftId: string }[]; skipped: { jobId: string; reason: SkipReason }[] };
@@ -80,12 +91,22 @@ export const removeDraft = (id: string) => api<void>(`/outreach/drafts/${encodeU
 export const getStyles = () => api<Styles>("/outreach/style");
 export const saveStyle = (style: EmailStyleId) => api<Styles>("/outreach/style", { method: "PUT", body: json({ style }) });
 
+/** Sending from the candidate's Gmail: only the drafts they chose, one at a time, spaced apart. */
+export const getSendQueue = () => api<SendQueue>("/outreach/sends");
+export const sendDrafts = (draftIds: string[]) => api<Sends>("/outreach/sends", { method: "POST", body: json({ draftIds }) });
+export const resumeSending = () => api<SendQueue>("/outreach/sends/resume", { method: "POST" });
+export const cancelSend = (id: string) =>
+  api<OutreachDraft>(`/outreach/drafts/${encodeURIComponent(id)}/cancel-send`, { method: "POST" });
+export const markBounced = (id: string) =>
+  api<OutreachDraft>(`/outreach/drafts/${encodeURIComponent(id)}/bounced`, { method: "POST" });
+
 export type DraftFilter = "ALL" | DraftGroup;
 export const FILTERS: { filter: DraftFilter; label: string }[] = [
   { filter: "ALL", label: "All" },
   { filter: "READY", label: "Ready" },
   { filter: "NEEDS_YOU", label: "Needs you" },
   { filter: "IN_PROGRESS", label: "In progress" },
+  { filter: "SENT", label: "Sent" },
   { filter: "CLOSED", label: "Closed" },
 ];
 
@@ -98,7 +119,7 @@ export function inFilter(draft: Pick<OutreachDraft, "group">, filter: DraftFilte
 }
 
 export function filterCounts(drafts: Pick<OutreachDraft, "group">[]): Record<DraftFilter, number> {
-  const counts: Record<DraftFilter, number> = { ALL: drafts.length, READY: 0, NEEDS_YOU: 0, IN_PROGRESS: 0, CLOSED: 0 };
+  const counts: Record<DraftFilter, number> = { ALL: drafts.length, READY: 0, NEEDS_YOU: 0, IN_PROGRESS: 0, SENT: 0, CLOSED: 0 };
   for (const draft of drafts) counts[draft.group] += 1;
   return counts;
 }
@@ -127,6 +148,7 @@ export function progressText(draft: Pick<OutreachDraft, "status" | "company">): 
     case "QUEUED": return "Waiting to start…";
     case "FINDING_CONTACT": return `Looking for a published hiring address at ${draft.company}…`;
     case "DRAFTING": return "Writing your email…";
+    case "SENDING": return "Waiting to send from your Gmail…";
     default: return "";
   }
 }
@@ -175,15 +197,59 @@ export function failureText(code: string | null): string {
 }
 
 /** The badge for a draft's state. */
-export function statusLabel(draft: Pick<OutreachDraft, "status">): { text: string; tone: "ready" | "attention" | "failed" | "progress" | "done" } {
+export function statusLabel(draft: Pick<OutreachDraft, "status"> & Partial<Pick<OutreachDraft, "sentVia" | "bouncedAt">>):
+  { text: string; tone: "ready" | "attention" | "failed" | "progress" | "done" } {
   switch (draft.status) {
     case "READY": return { text: "Ready", tone: "ready" };
     case "NEEDS_USER": return { text: "Needs you", tone: "attention" };
     case "FAILED": return { text: "Didn't finish", tone: "failed" };
-    case "SENT": return { text: "Marked as sent", tone: "done" };
+    case "SENDING": return { text: "Waiting to send", tone: "progress" };
+    case "SENT":
+      if (draft.bouncedAt) return { text: "Bounced", tone: "failed" };
+      return { text: draft.sentVia === "GMAIL" ? "Sent from Gmail" : "Marked as sent", tone: "done" };
     case "CLOSED": return { text: "Closed", tone: "done" };
     default: return { text: "In progress", tone: "progress" };
   }
+}
+
+/** Ready styled emails with an address: the ones "Send all ready" would send. */
+export function sendable(drafts: OutreachDraft[]): OutreachDraft[] {
+  return drafts.filter((draft) => draft.style !== null && draft.status === "READY" && draft.recipient !== null);
+}
+
+export const SEND_SKIP_TEXT: Record<SendSkipReason, string> = {
+  NOT_READY: "no longer ready",
+  OPTED_OUT: "the address opted out",
+  BOUNCED: "you marked the address as bounced",
+  RECIPIENT_LIMIT: "the address has had enough email this week",
+};
+
+/** "Sending 3 emails from your Gmail. 1 held back: the address opted out." */
+export function sendSummary(sends: Pick<Sends, "queued" | "skipped">): string {
+  const queued = sends.queued.length;
+  const head = queued === 0 ? "No emails were added to your send queue."
+    : `Sending ${queued} ${queued === 1 ? "email" : "emails"} from your Gmail, one at a time.`;
+  if (sends.skipped.length === 0) return head;
+  const counts = new Map<SendSkipReason, number>();
+  for (const skip of sends.skipped) counts.set(skip.reason, (counts.get(skip.reason) ?? 0) + 1);
+  const parts = [...counts].map(([reason, count]) => `${count} ${SEND_SKIP_TEXT[reason]}`);
+  return `${head} ${sends.skipped.length} held back: ${parts.join(", ")}.`;
+}
+
+/** One line about the queue: paused, waiting for the daily limit, or when the next email goes. */
+export function queueText(queue: SendQueue, now: Date = new Date()): string | null {
+  if (queue.paused) return queue.pauseText ?? "Sending is paused.";
+  if (queue.queued === 0) return null;
+  const waiting = `${queue.queued} ${queue.queued === 1 ? "email" : "emails"} waiting to send`;
+  if (!queue.nextAt) return `${waiting}.`;
+  const next = new Date(queue.nextAt);
+  if (next.getTime() - now.getTime() < 60_000) return `${waiting}. The next one goes out in a moment.`;
+  const time = next.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const sameDay = next.toDateString() === now.toDateString();
+  if (queue.sentToday >= queue.dailyLimit) {
+    return `${waiting}. You've reached ${queue.dailyLimit} emails in 24 hours; the next one goes out ${sameDay ? "at" : "tomorrow at"} ${time}.`;
+  }
+  return `${waiting}. The next one goes out around ${time}.`;
 }
 
 /** What a rewrite costs: free for the first few, then a credit each. */
@@ -218,7 +284,7 @@ export function fullText(draft: Pick<OutreachDraft, "content" | "footer">, conte
   return draft.footer ? `${content}\n\n--\n${draft.footer}` : content;
 }
 
-/** A link that opens the candidate's own mail app with the email filled in; nothing is sent by Lumio. */
+/** A link that opens the candidate's own mail app with the email filled in; Lumio sends nothing for this. */
 export function mailtoLink(draft: Pick<OutreachDraft, "recipient" | "subject" | "content" | "footer">): string | null {
   if (!draft.recipient) return null;
   const params = [`subject=${encodeURIComponent(draft.subject ?? "")}`, `body=${encodeURIComponent(fullText(draft))}`];
@@ -238,6 +304,7 @@ type Source = {
 export function openDraftStream(handlers: {
   onDraft: (draft: OutreachDraft) => void;
   onDelta: (delta: { id: string; text: string; reset: boolean }) => void;
+  onQueue?: (queue: SendQueue) => void;
   onReconnect?: () => void;
 }, create: (url: string) => Source = (url) => new EventSource(url, { withCredentials: true }) as unknown as Source): () => void {
   const source = create(`${apiBaseUrl()}/api/v1/outreach/stream`);
@@ -260,6 +327,10 @@ export function openDraftStream(handlers: {
   source.addEventListener("delta", (event) => {
     const delta = parse<{ id: string; text: string; reset: boolean }>(event);
     if (delta) handlers.onDelta(delta);
+  });
+  source.addEventListener("queue", (event) => {
+    const queue = parse<SendQueue>(event);
+    if (queue) handlers.onQueue?.(queue);
   });
   source.onerror = () => { dropped = true; };
   return () => source.close();
