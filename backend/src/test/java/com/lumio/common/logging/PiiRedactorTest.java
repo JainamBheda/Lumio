@@ -46,6 +46,25 @@ class PiiRedactorTest {
 	}
 
 	@Test
+	void redactsSpelledOutAddresses() {
+		assertThat(PiiRedactor.redact("Mail careers [at] acme [dot] co [dot] in today"))
+				.isEqualTo("Mail [REDACTED] today");
+		assertThat(PiiRedactor.redact("Write to asha.rao (at) acme.com")).isEqualTo("Write to [REDACTED]");
+		assertThat(PiiRedactor.redact("Write to jobs{at}acme{dot}io")).isEqualTo("Write to [REDACTED]");
+		assertThat(PiiRedactor.redact("CV to hr AT acme DOT com")).isEqualTo("CV to [REDACTED]");
+		// Ordinary prose is left alone.
+		assertThat(PiiRedactor.redact("Look at the dot plot at noon")).isEqualTo("Look at the dot plot at noon");
+	}
+
+	@Test
+	void redactsOptOutTokens() {
+		String token = "o1." + "A".repeat(43) + "." + "b_-".repeat(14) + "c";
+		String redacted = PiiRedactor.redact("GET /opt-out?t=" + token + " 200");
+
+		assertThat(redacted).isEqualTo("GET /opt-out?t=[REDACTED] 200");
+	}
+
+	@Test
 	void neutralizesControlCharacters() {
 		assertThat(PiiRedactor.redact("line one\nline two\r")).isEqualTo("line one line two ");
 	}

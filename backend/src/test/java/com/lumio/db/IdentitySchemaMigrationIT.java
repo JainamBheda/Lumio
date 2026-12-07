@@ -54,7 +54,47 @@ class IdentitySchemaMigrationIT {
 				WHERE success = true
 				ORDER BY installed_rank
 				""")).contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17",
-						"18", "19", "20");
+						"18", "19", "20", "21");
+	}
+
+	@Test
+	void publishedContactsKeepTheirSourceAndSuppressionHoldsOnlyHashes() throws SQLException {
+		assertThat(columns("companies").keySet()).contains("domain", "domain_source");
+		assertThat(columns("company_contacts").keySet()).contains("company_id", "owner_user_id", "job_id",
+				"operator_contact_id", "email", "email_hash", "contact_type", "source", "source_url", "evidence", "confidence",
+				"verification_status", "flags", "checked_at", "discovered_at");
+		assertThat(columns("company_contacts").get("source_url").nullable()).isEqualTo("NO");
+		assertThat(columns("suppression_list").keySet()).containsExactlyInAnyOrder("email_hash", "reason", "created_at");
+		assertThat(columns("opt_out_requests").keySet()).containsExactlyInAnyOrder("email_hash", "created_at");
+		assertThat(primaryKeyColumns("email_domains")).containsExactly("domain");
+		assertThat(primaryKeyColumns("contact_site_checks")).containsExactly("company_id");
+		assertThat(indexNames("contact_discovery_runs")).contains("idx_contact_discovery_runs_created",
+				"idx_contact_discovery_runs_company");
+		try (Connection connection = openConnection(); Statement statement = connection.createStatement()) {
+			UUID company = UUID.randomUUID();
+			statement.executeUpdate("INSERT INTO companies (id, name, normalized_name) VALUES ('" + company
+					+ "', 'Contacts Co', 'contacts co " + company + "')");
+			// A domain always says where it came from.
+			assertThatThrownBy(() -> statement.executeUpdate(
+					"UPDATE companies SET domain = 'acme.com' WHERE id = '" + company + "'")).isInstanceOf(SQLException.class);
+			statement.executeUpdate("UPDATE companies SET domain = 'acme.com', domain_source = 'OPERATOR' WHERE id = '" + company + "'");
+			String site = "INSERT INTO company_contacts (company_id, email, email_hash, contact_type, source, source_url, "
+					+ "confidence, verification_status) VALUES ('" + company + "', '%s', '%s', 'GENERIC_INBOX', '%s', "
+					+ "'https://acme.com/careers', 0.8, 'PUBLISHED')";
+			statement.executeUpdate(site.formatted("jobs@acme.com", "a".repeat(64), "COMPANY_SITE"));
+			// One row per address and source for an employer, even with no owner or listing (nulls count as equal).
+			assertThatThrownBy(() -> statement.executeUpdate(site.formatted("jobs@acme.com", "a".repeat(64), "COMPANY_SITE")))
+					.isInstanceOf(SQLException.class);
+			// Addresses are stored lower-cased; a posting contact needs its listing.
+			assertThatThrownBy(() -> statement.executeUpdate(site.formatted("Jobs@acme.com", "b".repeat(64), "COMPANY_SITE")))
+					.isInstanceOf(SQLException.class);
+			assertThatThrownBy(() -> statement.executeUpdate(site.formatted("hr@acme.com", "d".repeat(64), "JOB_POSTING")))
+					.isInstanceOf(SQLException.class);
+			assertThatThrownBy(() -> statement.executeUpdate(
+					"INSERT INTO suppression_list (email_hash, reason) VALUES ('" + "c".repeat(64) + "', 'BORED')"))
+					.isInstanceOf(SQLException.class);
+			statement.executeUpdate("DELETE FROM companies WHERE id = '" + company + "'");
+		}
 	}
 
 	@Test
@@ -132,9 +172,9 @@ class IdentitySchemaMigrationIT {
 				FROM information_schema.tables
 				WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
 				ORDER BY table_name
-				""")).containsExactly("ai_usage", "application_events", "application_reminders", "applications", "auth_tokens", "background_tasks", "candidate_feedback", "candidate_profiles", "companies", "contact_reports",
-					"credit_accounts", "credit_reservations", "credit_transactions", "external_identities", "flyway_schema_history", "hidden_jobs", "ingestion_runs", "ingestion_source_locks", "job_match_state", "job_matches", "job_reports", "job_skills", "job_source_audit", "job_source_references", "job_sources", "job_status_history", "jobs", "oidc_link_requests", "outreach_drafts", "product_events",
-					"public_hiring_contacts", "readiness_dismissals", "readiness_rubrics", "reminder_notifications", "reminder_preferences", "resume_extractions", "resume_storage_cleanup", "resume_upload_intents", "resumes", "saved_jobs", "users");
+				""")).containsExactly("ai_usage", "application_events", "application_reminders", "applications", "auth_tokens", "background_tasks", "candidate_feedback", "candidate_profiles", "companies", "company_contacts", "contact_discovery_runs", "contact_reports", "contact_site_checks",
+					"credit_accounts", "credit_reservations", "credit_transactions", "email_domains", "external_identities", "flyway_schema_history", "hidden_jobs", "ingestion_runs", "ingestion_source_locks", "job_match_state", "job_matches", "job_reports", "job_skills", "job_source_audit", "job_source_references", "job_sources", "job_status_history", "jobs", "oidc_link_requests", "opt_out_requests", "outreach_drafts", "product_events",
+					"public_hiring_contacts", "readiness_dismissals", "readiness_rubrics", "reminder_notifications", "reminder_preferences", "resume_extractions", "resume_storage_cleanup", "resume_upload_intents", "resumes", "saved_jobs", "suppression_list", "users");
 	}
 
 	@Test

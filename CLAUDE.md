@@ -8,6 +8,36 @@ Lumio is a privacy-conscious job discovery and application workspace for Indian 
 
 @frontend/AGENTS.md
 
+## Product principles
+
+- Lumio is built primarily for Indian students, fresh graduates,
+  and early-career job seekers.
+- Prioritize relevant, verified, recent opportunities over listing volume.
+- Clearly distinguish verified jobs, imported jobs, and user-submitted links.
+- Never fabricate job listings, company information, recruiter details,
+  salaries, or application statuses.
+- Keep job discovery free from manipulative engagement patterns.
+- Users remain in control of applications and outreach.
+- Email drafts can be generated, but emails must never be sent
+  automatically without explicit user action.
+- Minimize personal data collection and provide account export
+  and deletion capabilities.
+- Prioritize accessibility, responsive design, and understandable UX.
+
+## UI/UX guidelines
+
+- Maintain a consistent design system across all pages.
+- Prefer reusable components over duplicated page-specific implementations.
+- Use responsive layouts for mobile, tablet, and desktop.
+- Maintain consistent typography, spacing, colors, borders, and interactions.
+- Include loading, empty, error, success, and disabled states.
+- Use skeleton loaders where appropriate.
+- Ensure forms have validation and clear error messages.
+- Avoid unnecessary animations and excessive visual effects.
+- Follow accessible semantic HTML and keyboard navigation practices.
+- Never expose admin-only navigation or functionality to unauthorized users.
+- Preserve the existing visual identity when implementing new features.
+
 ## Commands
 
 Local services (PostgreSQL on 5432, Mailpit SMTP on 1025 with its UI on 8025), from the repo root:
@@ -38,7 +68,8 @@ npm test
 npm run lint
 npm run build
 npx tsc --noEmit                            # after a build: some types are generated
-node --experimental-strip-types --test tests/auth.test.ts      # one file; add --test-name-pattern="..." for one test
+node --experimental-strip-types --test tests
+/auth.test.ts      # one file; add --test-name-pattern="..." for one test
 ```
 
 CI runs `./mvnw -B verify`, then `npm ci && npm test && npm run lint && npm run build`.
@@ -54,12 +85,10 @@ Modules are packages under `com.lumio`, normally split into `api/` (controllers,
 
 The package tree does not fully match the module list:
 
-- `contacts` and `reminders` hold only `package-info.java`. Public hiring contacts live in `company`, reminders in `applications/reminders`.
+- `reminders` holds only `package-info.java`; reminders live in `applications/reminders`. Operator-checked public hiring contacts live in `company` (`PublicHiringContactService`); the published-contacts search, suppression list and opt-out live in `contacts`.
 - Eligibility and scoring rules are in `matching/domain`, called through `matching/api/MatchService`. Their input and output types are in `common/matching`, and skill names come from `common/skills/SkillCatalog`.
 - Preferences (employment type, work mode, location) must never affect eligibility.
 - `admin`, `feedback`, `metrics`, `applications/reminders` and `jobs/analysis` keep classes outside the three-layer split.
-- `docs/architecture/overview.md` still calls contacts, reminders and administration placeholders; they are implemented.
-
 Request conventions:
 
 - Sessions are server-side `HttpSession` for both password and Google sign-in. Controllers take `@AuthenticationPrincipal UserDetails`, whose username is the email, and pass it to the service. The service resolves the owner UUID (`AccountIdentityService.requireUserId`) and scopes repository queries to it.
@@ -74,6 +103,7 @@ Cross-file flows:
 - **Search**: `JobSearchRepository` filters and pages in SQL; eligibility and best match are computed in `CandidateJobsService`. Stored requirement columns come from `JobRequirementsIndexer`, so bump `JobDescriptionAnalysisService.VERSION` when extraction changes.
 - **Jobs**: at startup `JobSourceStartup` imports missing registry boards and approves pending sources of providers listed in `LUMIO_JOB_APPROVED_PROVIDERS` (the operator's decision, audited; never overrides a person's review). `IngestionRunService` polls every minute and syncs due sources on a small worker pool (history, database lock leases renewed by a heartbeat; tests set `lumio.jobs.sync-concurrency=0` to run inline) → `JobIngestionService` fetches through a `JobSourceAdapter` (company boards Greenhouse, Lever, Ashby; multi-employer feeds Jobicy, Remote OK, which must be credited with a link back) only for sources whose policy review is approved → `JobNormalizationService` → `JobDeduplicationService`. Never mark a source approved on the founder's behalf; see `docs/job-sources.md`. One canonical job row can have several source references. User-imported links are private to their owner and are never fetched. Job cards are scored at read time by `CandidateJobsService` calling `MatchService`.
 - **Apply Jobs** (`/api/v1/matches`): `MatchRefreshService` precomputes labelled matches into `job_matches` (full when facts or settings change or daily, incremental for listings analysed since the last refresh) through `common/tasks` (`TaskQueue`, `TaskWorker`; modules implement `TaskHandler`; tests set `lumio.tasks.workers=0` and call `drain()`). A profile save (`CandidateFactsChanged`) and a sync that changed listings enqueue refreshes. `MatchListService` reads Matches from the table and scores Saved and Hidden on read. Changing `TitleAliases` needs a new `JobDescriptionAnalysisService.VERSION`. See `docs/job-outreach.md`.
+- **Contacts** (published only): `ContactDiscoveryService` finds an address for one listing from the listing itself, the employer's own site (`PublicPageReader` over `WebPageFetcher`, a few pages, cached per employer) and operator records, never by guessing, mail-server probing or name searches, and never from job boards. The UI never calls an address verified. `suppression_list` holds SHA-256 hashes only; a suppressed address is never returned or stored. `/api/v1/opt-out` is public (signed tokens, `LUMIO_OPT_OUT_SECRET`). `company` reaches `contacts` only through the `ContactAddressRemoved` event. See `docs/job-outreach.md`.
 - **Resume**: file validation → private object storage (local or S3) with upload intents and a cleanup outbox → deterministic extraction → candidate review → explicit confirmation promotes facts to the profile. Matching uses only confirmed facts. See `docs/resume-extraction.md`.
 - **Outreach AI**: only through `ai/api/AiGateway`, with one configured provider (Groq or Gemini), `LUMIO_AI_ENABLED`, that provider's review flags and per-request consent. Output passes `outreach/domain/DraftGuard` or a template is used. Never set review flags for the founder.
 - **Account data**: a new table holding candidate data must be added to `auth/api/AccountDataService` (export and deletion).

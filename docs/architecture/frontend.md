@@ -22,6 +22,8 @@ email/password identity forms, candidate onboarding, private resume management, 
 | `/login` | Start a server-side session |
 | `/forgot-password` | Request reset instructions |
 | `/reset-password` | Choose a new password from an email link |
+| `/admin` | Operators only: job supply, sources, moderation, the contact finder with its step trace and hit rates |
+| `/opt-out` | Public, no account: someone who received email through Lumio stops it and can delete what Lumio holds. Takes `?t=` from the email's link, or emails a link to the address. Not indexed, no referrer |
 
 The signed-out account pages share `components/auth/auth-shell.tsx`: a card on
 phones, and from 768px wide a brand panel on the left with the form on the right.
@@ -39,7 +41,7 @@ mapped to fixed field errors and messages by `lib/auth-validation.ts`; rejected
 values are never rendered back to the user. Forms show pending, error, and
 success states, and the topbar offers logout for an authenticated session.
 
-`lib/api-client.ts` is the shared JSON client for the other `lib/*-api.ts` modules: session cookie, no caching, the CSRF token on every non-GET request, and an `ApiError` carrying the HTTP status, problem `code` and invalid fields. The credit balance is loaded once into a shared store (`creditStore` in `lib/credits-api.ts`) that the sidebar, top bar and Settings read; call `creditStore.refresh()` after anything that spends credits.
+`lib/api-client.ts` is the shared JSON client for the other `lib/*-api.ts` modules: session cookie, no caching, the CSRF token on every non-GET request, and an `ApiError` carrying the HTTP status, problem `code` and invalid fields. A success with no body (204, or 202 from the opt-out link request) returns `undefined`. The credit balance is loaded once into a shared store (`creditStore` in `lib/credits-api.ts`) that the sidebar, top bar and Settings read; call `creditStore.refresh()` after anything that spends credits.
 
 `lib/resume-api.ts` uses the current session and CSRF token for private file operations. The manager validates filename, MIME type, and size in the browser, then the backend parses the actual document structure. Download streams through the authenticated API rather than an object-store URL. The page reports when malware scanning is not configured.
 
@@ -63,8 +65,10 @@ The app does not ship sample jobs, employers, contacts, salaries, achievements,
 application records, or outreach messages. Listings appear only after permitted
 boards are configured or a candidate adds a public URL. A candidate-added
 listing stays private to that account, and Lumio does not fetch the supplied URL.
-Resume content and reminders remain account private. Contact details appear
-only after an administrator records public-source evidence and verifies them.
+Resume content and reminders remain account private. Contact details are only
+addresses an employer published (with a link to where) or records an
+administrator checked; the UI never calls an address verified. The `seed`
+backend profile adds demo employers on `.example` domains for development only.
 Settings controls demonstrate UI patterns only; the theme control is local and
 no preference is persisted.
 

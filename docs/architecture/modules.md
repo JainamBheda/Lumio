@@ -8,7 +8,8 @@ Each module is a package under `com.lumio`. Product behavior stays in its owning
 | profile | Candidate preferences and the matching profile (years of experience, seniority and achievements derived from confirmed resume facts, plus the candidate's changes) |
 | credits | Credit balance, ledger and reservations (reserve, commit, release) for metered work |
 | resume | Private resume files and extracted fields |
-| company | Canonical companies and verified public hiring contacts with evidence |
+| company | Canonical companies, their web domain, and operator-checked public hiring contacts with evidence |
+| contacts | Published-only contact search for a listing (the listing, the employer's own site, operator records), mail-domain checks, the shared suppression list and recipient opt-out. See [job-outreach.md](../job-outreach.md) |
 | jobs | Permitted ATS listings, private candidate-submitted links, provenance, freshness, search, saved and hidden jobs, deterministic description analysis stored per listing, and precomputed Apply Jobs matches |
 | matching | Deterministic eligibility, explainable compatibility estimates (`match-v3`) and match labels |
 | outreach | Gemini generated, editable drafts that the candidate sends manually |

@@ -136,6 +136,8 @@ public class SecurityConfig {
 								"/api/v1/docs", "/api/v1/docs/**", "/actuator/health", "/actuator/health/**")
 						.permitAll()
 						.requestMatchers("/error").permitAll()
+						// Recipients of outreach email opt out without an account (signed link or emailed link).
+						.requestMatchers("/api/v1/opt-out", "/api/v1/opt-out/request").permitAll()
 						// Role check in the chain, before any controller runs, for every admin path (unknown ones too).
 						// Controllers still call AdminAuthorizationService.requireAdmin as a second check.
 						.requestMatchers(ADMIN_PATHS).access((authentication, context) ->

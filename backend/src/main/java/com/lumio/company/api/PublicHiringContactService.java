@@ -10,6 +10,7 @@ import java.util.Locale;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -17,6 +18,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.lumio.common.error.ApiException;
 import com.lumio.common.error.ErrorCodes;
+import com.lumio.common.events.ContactAddressRemoved;
+import com.lumio.common.privacy.EmailHash;
 
 /**
  * Publicly published hiring contacts that an operator checked. Lumio never
@@ -29,14 +32,21 @@ public class PublicHiringContactService {
 	private static final BigDecimal SHOWN_CONFIDENCE = new BigDecimal("0.6");
 	private static final Duration SHOWN_FOR = Duration.ofDays(365);
 	private static final int REPORTS_PER_DAY = 10;
+	/** The {@link EmailHash} of a stored address, computed in SQL. */
+	private static final String HASH_OF_EMAIL = "encode(sha256(convert_to(lower(btrim(p.public_email)), 'UTF8')), 'hex')";
+	/** An address that opted out or was removed is never shown again (the list belongs to the contacts module). */
+	private static final String NOT_SUPPRESSED = "(p.public_email IS NULL OR NOT EXISTS (SELECT 1 FROM suppression_list s "
+			+ "WHERE s.email_hash = " + HASH_OF_EMAIL + "))";
 
 	private final JdbcTemplate jdbc;
 	private final Duration retention;
+	private final ApplicationEventPublisher events;
 
 	public PublicHiringContactService(JdbcTemplate jdbc,
-			@Value("${lumio.contacts.retention-days:730}") int retentionDays) {
+			@Value("${lumio.contacts.retention-days:730}") int retentionDays, ApplicationEventPublisher events) {
 		this.jdbc = jdbc;
 		this.retention = Duration.ofDays(Math.max(30, retentionDays));
+		this.events = events;
 	}
 
 	public record Contact(UUID id, String displayName, String role, String publicEmail, String publicProfileUrl,
@@ -54,12 +64,34 @@ public class PublicHiringContactService {
 				SELECT p.id, p.display_name, p.role, p.public_email, p.public_profile_url, p.source_url, p.evidence_note,
 				       p.confidence, p.verified_at
 				FROM public_hiring_contacts p JOIN companies c ON c.id = p.company_id
-				WHERE c.normalized_name = ? AND p.verified_at > ? AND p.confidence >= ?
-				ORDER BY p.verified_at DESC LIMIT 20
-				""", (rs, n) -> new Contact(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4),
+				WHERE c.normalized_name = ? AND p.verified_at > ? AND p.confidence >= ? AND
+				""" + NOT_SUPPRESSED + " ORDER BY p.verified_at DESC LIMIT 20",
+				(rs, n) -> contact(rs), normalize(company), Timestamp.from(Instant.now().minus(SHOWN_FOR)), SHOWN_CONFIDENCE);
+	}
+
+	/** Shown records with an address, for contact discovery. */
+	@Transactional(readOnly = true)
+	public List<Contact> withEmail(UUID companyId) {
+		return jdbc.query("""
+				SELECT p.id, p.display_name, p.role, p.public_email, p.public_profile_url, p.source_url, p.evidence_note,
+				       p.confidence, p.verified_at
+				FROM public_hiring_contacts p
+				WHERE p.company_id = ? AND p.public_email IS NOT NULL AND p.verified_at > ? AND p.confidence >= ? AND
+				""" + NOT_SUPPRESSED + " ORDER BY p.verified_at DESC LIMIT 20",
+				(rs, n) -> contact(rs), companyId, Timestamp.from(Instant.now().minus(SHOWN_FOR)), SHOWN_CONFIDENCE);
+	}
+
+	/** Deletes every record of an address, for its owner's opt-out. Returns how many were deleted. */
+	@Transactional
+	public int deleteByEmailHash(String emailHash) {
+		return jdbc.update("DELETE FROM public_hiring_contacts p WHERE p.public_email IS NOT NULL AND " + HASH_OF_EMAIL
+				+ " = ?", emailHash);
+	}
+
+	private static Contact contact(java.sql.ResultSet rs) throws java.sql.SQLException {
+		return new Contact(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4),
 				rs.getString(5), rs.getString(6), rs.getString(7), rs.getBigDecimal(8).doubleValue(),
-				rs.getTimestamp(9).toInstant()), normalize(company), Timestamp.from(Instant.now().minus(SHOWN_FOR)),
-				SHOWN_CONFIDENCE);
+				rs.getTimestamp(9).toInstant());
 	}
 
 	@Transactional
@@ -75,6 +107,12 @@ public class PublicHiringContactService {
 		}
 		requirePublicUrl(request.sourceUrl());
 		if (!blank(request.publicProfileUrl())) requirePublicUrl(request.publicProfileUrl());
+		if (!blank(request.publicEmail()) && Boolean.TRUE.equals(jdbc.queryForObject(
+				"SELECT EXISTS (SELECT 1 FROM suppression_list WHERE email_hash = ?)", Boolean.class,
+				EmailHash.of(request.publicEmail())))) {
+			throw new ApiException(409, ErrorCodes.CONFLICT, "Address opted out",
+					"This address asked not to be contacted through Lumio, so it can't be recorded.");
+		}
 		List<UUID> company = jdbc.queryForList("SELECT id FROM companies WHERE normalized_name=?", UUID.class,
 				normalize(request.company()));
 		if (company.isEmpty()) {
@@ -117,7 +155,10 @@ public class PublicHiringContactService {
 				rs.getString(4), rs.getString(5), rs.getString(6), rs.getTimestamp(7).toInstant()));
 	}
 
-	/** Removing deletes the personal details outright; the report keeps only its outcome. */
+	/**
+	 * Removing deletes the personal details outright; the report keeps only its outcome. A removed address is
+	 * suppressed, so contact discovery never finds it again.
+	 */
 	@Transactional
 	public void resolve(UUID reportId, boolean remove) {
 		List<UUID> contact = jdbc.query("SELECT contact_id FROM contact_reports WHERE id=? AND status='OPEN'",
@@ -125,7 +166,11 @@ public class PublicHiringContactService {
 		if (contact.isEmpty()) throw notFound();
 		jdbc.update("UPDATE contact_reports SET status=? WHERE id=? OR (? AND contact_id=? AND status='OPEN')",
 				remove ? "REMOVED" : "DISMISSED", reportId, remove, contact.get(0));
-		if (remove && contact.get(0) != null) jdbc.update("DELETE FROM public_hiring_contacts WHERE id=?", contact.get(0));
+		if (remove && contact.get(0) != null) {
+			jdbc.queryForList("SELECT public_email FROM public_hiring_contacts WHERE id=? AND public_email IS NOT NULL",
+					String.class, contact.get(0)).forEach(email -> events.publishEvent(new ContactAddressRemoved(EmailHash.of(email))));
+			jdbc.update("DELETE FROM public_hiring_contacts WHERE id=?", contact.get(0));
+		}
 	}
 
 	@Scheduled(fixedDelayString = "PT24H", initialDelayString = "PT1H")

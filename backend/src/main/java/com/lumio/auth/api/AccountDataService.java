@@ -53,6 +53,8 @@ public class AccountDataService {
 		SECTIONS.put("hiddenJobs", "SELECT h.job_id, j.title, j.source_url, h.created_at FROM hidden_jobs h JOIN jobs j ON j.id=h.job_id WHERE h.user_id=?");
 		SECTIONS.put("jobMatches", "SELECT m.job_id, j.title, m.score, m.label, m.eligibility, m.summary, m.score_version, m.computed_at FROM job_matches m JOIN jobs j ON j.id=m.job_id WHERE m.user_id=?");
 		SECTIONS.put("matchState", "SELECT score_version, computed_at, refreshed_at, viewed_at FROM job_match_state WHERE user_id=?");
+		// Addresses found in listings this account added privately (deleted with the account or the listing).
+		SECTIONS.put("contactsFromYourListings", "SELECT c.job_id, j.title, c.email, c.name, c.role, c.contact_type, c.source_url, c.checked_at FROM company_contacts c JOIN jobs j ON j.id=c.job_id WHERE c.owner_user_id=?");
 	}
 
 	private final JdbcTemplate jdbc;

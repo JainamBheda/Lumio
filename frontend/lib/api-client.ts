@@ -33,5 +33,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new ApiError(message, response.status, payload.code ?? null, fields);
   }
   if (response.status === 204) return undefined as T;
-  return response.json() as Promise<T>;
+  // Some successes carry no body (202 Accepted, for example).
+  const text = await response.text();
+  return (text ? JSON.parse(text) : undefined) as T;
 }

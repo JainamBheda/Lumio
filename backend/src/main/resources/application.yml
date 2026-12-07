@@ -151,6 +151,15 @@ lumio:
     max-stored: ${LUMIO_MATCH_MAX_STORED:2000}
     # Candidates who opened Apply Jobs within this many days are refreshed after each job sync.
     active-days: ${LUMIO_MATCH_ACTIVE_DAYS:30}
+  contacts:
+    # Signs the opt-out link in every outreach email (32+ characters). Required in production. Empty in development
+    # uses a random key, so links stop working when the backend restarts.
+    opt-out-secret: ${LUMIO_OPT_OUT_SECRET:}
+    # Pages of an employer's own site read per discovery run, at most.
+    site-pages: ${LUMIO_CONTACTS_SITE_PAGES:6}
+    # A site where an address was found is read again after this many days; one with nothing, after the second.
+    site-fresh-days: ${LUMIO_CONTACTS_SITE_FRESH_DAYS:90}
+    site-empty-days: ${LUMIO_CONTACTS_SITE_EMPTY_DAYS:30}
   tasks:
     # Background work (match refreshes now; contact finding and drafting later). 0 workers runs tasks on the poller.
     workers: ${LUMIO_TASK_WORKERS:4}

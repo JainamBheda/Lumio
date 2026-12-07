@@ -4,6 +4,7 @@ import { adminMetrics, approveListing, createVerifiedContact, listingsNeedingRev
 import { JobSources } from "@/components/admin/job-sources";
 import { SupplyDashboard } from "@/components/admin/supply-dashboard";
 import { Moderation } from "@/components/admin/moderation";
+import { ContactFinder } from "@/components/admin/contact-finder";
 import { PageHeader } from "@/components/common/page-header";
 import { LoadingPanel } from "@/components/common/loading-panel";
 import { ErrorState } from "@/components/common/error-state";
@@ -40,6 +41,7 @@ export default function AdminPage() {
       <SupplyDashboard />
       <JobSources onChanged={refreshReview} />
       <Moderation />
+      <ContactFinder />
       <Card><CardHeader><CardTitle>Listings awaiting duplicate review</CardTitle><CardDescription>Hidden from candidates until you confirm each one is a separate opening.</CardDescription></CardHeader><CardContent className="space-y-3">{review.length === 0 ? <p className="text-sm text-muted-foreground">Nothing is waiting for review.</p> : review.map(item => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm"><div className="space-y-1"><p className="font-medium">{item.title} · {item.company}</p><p className="text-muted-foreground">{item.location || "Location not stated"}</p><a className="text-primary underline" href={item.sourceUrl} target="_blank" rel="noreferrer">Original listing</a></div><Button variant="outline" disabled={pending === item.id} onClick={() => void approve(item.id)}>Show to candidates</Button></div>)}</CardContent></Card>
       <Card><CardHeader><CardTitle>Record a public hiring contact</CardTitle><CardDescription>Enter only details supported by the linked public source. The verified checkbox is an explicit operator review attestation.</CardDescription></CardHeader><CardContent><form onSubmit={addContact} className="grid gap-3 sm:grid-cols-2">
         <Input required maxLength={200} aria-label="Company" placeholder="Company name" value={contact.company} onChange={e => setContact(v => ({ ...v, company: e.target.value }))} />

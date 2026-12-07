@@ -29,6 +29,19 @@ public final class PiiRedactor {
 	private static final Pattern EMAIL = Pattern.compile(
 			"(?i)\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b");
 
+	/** Addresses written to dodge scrapers, as job posts do: "jo [at] acme [dot] com", "jo (at) acme.com". */
+	private static final Pattern SPELLED_EMAIL = Pattern.compile(
+			"(?i)[A-Za-z0-9._%+-]+\\s*[\\[({<]\\s*at\\s*[\\])}>]\\s*[A-Za-z0-9-]+"
+					+ "(?:\\s*(?:[\\[({<]\\s*dot\\s*[\\])}>]|\\.)\\s*[A-Za-z0-9-]+)+");
+
+	/** The same in capitals without brackets: "jo AT acme DOT com". */
+	private static final Pattern SPELLED_EMAIL_CAPS = Pattern.compile(
+			"[A-Za-z0-9._%+-]+\\s+AT\\s+[A-Za-z0-9-]+(?:\\s+DOT\\s+[A-Za-z0-9-]+)+");
+
+	/** Signed opt-out links ({@code o1.<address hash>.<signature>}): anyone holding one can opt that address out. */
+	private static final Pattern OPT_OUT_TOKEN = Pattern.compile(
+			"(?<![A-Za-z0-9_-])o1\\.[A-Za-z0-9_-]{43}\\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])");
+
 	private static final Pattern INDIAN_MOBILE = Pattern.compile(
 			"(?<![A-Za-z0-9-])(?:\\+?91[-\\s]?)?[6-9]\\d{4}[-\\s]?\\d{5}(?![A-Za-z0-9-])");
 
@@ -52,7 +65,10 @@ public final class PiiRedactor {
 		result = SECRET_ASSIGNMENT.matcher(result).replaceAll("$1$2" + REDACTED);
 		result = RESUME_ASSIGNMENT.matcher(result).replaceAll("$1$2" + REDACTED);
 		result = JWT.matcher(result).replaceAll(REDACTED);
+		result = OPT_OUT_TOKEN.matcher(result).replaceAll(REDACTED);
 		result = EMAIL.matcher(result).replaceAll(REDACTED);
+		result = SPELLED_EMAIL.matcher(result).replaceAll(REDACTED);
+		result = SPELLED_EMAIL_CAPS.matcher(result).replaceAll(REDACTED);
 		result = INDIAN_MOBILE.matcher(result).replaceAll(REDACTED);
 		return CONTROL_CHARACTERS.matcher(result).replaceAll(" ");
 	}

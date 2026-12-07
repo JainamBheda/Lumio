@@ -11,7 +11,7 @@ behind it.
 | --- | --- | --- |
 | 1 | Matching profile, credit ledger | Built |
 | 2 | Enrichment stored per job, title aliases, scoring `match-v3`, precomputed matches, Apply Jobs page | Built |
-| 3 | Published contacts only, suppression list, recipient opt-out page | Planned |
+| 3 | Published contacts only, suppression list, recipient opt-out page | Built |
 | 4 | Batch drafting with styles, grounding, live progress, credit commit on ready | Planned |
 | 5 | Gmail connection (`gmail.send` only), throttled send queue | Planned |
 | 6 | More sources and providers, each confirmed with the founder first | Planned |
@@ -178,6 +178,169 @@ Also: `POST /matches/refresh`, `PUT`/`DELETE /matches/{jobId}/hidden`, `POST /ma
   can be hidden; the choice is kept on the account.
 - The full search moved to `/jobs/search`. `/jobs/saved` redirects to the Saved tab.
 
+## Published contacts (phase 3)
+
+The `contacts` module finds an address a candidate could write to about one listing. It uses only addresses the
+employer published for hiring, plus records the Lumio team checked. It never guesses (no `first.last@` patterns), never
+probes mail servers, and never searches for people by name. It never reads LinkedIn, Naukri, Indeed, Glassdoor or any
+job board page.
+
+### Where addresses come from
+
+| Source | What is read | Left out |
+| --- | --- | --- |
+| The job post (`JobPostContactExtractor`) | Addresses in the listing text and a `mailto:` apply link. Spelled-out addresses ("careers [at] acme [dot] com") are read here, because the posting asks applicants to use them | Addresses for other purposes (privacy, accommodations, fraud warnings, no-reply) and placeholders |
+| The employer's own site (`SiteContactExtractor`, `SiteWalk`) | `mailto:` links, addresses in the visible text and `contactPoint` in structured data. The home page first, then the contact, careers, about and team pages it links to (or `/contact` and `/careers`), at most `LUMIO_CONTACTS_SITE_PAGES` pages | Spelled-out addresses (on a website they ask not to be collected); addresses hidden from automated readers (counted, never decoded); links to job boards |
+| The Lumio team | `public_hiring_contacts` records with an evidence URL, mirrored into `company_contacts` | |
+
+Site pages are fetched by `jobs/api/PublicPageReader`, which wraps `WebPageFetcher`: robots.txt, address checks
+(no private networks) and request spacing apply.
+
+The words around an address set its type (`AddressContext`): **recruiter** (talent, HR, recruiting), **hiring
+manager**, **employee** (a person with no hiring context), **hiring inbox** (careers@, jobs@, hr@, talent@) or
+**general inbox** (info@, contact@). A name is kept only when it sits right next to the address ("Asha Rao, Talent
+Partner, at asha@…").
+
+### The employer's domain
+
+`CompanyDomains.infer` works the domain out from what is already known, best evidence first:
+
+1. set by an operator in Admin (never overwritten)
+2. the website on the employer's source record
+3. its careers-page source
+4. the most common host of its public apply and listing links
+5. the most common domain of addresses in its public postings
+
+Steps 4 and 5 count only when the domain carries the employer's name, so an agency's or job board's domain is never
+taken for the employer's. About 70 job boards, applicant tracking systems, shorteners and form builders are excluded,
+as are free and disposable mail domains. The domain and how it was learned are stored on `companies` (`domain`,
+`domain_source`).
+
+### The search, step by step
+
+`ContactDiscoveryService.discover(jobId)` runs in one transaction under an advisory lock per employer, so two
+listings from the same employer never read its site at the same time. Each run records its steps:
+
+1. **Domain:** as above.
+2. **Already known:** contacts stored for the employer, and operator records mirrored in.
+3. **The listing:** its text and apply link. Addresses found earlier in this listing but gone now are removed.
+4. **Employer's site:** skipped when a hiring inbox or a named recruiter or hiring manager is already known, when the
+   domain is unknown, or when the site was read recently:
+   - 90 days after it gave an address (`LUMIO_CONTACTS_SITE_FRESH_DAYS`)
+   - 30 days after it gave none or blocked reading (`LUMIO_CONTACTS_SITE_EMPTY_DAYS`)
+   - 1 day after it failed
+
+   Otherwise the site is read and the result stored in `contact_site_checks`.
+5. **Checks:**
+   - Syntax.
+   - Whether the mail domain receives mail (`DnsMailDomainChecker`: MX, or an address record without MX; a null MX
+     means no). Cached for 7 days in `email_domains`.
+   - Disposable domains, which are dropped.
+   - Suppressed addresses, which are dropped.
+   - Flags: personal mailbox (gmail.com and the like), different domain from the employer, mail server not checked.
+6. **Suggestion:** best first:
+   1. an address from this listing (unless it is a general inbox)
+   2. an operator-checked record, or a recruiter or hiring manager
+   3. a hiring inbox
+   4. an employee
+   5. a general inbox
+
+   Ties go to confidence, then a name.
+
+The outcome is **found** (a person or hiring address), **an inbox only**, or **needs the candidate** (nothing
+published: phase 4 asks the candidate to add an address they found themselves).
+
+Confidence is an estimate from the source and type, lowered for each flag. It is shown as a percentage, never as
+"verified". Badges: **Published by employer** (with the link to where), **Checked by Lumio team**, and **Generic
+inbox**.
+
+Phase 4 queues the search through `common/tasks` (`CONTACT_DISCOVERY`, keyed by listing). Operators run it from Admin.
+
+### Listings a candidate added privately
+
+A listing a candidate imported is private to them. Its addresses are stored with `owner_user_id`, so only that
+candidate sees them, and they are deleted with the account. A private listing never teaches Lumio the employer's
+domain and never makes Lumio read the employer's site.
+
+### Suppression and opt-out
+
+`suppression_list` keeps a SHA-256 of the lower-cased address, never the address, with a reason: opted out, bounced,
+complaint or removal. A suppressed address is never returned, never stored again, and can't be entered as an operator
+record. Suppressing an address deletes every discovered contact with it.
+
+Ways in:
+
+- **Opt-out link.** `/opt-out?t=…` carries an HMAC-signed token (`o1.<hash>.<signature>`, key
+  `LUMIO_OPT_OUT_SECRET`) that names the address's hash, not the address. Confirming suppresses the address for
+  every Lumio user. "Also delete what Lumio holds" deletes the operator record as well. Tokens don't expire: an old
+  email's link must still work.
+- **No link at hand.** The same page takes an address and emails it a link, so only the owner can confirm. The reply
+  is the same whether or not Lumio knows the address. At most 3 links per address per day, plus a per-IP limit.
+- **Operator removal.** Removing a contact after a candidate's report publishes `ContactAddressRemoved`. The address
+  is suppressed with reason removal.
+- **Bounces and complaints:** phase 5 ("Mark as bounced").
+
+The page is public, needs no account, sends the CSRF token, is kept out of search engines and sends no referrer.
+
+### Data stored and why
+
+| Data | Why | Kept until |
+| --- | --- | --- |
+| `company_contacts` | The address, name and role as published, with the source URL, a short quote of the surrounding text, type, confidence and flags | Site contacts: 180 days after last seen. Posting contacts: 90 days after the listing closed. Gone sooner when the listing or site no longer shows it, on opt-out, or on removal |
+| `companies.domain`, `domain_source` | Where to look for published addresses | As long as the employer |
+| `contact_site_checks` | When the site was last read and what that gave, so it isn't read again too soon | As long as the employer |
+| `email_domains` | Whether a mail domain receives mail. Domains only | 30 days |
+| `contact_discovery_runs` | Each run's steps, counts and timing for the admin trace and hit rates. No addresses | 90 days |
+| `suppression_list` | Hashes of addresses that must never be emailed again | Kept, so the opt-out holds |
+| `opt_out_requests` | Hashes of addresses that asked for a link, to limit how often | 1 day |
+
+`ContactMaintenance` purges once a day. Private-listing contacts appear in the candidate's export
+(`contactsFromYourListings`) and are deleted with the account. Logs redact addresses, spelled-out addresses and
+opt-out tokens (`PiiRedactor`).
+
+### Legal notes (not legal advice)
+
+These notes record design intent. The founder needs legal review before public launch.
+
+- **DPDP Act 2023 (India):** a recruiter's work address that an employer published for hiring is personal data. The
+  Act excludes data made public by the person it relates to, or by someone legally obliged to publish it. Whether an
+  employer publishing a staff address for hiring falls under that needs legal review.
+  Lumio keeps only what the page shows, links to the source, keeps it for a limited time, and offers removal without
+  an account.
+- **GDPR (if EU recipients are written to):** legitimate interest needs a balancing test. Recipients get the
+  right to object (opt-out) and erasure (delete what Lumio holds). Article 14 notice is planned with the email footer in
+  phase 4.
+- **CAN-SPAM (US):** these are one-to-one job applications from an individual, but every email will still carry a
+  working opt-out link (phase 4) honoured across all users at once, well inside the 10-business-day limit.
+
+### Admin
+
+Admin → **Contact finder**: search an employer's public listings, run the search for one, and see each step with its
+timing, the suggestion with badges, flags, confidence, the quoted evidence and a link to the source. The employer's
+domain can be set or cleared there. **Contact search, last 30 days** shows runs, outcomes, median and 95th-percentile
+time, and the hit rate of each step.
+
+API (admin only): `GET /api/v1/contacts/admin/jobs?company=`, `POST /api/v1/contacts/admin/discover {jobId}`,
+`GET /api/v1/contacts/admin/stats?days=30`, `PUT`/`DELETE /api/v1/contacts/admin/companies/{id}/domain`.
+
+Public: `GET /api/v1/opt-out?t=`, `POST /api/v1/opt-out {token, deleteData}`, `POST /api/v1/opt-out/request {email}`
+(always 202).
+
+### Adding a source of addresses
+
+A new source must give, for each address, a public URL where the employer published it. Add a `ContactSource` value
+and a migration that widens the `source` check. Extract into `FoundAddress` in `contacts/domain` with a fixture test,
+and call it from `ContactDiscoveryService` between the listing and the site steps. Confirm it with the founder first:
+paid finders and search APIs are phase 6 and must keep the published-only rule.
+
+### Demo data
+
+Run the backend with the `seed` profile (`SPRING_PROFILES_ACTIVE=seed`) to add three demo employers on `.example`
+domains, with disabled careers-page sources. Their four listings cover each path: one names a recruiter, one gives a
+spelled-out inbox, one leaves the address to the employer's site, and one employer has no website. A demo reader
+serves the `.example` sites from memory and treats their mail domains as receiving mail. Nothing in the seed reaches
+the internet, and every name in it is made up. Never enable the profile in production.
+
 ## Credits
 
 The `credits` module holds the ledger.
@@ -251,18 +414,28 @@ included in `GET /api/v1/account/export`. The transaction reasons are short fixe
 | `LUMIO_MATCH_ACTIVE_DAYS` | 30 | Candidates who opened the page within this many days are refreshed after a sync |
 | `LUMIO_TASK_WORKERS` | 4 | Background task threads; 0 runs nothing in the background (tests drain inline) |
 | `LUMIO_TASK_POLL_MS` | 2000 | How often workers look for due tasks |
+| `LUMIO_OPT_OUT_SECRET` | none | Signs opt-out links; at least 32 bytes. Required in production. Without it a dev run uses a random key and old links stop working on restart |
+| `LUMIO_CONTACTS_SITE_PAGES` | 6 | Most pages of an employer's site read in one search |
+| `LUMIO_CONTACTS_SITE_FRESH_DAYS` | 90 | Days before a site that gave an address is read again |
+| `LUMIO_CONTACTS_SITE_EMPTY_DAYS` | 30 | Days before a site that gave none, or blocked reading, is read again |
 
 Changing a weight or label threshold triggers a full refresh for each candidate the next time they are scored.
 
 ## Tests
 
 - Backend unit tests: `ExperienceCalculatorTest`, `AchievementExtractorTest`, `CreditRulesTest`, `TitleAliasesTest`,
-  `CompatibilityScorerV3Test`, `JobLevelTest`.
+  `CompatibilityScorerV3Test`, `JobLevelTest`, and for contacts `JobPostContactExtractorTest` and
+  `SiteContactExtractorTest` (recorded postings and pages under `src/test/resources/contacts/`), `CompanyDomainsTest`,
+  `ContactRankingTest`, `SiteWalkTest`, `EmailRulesTest`, `OptOutTokensTest`, plus new `PiiRedactorTest` cases.
 - Backend integration tests (Testcontainers):
   - `CreditLedgerIT`: concurrency, idempotency, expiry, deletion, endpoints.
   - `MatchProfileApiIT`: derivation, saving only changes, validation, use in matching.
   - `TaskQueueIT`: dedupe, retries and backoff, final failure, lapsed leases, one task per key at a time.
   - `MatchPrecomputeIT`: ranking and off-target exclusion, cursors, full vs incremental vs current, profile change
     queues a refresh, saved and hidden, filters, owner isolation, fan-out, analysis hash skip, checklist.
-  - `IdentitySchemaMigrationIT`: V19 and V20 constraints.
-- Frontend: `tests/credits-api.test.ts`, `tests/match-profile.test.ts` and `tests/matches-api.test.ts`.
+  - `ContactDiscoveryIT` (fake site reader and DNS): early stop, one site read reused across listings and concurrent
+    runs, the negative cache, mail checks and flags, opt-out with deletion, operator removal suppresses, private
+    listings stay private, the task handler, admin-only access, opt-out link limits.
+  - `IdentitySchemaMigrationIT`: V19, V20 and V21 constraints.
+- Frontend: `tests/credits-api.test.ts`, `tests/match-profile.test.ts`, `tests/matches-api.test.ts` and
+  `tests/contacts-api.test.ts`.

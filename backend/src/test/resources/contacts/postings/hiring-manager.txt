@@ -1,0 +1,6 @@
+Frontend Developer
+You will report to Meera Iyer (meera@brightpath.example), Head of Engineering.
+Requirements
+- React and TypeScript
+For anything else, reach us at hello@brightpath.example.
+Interested candidates can also write to meera@brightpath.example.

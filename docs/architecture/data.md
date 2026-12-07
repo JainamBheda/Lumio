@@ -55,6 +55,14 @@ V9 adds company and source-board configuration, normalized jobs, private saved j
 - `hidden_jobs`: listings a candidate hid. `candidate_profiles.checklist_dismissed_at` hides the getting-started checklist.
 - The candidate tables cascade on account deletion and are in the export; waiting tasks for the account are deleted with it.
 
+`V21__published_contacts.sql`:
+
+- `companies` gains `domain` and `domain_source` (`OPERATOR`, `WEBSITE`, `CAREERS_PAGE`, `APPLY_URL`, `POSTING_EMAIL`), both set or both null.
+- `company_contacts`: addresses an employer published, or the Lumio team checked, with `source` (`JOB_POSTING`, `COMPANY_SITE`, `OPERATOR`), a required `source_url`, a short `evidence` quote, type, confidence, `verification_status` and `flags`. A posting contact keeps its `job_id`; an operator contact its `operator_contact_id` (both cascade). `owner_user_id` is set when the address came from a listing a candidate added privately; those rows cascade with the account and are in its export. Addresses are stored lower-case with a SHA-256 `email_hash`.
+- `suppression_list`: SHA-256 hashes of addresses never to be returned or emailed again, with a reason (`OPTED_OUT`, `BOUNCED`, `COMPLAINT`, `REMOVAL`). No addresses.
+- `email_domains` (whether a mail domain receives mail), `contact_site_checks` (when each employer's site was last read and the outcome), `contact_discovery_runs` (steps, counts and timing per search; no addresses) and `opt_out_requests` (hashes, kept a day, to limit link requests).
+- Retention, purged daily: runs 90 days, mail domains 30 days, site contacts 180 days after last seen, posting contacts 90 days after the listing closed. See [job-outreach.md](../job-outreach.md).
+
 ## Creating a migration
 
 1. Add `backend/src/main/resources/db/migration/V<n>__short_snake_case_description.sql`, using the next integer after the highest committed version. For example, `V3__resume_documents.sql`.

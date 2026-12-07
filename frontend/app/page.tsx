@@ -236,9 +236,14 @@ export default function Home() {
           <p>
             {site.name}. {site.marketing.footerNote}
           </p>
-          <Link href="/dashboard" className="transition-colors hover:text-foreground">
-            Open workspace
-          </Link>
+          <div className="flex gap-4">
+            <Link href="/opt-out" className="transition-colors hover:text-foreground">
+              Stop emails from Lumio users
+            </Link>
+            <Link href="/dashboard" className="transition-colors hover:text-foreground">
+              Open workspace
+            </Link>
+          </div>
         </div>
       </footer>
     </div>
