@@ -96,6 +96,40 @@ public class ContactStore {
 		return deleteExcept("DELETE FROM company_contacts WHERE source = 'JOB_POSTING' AND job_id = ?", jobId, hashes);
 	}
 
+	/** Counts one call to an address finder provider this month (UTC), unless its quota is already used. */
+	public boolean useFinderCall(String provider, int monthlyQuota) {
+		if (monthlyQuota <= 0) return false;
+		Integer calls = jdbc.query("""
+				INSERT INTO email_finder_usage(provider, month, calls)
+				VALUES (?, date_trunc('month', now() AT TIME ZONE 'UTC')::date, 1)
+				ON CONFLICT (provider, month) DO UPDATE SET calls = email_finder_usage.calls + 1
+				WHERE email_finder_usage.calls < ?
+				RETURNING calls
+				""", rs -> rs.next() ? rs.getInt(1) : null, provider, monthlyQuota);
+		return calls != null;
+	}
+
+	/** When an address finder provider was last asked about the employer, if ever. */
+	public Optional<Instant> finderCheckedAt(UUID companyId) {
+		return jdbc.query("SELECT checked_at FROM email_finder_checks WHERE company_id = ?",
+				(rs, n) -> rs.getTimestamp(1).toInstant(), companyId).stream().findFirst();
+	}
+
+	public void saveFinderCheck(UUID companyId, String provider, String outcome) {
+		jdbc.update("""
+				INSERT INTO email_finder_checks(company_id, provider, outcome, checked_at) VALUES (?, ?, ?, now())
+				ON CONFLICT (company_id) DO UPDATE SET provider = EXCLUDED.provider, outcome = EXCLUDED.outcome, checked_at = now()
+				""", companyId, provider, outcome);
+	}
+
+	/** Calls made to each address finder provider this month (UTC). */
+	public Map<String, Integer> finderCallsThisMonth() {
+		Map<String, Integer> calls = new java.util.LinkedHashMap<>();
+		jdbc.query("SELECT provider, calls FROM email_finder_usage WHERE month = date_trunc('month', now() AT TIME ZONE 'UTC')::date "
+				+ "ORDER BY provider", (org.springframework.jdbc.core.RowCallbackHandler) rs -> calls.put(rs.getString(1), rs.getInt(2)));
+		return calls;
+	}
+
 	/** Removes addresses the employer's site no longer shows. */
 	public int keepOnlySite(UUID companyId, Collection<String> hashes) {
 		return deleteExcept("DELETE FROM company_contacts WHERE source = 'COMPANY_SITE' AND company_id = ? "

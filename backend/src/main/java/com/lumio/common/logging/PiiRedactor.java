@@ -50,6 +50,13 @@ public final class PiiRedactor {
 			"(?<![A-Za-z0-9_/-])(?:ya29\\.[A-Za-z0-9_.-]{10,}|1//[A-Za-z0-9_-]{20,}|4/[A-Za-z0-9_-]{20,}"
 					+ "|gt1\\.[0-9a-f]{12}\\.[A-Za-z0-9_-]{16,})");
 
+	/**
+	 * Job feed keys that travel in request addresses: Adzuna's {@code app_id}/{@code app_key} query parameters and
+	 * Jooble's key path ({@code /api/<key>}).
+	 */
+	private static final Pattern FEED_QUERY_KEY = Pattern.compile("(?i)\\b(app_key|app_id)=[^&\\s\"'<>]+");
+	private static final Pattern JOOBLE_KEY = Pattern.compile("(?i)(jooble\\.[a-z.]+(?::\\d+)?/api/)[A-Za-z0-9-]{8,80}");
+
 	private static final Pattern INDIAN_MOBILE = Pattern.compile(
 			"(?<![A-Za-z0-9-])(?:\\+?91[-\\s]?)?[6-9]\\d{4}[-\\s]?\\d{5}(?![A-Za-z0-9-])");
 
@@ -75,6 +82,8 @@ public final class PiiRedactor {
 		result = JWT.matcher(result).replaceAll(REDACTED);
 		result = OPT_OUT_TOKEN.matcher(result).replaceAll(REDACTED);
 		result = GOOGLE_OAUTH.matcher(result).replaceAll(REDACTED);
+		result = FEED_QUERY_KEY.matcher(result).replaceAll("$1=" + REDACTED);
+		result = JOOBLE_KEY.matcher(result).replaceAll("$1" + REDACTED);
 		result = EMAIL.matcher(result).replaceAll(REDACTED);
 		result = SPELLED_EMAIL.matcher(result).replaceAll(REDACTED);
 		result = SPELLED_EMAIL_CAPS.matcher(result).replaceAll(REDACTED);

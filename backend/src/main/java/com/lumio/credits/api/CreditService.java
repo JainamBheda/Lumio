@@ -76,6 +76,22 @@ public class CreditService {
 		});
 	}
 
+	/**
+	 * Across all accounts since a point in time: credits spent (positive), handed back, granted and topped up, how many
+	 * spends there were, and the credits held right now.
+	 */
+	public record Totals(long spent, long spends, long refunded, long granted, long toppedUp, long adjusted, long heldNow) { }
+
+	public Totals totals(Instant since) {
+		var byKind = ledger.totalsByKind(since);
+		java.util.function.ToLongFunction<TransactionKind> sum = kind -> byKind.getOrDefault(kind.name(),
+				new CreditLedgerRepository.KindTotal(0, 0)).delta();
+		return new Totals(-sum.applyAsLong(TransactionKind.SPEND),
+				byKind.getOrDefault(TransactionKind.SPEND.name(), new CreditLedgerRepository.KindTotal(0, 0)).count(),
+				sum.applyAsLong(TransactionKind.REFUND), sum.applyAsLong(TransactionKind.GRANT),
+				sum.applyAsLong(TransactionKind.TOPUP), sum.applyAsLong(TransactionKind.ADJUST), ledger.heldEverywhere());
+	}
+
 	public List<Activity> recentActivity(UUID userId, int limit) {
 		return ledger.recentTransactions(userId, Math.max(1, Math.min(MAX_ACTIVITY, limit))).stream()
 				.map(row -> new Activity(row.createdAt(), row.delta(), row.kind().name(), row.reason())).toList();

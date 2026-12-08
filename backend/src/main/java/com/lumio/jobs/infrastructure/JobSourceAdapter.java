@@ -20,7 +20,52 @@ public interface JobSourceAdapter {
 
 	Fetched fetch(String boardId);
 
-	record Fetched(List<JobListing> listings, int rateLimitResponses) { }
+	/**
+	 * Reads a board for a source limited to openings in India. Providers that need one request per listing for its
+	 * description read only the listings that can be in India; the ingestion filter still decides. Others read
+	 * everything.
+	 */
+	default Fetched fetch(String boardId, boolean indiaOnly) {
+		return fetch(boardId);
+	}
+
+	/** {@code employer} is the company name the provider gives for the board, or null when it gives none. */
+	record Fetched(List<JobListing> listings, int rateLimitResponses, String employer) {
+
+		public Fetched(List<JobListing> listings, int rateLimitResponses) {
+			this(listings, rateLimitResponses, null);
+		}
+	}
+
+	/** Board identifiers that are a provider's account name: letters, digits, dots, dashes and underscores. */
+	static String requireSlug(String boardId, int max) {
+		if (boardId == null || !boardId.matches("[A-Za-z0-9][A-Za-z0-9._-]*") || boardId.length() > max) {
+			throw new IllegalArgumentException("This provider's board identifier is its account name, such as acme.");
+		}
+		return boardId;
+	}
+
+	/**
+	 * A date the way providers write them: ISO 8601 with an offset, a date alone (read as midnight UTC), a local
+	 * date-time (read as UTC) or {@code 2026-12-03 13:26:40 UTC}. Null when it is none of these.
+	 */
+	static Instant date(String value) {
+		if (value == null || value.isBlank()) return null;
+		String text = value.strip();
+		Instant parsed = timestamp(text);
+		if (parsed != null) return parsed;
+		try {
+			if (text.matches("\\d{4}-\\d{2}-\\d{2}")) return java.time.LocalDate.parse(text).atStartOfDay(java.time.ZoneOffset.UTC).toInstant();
+			String local = text.replaceFirst("\\s+UTC$", "").replace(' ', 'T');
+			if (local.matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?")) {
+				return java.time.LocalDateTime.parse(local).toInstant(java.time.ZoneOffset.UTC);
+			}
+		}
+		catch (java.time.format.DateTimeParseException exception) {
+			return null;
+		}
+		return null;
+	}
 
 	static String text(JsonNode node, String name) {
 		JsonNode value = node.path(name);
@@ -40,7 +85,7 @@ public interface JobSourceAdapter {
 	static Instant timestamp(String value) {
 		if (value == null || value.isBlank()) return null;
 		try {
-			return OffsetDateTime.parse(value).toInstant();
+			return OffsetDateTime.parse(value.strip()).toInstant();
 		}
 		catch (java.time.format.DateTimeParseException exception) {
 			return null;
@@ -52,6 +97,13 @@ public interface JobSourceAdapter {
 		Set<String> unique = new LinkedHashSet<>();
 		for (String value : values) if (value != null && !value.isBlank()) unique.add(value.strip());
 		return String.join("; ", unique);
+	}
+
+	/** "City, Region, Country" from the non-blank parts, without repeating a part. */
+	static String place(String... parts) {
+		Set<String> unique = new LinkedHashSet<>();
+		for (String part : parts) if (part != null && !part.isBlank()) unique.add(part.strip());
+		return String.join(", ", unique);
 	}
 
 	static List<String> strings(JsonNode array, String field) {

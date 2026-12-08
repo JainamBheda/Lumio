@@ -25,6 +25,7 @@ import com.lumio.common.error.ErrorCodes;
 import com.lumio.common.matching.CandidateFacts;
 import com.lumio.common.matching.MatchAssessment;
 import com.lumio.company.api.CompanyDirectoryService;
+import com.lumio.company.api.CompanyInfoService;
 import com.lumio.jobs.analysis.JobDescriptionAnalysisService;
 import com.lumio.jobs.domain.JobNormalizationService;
 import com.lumio.jobs.infrastructure.JobEntity;
@@ -63,12 +64,14 @@ public class CandidateJobsService {
 	private final JobSearchRepository search;
 	private final JobRequirementsIndexer indexer;
 	private final JobMatchRepository matches;
+	private final CompanyInfoService info;
 
 	public CandidateJobsService(JobRepository jobs, CompanyDirectoryService companies, JobSourceRepository sources,
 			SavedJobRepository saved, AccountIdentityService identity, MatchProfileService matchProfiles,
 			MatchService matching, JobDescriptionAnalysisService analysis, JobNormalizationService normalization,
 			JobSourceReferenceRepository sourceReferences, JobSearchRepository search, JobRequirementsIndexer indexer,
-			JobMatchRepository matches) {
+			JobMatchRepository matches, CompanyInfoService info) {
+		this.info = info;
 		this.matches = matches;
 		this.jobs = jobs;
 		this.companies = companies;
@@ -150,7 +153,7 @@ public class CandidateJobsService {
 		UUID owner = identity.requireUserId(email);
 		JobEntity job = jobs.findVisibleById(id, owner).orElseThrow(CandidateJobsService::notFound);
 		return new JobResponses.JobDetail(cards(List.of(job), viewer(email, owner)).get(0), job.description(),
-				job.compensation());
+				job.compensation(), info.facts(job.companyId()).orElse(null));
 	}
 
 	@Transactional(readOnly = true)
@@ -238,7 +241,9 @@ public class CandidateJobsService {
 	}
 
 	private List<JobResponses.JobCard> cards(List<JobEntity> page, Viewer viewer) {
-		Map<UUID, String> names = companies.names(page.stream().map(JobEntity::companyId).collect(Collectors.toSet()));
+		Set<UUID> companyIds = page.stream().map(JobEntity::companyId).collect(Collectors.toSet());
+		Map<UUID, String> names = companies.names(companyIds);
+		Set<UUID> logos = info.withLogo(companyIds);
 		Map<UUID, String> providers = sources.findAllById(page.stream().map(JobEntity::sourceId).collect(Collectors.toSet()))
 				.stream().collect(Collectors.toMap(JobSourceEntity::id, source -> source.provider().name()));
 		return page.stream().map(job -> {
@@ -250,7 +255,7 @@ public class CandidateJobsService {
 					viewer.savedJobs().contains(job.id()), fit.eligibility(), fit.score(), fit.explanation(),
 					fit.matchedSkills(), fit.missingSkills(), fit.eligibilityChecks(), fit.preferenceChecks(),
 					fit.scoreBreakdown(), fit.missingData(), fit.skillEvidence(), fit.scoreVersion(), fit.label(),
-					fit.signals());
+					fit.signals(), job.companyId(), logos.contains(job.companyId()));
 		}).toList();
 	}
 

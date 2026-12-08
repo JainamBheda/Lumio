@@ -170,7 +170,7 @@ public class JobSourceOperationsService {
 	public SourceHealth verify(String actor, UUID id) {
 		JobSourceEntity source = source(id);
 		try {
-			int count = ingestion.preview(source.provider(), source.boardId()).listings().size();
+			int count = ingestion.preview(source.provider(), source.boardId(), source.indiaOnly()).listings().size();
 			source.verified(count, Instant.now());
 			audit(id, actor, "VERIFIED", count + " postings returned");
 		}
@@ -320,7 +320,7 @@ public class JobSourceOperationsService {
 		catch (IllegalArgumentException exception) {
 			// Reported below.
 		}
-		throw invalid("Choose Greenhouse, Lever, Ashby, Jobicy, Remote OK or a careers page.");
+		throw invalid("Choose a supported platform, feed or a careers page.");
 	}
 
 	private static String required(String value, int max) {

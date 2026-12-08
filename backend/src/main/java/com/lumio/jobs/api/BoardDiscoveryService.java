@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import com.lumio.common.error.ApiException;
 import com.lumio.common.error.ErrorCodes;
 import com.lumio.jobs.domain.AtsLinks;
+import com.lumio.jobs.domain.IndiaLocations;
 import com.lumio.jobs.domain.JobSourceType;
 import com.lumio.jobs.infrastructure.JobSourceAdapter;
 import com.lumio.jobs.infrastructure.ProviderException;
@@ -38,8 +39,11 @@ public class BoardDiscoveryService {
 		adapters.forEach(adapter -> this.adapters.put(adapter.type(), adapter));
 	}
 
-	/** A board that answered ({@code postings} set) or did not ({@code error} set). */
-	public record Candidate(String provider, String boardId, Integer postings, String error) { }
+	/**
+	 * A board that answered ({@code postings} set) or did not ({@code error} set). {@code indiaPostings} counts the
+	 * listings in India or remote and open to India; SmartRecruiters and Workday boards are read only that far.
+	 */
+	public record Candidate(String provider, String boardId, Integer postings, Integer indiaPostings, String error) { }
 
 	public record Discovery(String pageUrl, List<Candidate> candidates, String note) { }
 
@@ -74,7 +78,8 @@ public class BoardDiscoveryService {
 		if (candidates.isEmpty() && pageUrl.length() <= 180) candidates.add(check(JobSourceType.CAREERS_PAGE, pageUrl));
 		String note = candidates.stream().anyMatch(candidate -> candidate.postings() != null) ? null
 				: "No readable job board or structured job data was found."
-						+ (fetcher.canRender() ? " Other applicant tracking systems are not supported."
+						+ (fetcher.canRender() ? " Boards on systems other than Greenhouse, Lever, Ashby, SmartRecruiters,"
+								+ " Workable, Recruitee, Personio and Workday are not supported."
 								: " Pages that build their job list with JavaScript need the render worker (LUMIO_CRAWLER_URL).")
 						+ (renderNote == null ? "" : " " + renderNote);
 		return new Discovery(pageUrl, candidates, note);
@@ -82,17 +87,22 @@ public class BoardDiscoveryService {
 
 	private Candidate check(JobSourceType provider, String boardId) {
 		try {
-			return new Candidate(provider.name(), boardId, adapters.get(provider).fetch(boardId).listings().size(), null);
+			var listings = adapters.get(provider).fetch(boardId, true).listings();
+			long india = listings.stream().filter(listing -> IndiaLocations.openToIndia(listing.location(), listing.workMode())).count();
+			return new Candidate(provider.name(), boardId, listings.size(), (int) india, null);
 		}
 		catch (RuntimeException exception) {
 			String code = exception instanceof ProviderException ? exception.getMessage() : exception.getClass().getSimpleName();
-			return new Candidate(provider.name(), boardId, null, explain(code));
+			return new Candidate(provider.name(), boardId, null, null, explain(code));
 		}
 	}
 
-	private static String explain(String code) {
+	static String explain(String code) {
 		return switch (code) {
 			case "ROBOTS_DISALLOWED" -> "The site's robots.txt does not allow Lumio to read this page.";
+			case "TOO_MANY_POSTINGS" -> "The board has more openings than Lumio reads one by one in a sync.";
+			case "NOT_CONFIGURED" -> "This provider needs a key the operator hasn't set.";
+			case "IllegalArgumentException" -> "The board identifier isn't in this provider's format.";
 			case "UNSAFE_ADDRESS" -> "Only public http or https addresses can be read.";
 			case "NOT_HTML" -> "The address is not a web page.";
 			case "NO_STRUCTURED_JOBS" -> "The page has no schema.org job postings.";

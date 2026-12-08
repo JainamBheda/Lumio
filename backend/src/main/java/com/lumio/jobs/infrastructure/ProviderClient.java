@@ -6,6 +6,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -44,22 +45,59 @@ public class ProviderClient {
 	public record Response(JsonNode body, int rateLimitResponses) { }
 
 	public Response get(String url) {
-		URI uri = URI.create(url);
-		HttpRequest request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(30))
-				.header("Accept", "application/json").header("User-Agent", USER_AGENT).GET().build();
+		return get(url, Map.of());
+	}
+
+	/** A GET with extra headers, which replace the defaults of the same name (Accept, User-Agent). */
+	public Response get(String url, Map<String, String> headers) {
+		return json(request(URI.create(url), "application/json", headers).GET().build(), 0);
+	}
+
+	/**
+	 * A POST of a JSON body, for search APIs that take their query that way. Retried like {@link #get}, so it must
+	 * only be used where repeating the request changes nothing.
+	 */
+	public Response post(String url, String jsonBody) {
+		return json(request(URI.create(url), "application/json", Map.of()).header("Content-Type", "application/json")
+				.POST(HttpRequest.BodyPublishers.ofString(jsonBody, StandardCharsets.UTF_8)).build(), 0);
+	}
+
+	/** A text reply that is not followed: redirects are returned so the caller can check each hop. */
+	public record TextResponse(int status, String location, String contentType, String body, int rateLimitResponses) { }
+
+	/** A reply's raw bytes, for images. Redirects are returned, not followed. */
+	public record BytesResponse(int status, String location, String contentType, byte[] body, int rateLimitResponses) { }
+
+	/**
+	 * Fetches a web page or robots.txt. Retries 429, 5xx and connection failures like
+	 * {@link #get}, returns every other status, and spaces requests to one host by at
+	 * least {@code minIntervalMillis} or the configured interval, whichever is longer.
+	 */
+	public TextResponse fetchText(URI uri, String accept, int maxBytes, long minIntervalMillis) {
+		BytesResponse response = fetchBytes(uri, accept, maxBytes, minIntervalMillis);
+		return new TextResponse(response.status(), response.location(), response.contentType(),
+				new String(response.body(), StandardCharsets.UTF_8), response.rateLimitResponses());
+	}
+
+	/** Like {@link #fetchText}, without decoding the body. */
+	public BytesResponse fetchBytes(URI uri, String accept, int maxBytes, long minIntervalMillis) {
+		HttpRequest request = request(uri, accept, Map.of()).GET().build();
 		int rateLimited = 0;
 		String failure = "FETCH_FAILED";
 		for (int attempt = 1; attempt <= ATTEMPTS; attempt++) {
-			pause(uri.getAuthority(), 0);
+			pause(uri.getAuthority(), minIntervalMillis);
 			try {
 				HttpResponse<InputStream> response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
 				try (InputStream stream = response.body()) {
 					int status = response.statusCode();
-					if (status >= 200 && status < 300) return new Response(parse(stream, rateLimited), rateLimited);
 					if (status == 429) rateLimited++;
+					if (status != 429 && status < 500) {
+						byte[] bytes = stream.readNBytes(maxBytes + 1);
+						if (bytes.length > maxBytes) throw new ProviderException("Invalid provider response: too large", rateLimited);
+						return new BytesResponse(status, response.headers().firstValue("Location").orElse(null),
+								response.headers().firstValue("Content-Type").orElse(""), bytes, rateLimited);
+					}
 					failure = "HTTP_" + status;
-					// Other client errors will not change on a retry.
-					if (status != 429 && status < 500) break;
 				}
 			}
 			catch (IOException exception) {
@@ -74,34 +112,30 @@ public class ProviderClient {
 		throw new ProviderException(failure, rateLimited);
 	}
 
-	/** A text reply that is not followed: redirects are returned so the caller can check each hop. */
-	public record TextResponse(int status, String location, String contentType, String body, int rateLimitResponses) { }
+	private HttpRequest.Builder request(URI uri, String accept, Map<String, String> headers) {
+		HttpRequest.Builder builder = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(30));
+		builder.header("Accept", headers.getOrDefault("Accept", accept));
+		builder.header("User-Agent", headers.getOrDefault("User-Agent", USER_AGENT));
+		headers.forEach((name, value) -> {
+			if (!name.equalsIgnoreCase("Accept") && !name.equalsIgnoreCase("User-Agent")) builder.header(name, value);
+		});
+		return builder;
+	}
 
-	/**
-	 * Fetches a web page or robots.txt. Retries 429, 5xx and connection failures like
-	 * {@link #get}, returns every other status, and spaces requests to one host by at
-	 * least {@code minIntervalMillis} or the configured interval, whichever is longer.
-	 */
-	public TextResponse fetchText(URI uri, String accept, int maxBytes, long minIntervalMillis) {
-		HttpRequest request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(30))
-				.header("Accept", accept).header("User-Agent", USER_AGENT).GET().build();
+	private Response json(HttpRequest request, long hostIntervalMillis) {
 		int rateLimited = 0;
 		String failure = "FETCH_FAILED";
 		for (int attempt = 1; attempt <= ATTEMPTS; attempt++) {
-			pause(uri.getAuthority(), minIntervalMillis);
+			pause(request.uri().getAuthority(), hostIntervalMillis);
 			try {
 				HttpResponse<InputStream> response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
 				try (InputStream stream = response.body()) {
 					int status = response.statusCode();
+					if (status >= 200 && status < 300) return new Response(parse(stream, rateLimited), rateLimited);
 					if (status == 429) rateLimited++;
-					if (status != 429 && status < 500) {
-						byte[] bytes = stream.readNBytes(maxBytes + 1);
-						if (bytes.length > maxBytes) throw new ProviderException("Invalid provider response: too large", rateLimited);
-						return new TextResponse(status, response.headers().firstValue("Location").orElse(null),
-								response.headers().firstValue("Content-Type").orElse(""),
-								new String(bytes, java.nio.charset.StandardCharsets.UTF_8), rateLimited);
-					}
 					failure = "HTTP_" + status;
+					// Other client errors will not change on a retry.
+					if (status != 429 && status < 500) break;
 				}
 			}
 			catch (IOException exception) {

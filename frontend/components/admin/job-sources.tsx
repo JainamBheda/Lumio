@@ -27,6 +27,25 @@ import { isSyncing, needsAttention, sourceState, syncBlocker } from "@/lib/job-s
 const when = (value: string | null) => (value ? new Date(value).toLocaleString() : "never");
 const emptySource = { company: "", provider: "LEVER", boardId: "", careersUrl: "", website: "", industry: "" };
 
+/** Platforms an operator can add, with what their board identifier looks like. */
+const PLATFORMS: [string, string, string][] = [
+  ["LEVER", "Lever", "Board, as in jobs.lever.co/acme"],
+  ["GREENHOUSE", "Greenhouse", "Board, as in job-boards.greenhouse.io/acme"],
+  ["ASHBY", "Ashby", "Board, as in jobs.ashbyhq.com/acme"],
+  ["SMARTRECRUITERS", "SmartRecruiters", "Company, as in jobs.smartrecruiters.com/Acme"],
+  ["WORKABLE", "Workable", "Account, as in apply.workable.com/acme"],
+  ["RECRUITEE", "Recruitee", "Subdomain, as in acme.recruitee.com"],
+  ["PERSONIO", "Personio", "Subdomain, as in acme.jobs.personio.de, or the full .com host"],
+  ["WORKDAY", "Workday (unofficial)", "Host and site, as in acme.wd3.myworkdayjobs.com/External"],
+  ["JOBICY", "Jobicy feed", "A region such as india, or all"],
+  ["REMOTE_OK", "Remote OK feed", "all"],
+  ["ADZUNA", "Adzuna search (needs keys)", "all, keywords, or keywords@city"],
+  ["JOOBLE", "Jooble search (needs a key)", "all, keywords, or keywords@city"],
+  ["CAREERS_PAGE", "Company careers page", "The page address"],
+];
+
+const boardHint = (provider: string) => PLATFORMS.find(([value]) => value === provider)?.[2] ?? "Board identifier";
+
 export function JobSources({ onChanged }: { onChanged: () => void }) {
   const [sources, setSources] = useState<SourceHealth[]>([]);
   const [loading, setLoading] = useState(true);
@@ -137,7 +156,9 @@ export function JobSources({ onChanged }: { onChanged: () => void }) {
                 <div key={`${candidate.provider}-${candidate.boardId}`} className="flex flex-wrap items-center gap-3 rounded-lg border p-3">
                   <p className="min-w-0 flex-1 break-all">
                     <span className="font-medium">{sourceLabel(candidate.provider)}</span> · {candidate.boardId} ·{" "}
-                    {candidate.postings !== null ? `${candidate.postings} open postings` : candidate.error}
+                    {candidate.postings !== null
+                      ? `${candidate.postings} open postings${candidate.indiaPostings === null ? "" : `, ${candidate.indiaPostings} in India or open to India`}`
+                      : candidate.error}
                   </p>
                   {candidate.postings !== null ? (
                     <Button size="sm" variant="outline" disabled={pending === "add" || !lookup.company.trim()} onClick={() => void run("add", async () => {
@@ -157,14 +178,11 @@ export function JobSources({ onChanged }: { onChanged: () => void }) {
           <form onSubmit={add} className="mt-3 grid gap-3 sm:grid-cols-2">
             <Input required maxLength={200} aria-label="Company name" placeholder="Company name" value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} />
             <select aria-label="Platform" className="h-9 rounded-lg border border-input bg-background px-3" value={form.provider} onChange={(e) => setForm({ ...form, provider: e.target.value })}>
-              <option value="LEVER">Lever</option>
-              <option value="GREENHOUSE">Greenhouse</option>
-              <option value="ASHBY">Ashby</option>
-              <option value="JOBICY">Jobicy feed (board: a region such as india, or all)</option>
-              <option value="REMOTE_OK">Remote OK feed (board: all)</option>
-              <option value="CAREERS_PAGE">Company careers page (board: the page address)</option>
+              {PLATFORMS.map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
             </select>
-            <Input required maxLength={180} aria-label="Board identifier" placeholder="Board identifier" value={form.boardId} onChange={(e) => setForm({ ...form, boardId: e.target.value })} />
+            <Input required maxLength={180} aria-label="Board identifier" placeholder={boardHint(form.provider)} value={form.boardId} onChange={(e) => setForm({ ...form, boardId: e.target.value })} />
             <Input type="url" aria-label="Careers page URL" placeholder="Careers page URL" value={form.careersUrl} onChange={(e) => setForm({ ...form, careersUrl: e.target.value })} />
             <Input type="url" aria-label="Company website" placeholder="Company website" value={form.website} onChange={(e) => setForm({ ...form, website: e.target.value })} />
             <Input maxLength={120} aria-label="Industry" placeholder="Industry" value={form.industry} onChange={(e) => setForm({ ...form, industry: e.target.value })} />

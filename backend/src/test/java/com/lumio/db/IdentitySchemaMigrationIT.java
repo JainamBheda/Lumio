@@ -54,7 +54,43 @@ class IdentitySchemaMigrationIT {
 				WHERE success = true
 				ORDER BY installed_rank
 				""")).contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17",
-						"18", "19", "20", "21", "22", "23");
+						"18", "19", "20", "21", "22", "23", "24");
+	}
+
+	@Test
+	void scaleUpTablesKeepBoardSearchLogosAndFinderUseWithoutAddresses() throws SQLException {
+		assertThat(columns("board_crawl_runs").keySet()).contains("requested_by", "providers", "revalidate", "status", "index_id",
+				"urls_read", "boards_found", "boards_checked", "sources_added", "sources_disabled", "notes", "error");
+		assertThat(indexNames("board_crawl_runs")).contains("board_crawl_runs_one_active");
+		assertThat(primaryKeyColumns("board_crawl_candidates")).containsExactly("provider", "board_id");
+		assertThat(primaryKeyColumns("company_logos")).containsExactly("company_id");
+		assertThat(primaryKeyColumns("email_finder_usage")).containsExactly("provider", "month");
+		assertThat(primaryKeyColumns("email_finder_checks")).containsExactly("company_id");
+		assertThat(columns("email_finder_checks").keySet()).containsExactlyInAnyOrder("company_id", "provider", "outcome",
+				"checked_at");
+		assertThat(columns("companies").keySet()).contains("wikidata_id", "hq_location", "hq_country", "employee_count",
+				"employee_count_as_of", "info_checked_at");
+		try (Connection connection = DriverManager.getConnection(jdbcUrl, username, password);
+				Statement statement = connection.createStatement()) {
+			// Only one board search waits or runs at a time.
+			statement.executeUpdate("INSERT INTO board_crawl_runs (id, requested_by, providers, status) "
+					+ "VALUES (gen_random_uuid(), 'a@example.com', '{LEVER}', 'QUEUED')");
+			assertThatThrownBy(() -> statement.executeUpdate("INSERT INTO board_crawl_runs (id, requested_by, providers, status) "
+					+ "VALUES (gen_random_uuid(), 'b@example.com', '{ASHBY}', 'RUNNING')")).isInstanceOf(SQLException.class);
+			statement.executeUpdate("DELETE FROM board_crawl_runs");
+			UUID company = UUID.randomUUID();
+			statement.executeUpdate("INSERT INTO companies (id, name, normalized_name) VALUES ('" + company
+					+ "', 'Logo Check', 'logo check " + company + "')");
+			// SVG is never stored, and a Wikidata id must look like one.
+			assertThatThrownBy(() -> statement.executeUpdate("INSERT INTO company_logos (company_id, content_type, sha256, bytes, "
+					+ "source_url) VALUES ('" + company + "', 'image/svg+xml', '" + "a".repeat(64) + "', '\\x3c737667', 'https://x.example/')"))
+					.isInstanceOf(SQLException.class);
+			assertThatThrownBy(() -> statement.executeUpdate("UPDATE companies SET wikidata_id = 'Acme' WHERE id = '" + company + "'"))
+					.isInstanceOf(SQLException.class);
+			assertThatThrownBy(() -> statement.executeUpdate("INSERT INTO email_finder_usage (provider, month) "
+					+ "VALUES ('x', DATE '2026-12-08')")).isInstanceOf(SQLException.class);
+			statement.executeUpdate("DELETE FROM companies WHERE id = '" + company + "'");
+		}
 	}
 
 	@Test
@@ -63,7 +99,7 @@ class IdentitySchemaMigrationIT {
 				"refresh_token_enc", "access_token_enc", "access_expires_at", "key_id", "status", "connected_at", "updated_at");
 		assertThat(primaryKeyColumns("gmail_connections")).containsExactly("user_id");
 		assertThat(columns("email_sends").keySet()).containsExactlyInAnyOrder("id", "user_id", "draft_id", "recipient_hash",
-				"status", "queued_at", "attempted_at", "finished_at", "gmail_message_id", "gmail_thread_id", "error_code");
+				"status", "queued_at", "attempted_at", "finished_at", "gmail_message_id", "gmail_thread_id", "error_code", "seq");
 		assertThat(indexNames("email_sends")).contains("email_sends_one_open_per_draft", "idx_email_sends_queued",
 				"idx_email_sends_user_attempts", "idx_email_sends_recipient");
 		assertThat(primaryKeyColumns("email_send_queues")).containsExactly("user_id");
@@ -310,8 +346,8 @@ class IdentitySchemaMigrationIT {
 				FROM information_schema.tables
 				WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
 				ORDER BY table_name
-				""")).containsExactly("ai_usage", "application_events", "application_reminders", "applications", "auth_tokens", "background_tasks", "candidate_feedback", "candidate_profiles", "companies", "company_contacts", "contact_discovery_runs", "contact_reports", "contact_site_checks",
-					"credit_accounts", "credit_reservations", "credit_transactions", "email_domains", "email_send_queues", "email_sends", "external_identities", "flyway_schema_history", "gmail_connections", "hidden_jobs", "ingestion_runs", "ingestion_source_locks", "job_match_state", "job_matches", "job_reports", "job_skills", "job_source_audit", "job_source_references", "job_sources", "job_status_history", "jobs", "oidc_link_requests", "opt_out_requests", "outreach_drafts", "product_events",
+				""")).containsExactly("ai_usage", "application_events", "application_reminders", "applications", "auth_tokens", "background_tasks", "board_crawl_candidates", "board_crawl_runs", "candidate_feedback", "candidate_profiles", "companies", "company_contacts", "company_logos", "contact_discovery_runs", "contact_reports", "contact_site_checks",
+					"credit_accounts", "credit_reservations", "credit_transactions", "email_domains", "email_finder_checks", "email_finder_usage", "email_send_queues", "email_sends", "external_identities", "flyway_schema_history", "gmail_connections", "hidden_jobs", "ingestion_runs", "ingestion_source_locks", "job_match_state", "job_matches", "job_reports", "job_skills", "job_source_audit", "job_source_references", "job_sources", "job_status_history", "jobs", "oidc_link_requests", "opt_out_requests", "outreach_drafts", "product_events",
 					"public_hiring_contacts", "readiness_dismissals", "readiness_rubrics", "reminder_notifications", "reminder_preferences", "resume_extractions", "resume_storage_cleanup", "resume_upload_intents", "resumes", "saved_jobs", "suppression_list", "users");
 	}
 
@@ -339,7 +375,8 @@ class IdentitySchemaMigrationIT {
 		assertThat(indexNames("job_source_audit")).contains("idx_job_source_audit_source");
 		assertThat(queryStrings("""
 				SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'job_sources_provider_check'
-				""")).singleElement().asString().contains("'JOBICY'", "'REMOTE_OK'", "'CAREERS_PAGE'", "'USER_SUBMITTED'");
+				""")).singleElement().asString().contains("'JOBICY'", "'REMOTE_OK'", "'CAREERS_PAGE'", "'USER_SUBMITTED'",
+						"'SMARTRECRUITERS'", "'WORKABLE'", "'RECRUITEE'", "'PERSONIO'", "'WORKDAY'", "'ADZUNA'", "'JOOBLE'");
 	}
 
 	@Test

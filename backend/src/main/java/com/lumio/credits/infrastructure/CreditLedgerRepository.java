@@ -54,6 +54,23 @@ public class CreditLedgerRepository {
 				CreditLedgerRepository::account, userId).stream().findFirst();
 	}
 
+	public record KindTotal(long count, long delta) { }
+
+	/** Ledger rows since a point in time, across all accounts, by kind. */
+	public java.util.Map<String, KindTotal> totalsByKind(Instant since) {
+		java.util.Map<String, KindTotal> totals = new java.util.HashMap<>();
+		jdbc.query("SELECT kind, count(*), coalesce(sum(delta), 0) FROM credit_transactions WHERE created_at >= ? GROUP BY kind",
+				(org.springframework.jdbc.core.RowCallbackHandler) rs -> totals.put(rs.getString(1),
+						new KindTotal(rs.getLong(2), rs.getLong(3))), Timestamp.from(since));
+		return totals;
+	}
+
+	/** Credits held right now across all accounts. */
+	public long heldEverywhere() {
+		Long held = jdbc.queryForObject("SELECT count(*) FROM credit_reservations WHERE status = 'RESERVED'", Long.class);
+		return held == null ? 0 : held;
+	}
+
 	public int heldCredits(UUID userId) {
 		Integer held = jdbc.queryForObject(
 				"SELECT count(*) FROM credit_reservations WHERE user_id = ? AND status = 'RESERVED'", Integer.class, userId);

@@ -111,6 +111,33 @@ lumio:
     # Lock lease per running sync, renewed every heartbeat. After a crash the source is free again within this time.
     lock-seconds: ${LUMIO_JOB_LOCK_SECONDS:300}
     lock-heartbeat-ms: ${LUMIO_JOB_LOCK_HEARTBEAT_MS:60000}
+    # Keyed job feeds. Each stays off until its keys are set, and its sources still need approval. Read their terms
+    # first (docs/job-sources.md): Adzuna needs a licence for commercial use and a credit on every listing.
+    adzuna:
+      app-id: ${LUMIO_ADZUNA_APP_ID:}
+      app-key: ${LUMIO_ADZUNA_APP_KEY:}
+      country: ${LUMIO_ADZUNA_COUNTRY:in}
+    jooble:
+      api-key: ${LUMIO_JOOBLE_API_KEY:}
+    # Board search over the Common Crawl index, started by an administrator in Admin > Job sources.
+    board-crawl:
+      # Index records read per platform and run.
+      index-records: ${LUMIO_BOARD_CRAWL_INDEX_RECORDS:3000}
+      # Boards fetched to check for India listings per run, and boards added per run.
+      max-checks: ${LUMIO_BOARD_CRAWL_MAX_CHECKS:40}
+      max-added: ${LUMIO_BOARD_CRAWL_MAX_ADDED:20}
+      # A board checked before is checked again after this many days.
+      recheck-days: ${LUMIO_BOARD_CRAWL_RECHECK_DAYS:30}
+      index-interval-ms: ${LUMIO_BOARD_CRAWL_INDEX_INTERVAL_MS:5000}
+  company-info:
+    # Employer logos from their own sites and Wikidata headquarters and size, for employers with open listings.
+    enabled: ${LUMIO_COMPANY_INFO_ENABLED:false}
+    # Wikimedia asks automated clients for a way to reach the operator: a website or an address of the operator's.
+    # Wikidata isn't queried while this is empty; logos still are.
+    contact: ${LUMIO_COMPANY_INFO_CONTACT:}
+    refresh-days: ${LUMIO_COMPANY_INFO_REFRESH_DAYS:30}
+    batch: ${LUMIO_COMPANY_INFO_BATCH:25}
+    sweep-delay-ms: ${LUMIO_COMPANY_INFO_SWEEP_DELAY_MS:3600000}
   crawler:
     # Optional Playwright worker in crawler/ for pages built with JavaScript. Empty turns rendering off.
     url: ${LUMIO_CRAWLER_URL:}
@@ -160,6 +187,11 @@ lumio:
     # A site where an address was found is read again after this many days; one with nothing, after the second.
     site-fresh-days: ${LUMIO_CONTACTS_SITE_FRESH_DAYS:90}
     site-empty-days: ${LUMIO_CONTACTS_SITE_EMPTY_DAYS:30}
+    # Outside address finder services. None is built; each needs the founder's approval of its terms. Only addresses
+    # Lumio itself finds on the employer's own page that the provider names are kept.
+    finder:
+      enabled: ${LUMIO_CONTACTS_FINDER_ENABLED:false}
+      max-leads: ${LUMIO_CONTACTS_FINDER_MAX_LEADS:5}
   outreach:
     # Listings one "Draft outreach" request may cover; one credit is held for each draft queued.
     batch-max: ${LUMIO_OUTREACH_BATCH_MAX:20}

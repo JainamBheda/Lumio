@@ -32,13 +32,50 @@ class AtsLinksTest {
 	}
 
 	@Test
+	void findsTheNewerPlatformsAndKeepsWorkdaySitesWithTheirCase() {
+		String html = """
+				<a href="https://jobs.smartrecruiters.com/AcmeCorp/744000-engineer">SR</a>
+				fetch("https://api.smartrecruiters.com/v1/companies/AcmeApi/postings")
+				<a href="https://apply.workable.com/acme-labs/j/AB12CD/">Workable</a>
+				<script src="https://apply.workable.com/api/v1/widget/accounts/acmewidget"></script>
+				<a href="https://Acme-NL.recruitee.com/o/designer">Recruitee</a>
+				<a href="https://acmegmbh.jobs.personio.de/job/12">Personio</a>
+				<a href="https://acme-uk.jobs.personio.com/">Personio .com</a>
+				<a href="https://acme.wd3.myworkdayjobs.com/en-US/Careers/job/Pune/Engineer_R1">Workday</a>
+				fetch("https://beta.wd5.myworkdayjobs.com/wday/cxs/beta/External/jobs")
+				""";
+
+		assertThat(AtsLinks.find(html)).containsExactly(
+				new Board(JobSourceType.SMARTRECRUITERS, "AcmeApi"),
+				new Board(JobSourceType.SMARTRECRUITERS, "AcmeCorp"),
+				new Board(JobSourceType.WORKABLE, "acmewidget"),
+				new Board(JobSourceType.WORKABLE, "acme-labs"),
+				new Board(JobSourceType.RECRUITEE, "acme-nl"),
+				new Board(JobSourceType.PERSONIO, "acmegmbh"),
+				new Board(JobSourceType.PERSONIO, "acme-uk.jobs.personio.com"),
+				new Board(JobSourceType.WORKDAY, "beta.wd5.myworkdayjobs.com/External"),
+				new Board(JobSourceType.WORKDAY, "acme.wd3.myworkdayjobs.com/Careers"));
+	}
+
+	@Test
 	void repeatsAndPlatformPagesThatAreNotBoardsAreIgnored() {
 		String html = """
 				https://jobs.lever.co/acme https://jobs.lever.co/acme/1 https://jobs.eu.lever.co/euonly
 				https://boards.greenhouse.io/embed/job_app?token=1 https://example.com/careers
+				https://www.recruitee.com/ https://apply.workable.com/j/AB12 https://acme.wd1.myworkdayjobs.com/en-US
 				""";
 
 		assertThat(AtsLinks.find(html)).containsExactly(new Board(JobSourceType.LEVER, "acme"));
 		assertThat(AtsLinks.find(null)).isEmpty();
+	}
+
+	@Test
+	void boardPagesPointAtEachPlatformsPublicPage() {
+		assertThat(AtsLinks.boardPage(JobSourceType.RECRUITEE, "acme")).isEqualTo("https://acme.recruitee.com/");
+		assertThat(AtsLinks.boardPage(JobSourceType.PERSONIO, "acme")).isEqualTo("https://acme.jobs.personio.de/");
+		assertThat(AtsLinks.boardPage(JobSourceType.PERSONIO, "acme.jobs.personio.com")).isEqualTo("https://acme.jobs.personio.com/");
+		assertThat(AtsLinks.boardPage(JobSourceType.WORKDAY, "acme.wd3.myworkdayjobs.com/Careers"))
+				.isEqualTo("https://acme.wd3.myworkdayjobs.com/Careers");
+		assertThat(AtsLinks.boardPage(JobSourceType.JOBICY, "all")).isNull();
 	}
 }

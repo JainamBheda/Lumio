@@ -68,6 +68,7 @@ import com.lumio.contacts.api.ContactDiscoveryService.Discovery;
 import com.lumio.contacts.api.ContactDiscoveryService.Outcome;
 import com.lumio.contacts.api.ContactDiscoveryService.Step;
 import com.lumio.contacts.api.ContactDiscoveryService.Trigger;
+import com.lumio.contacts.domain.EmailFinder;
 import com.lumio.contacts.domain.MailDomainChecker;
 import com.lumio.contacts.domain.OptOutTokens;
 import com.lumio.contacts.domain.SiteReader;
@@ -77,7 +78,7 @@ import com.lumio.contacts.domain.SiteReader;
  * employer, address and site here is made up, on reserved .example domains.
  */
 @SpringBootTest(properties = {"lumio.admin-emails=operator@example.com",
-		"lumio.contacts.opt-out-secret=contact-discovery-it-secret-0123456789abcdef"})
+		"lumio.contacts.opt-out-secret=contact-discovery-it-secret-0123456789abcdef", "lumio.contacts.finder.enabled=true"})
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
 @Testcontainers
 @Import(ContactDiscoveryIT.Fakes.class)
@@ -99,6 +100,7 @@ class ContactDiscoveryIT {
 	@Autowired private MockMvc mockMvc;
 	@Autowired private FakeSite site;
 	@Autowired private FakeMail mail;
+	@Autowired private FakeFinder finder;
 
 	@Test
 	void aNamedRecruiterInTheListingEndsTheSearchWithoutReadingTheSite() {
@@ -128,8 +130,9 @@ class ContactDiscoveryIT {
 			assertThat(best.fromThisListing()).isTrue();
 		});
 		assertThat(result.steps()).extracting(Step::step, Step::status).containsExactly(tuple("DOMAIN", "FOUND"),
-				tuple("CACHE", "NONE"), tuple("JOB_POST", "FOUND"), tuple("COMPANY_SITE", "SKIPPED"), tuple("CHECKS", "DONE"),
-				tuple("CHOICE", "FOUND"));
+				tuple("CACHE", "NONE"), tuple("JOB_POST", "FOUND"), tuple("COMPANY_SITE", "SKIPPED"), tuple("FINDER", "SKIPPED"),
+				tuple("CHECKS", "DONE"), tuple("CHOICE", "FOUND"));
+		assertThat(finder.asked).doesNotContain("northwind.example");
 		assertThat(site.requests("northwind.example")).isZero();
 		// The stored trace holds counts and reasons, never an address.
 		String steps = jdbc.queryForObject("SELECT steps::text FROM contact_discovery_runs WHERE id = ?", String.class,
@@ -413,13 +416,13 @@ class ContactDiscoveryIT {
 		mockMvc.perform(json(post(admin + "/discover").with(operator).with(csrf()), "{\"jobId\":\"" + job + "\"}"))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("GENERIC"))
 				.andExpect(jsonPath("$.best.email").value("jobs@adminview.example"))
-				.andExpect(jsonPath("$.steps.length()").value(6));
+				.andExpect(jsonPath("$.steps.length()").value(7));
 		mockMvc.perform(json(post(admin + "/discover").with(operator).with(csrf()), "{}")).andExpect(status().isBadRequest());
 		mockMvc.perform(json(post(admin + "/discover").with(operator).with(csrf()), "{\"jobId\":\"" + UUID.randomUUID() + "\"}"))
 				.andExpect(status().isNotFound());
 		mockMvc.perform(get(admin + "/stats").param("days", "30").with(operator)).andExpect(status().isOk())
 				.andExpect(jsonPath("$.runs").value(greaterThanOrEqualTo(1)))
-				.andExpect(jsonPath("$.steps.length()").value(6));
+				.andExpect(jsonPath("$.steps.length()").value(7));
 
 		String domain = admin + "/companies/" + company + "/domain";
 		mockMvc.perform(json(put(domain).with(operator).with(csrf()), "{\"domain\":\"linkedin.com\"}"))
@@ -457,6 +460,81 @@ class ContactDiscoveryIT {
 		mockMvc.perform(json(post("/api/v1/opt-out/request").with(csrf()).with(from("10.9.9.9")),
 				"{\"email\":\"other@recipient.example\"}")).andExpect(status().isTooManyRequests());
 		verify(mailSender, times(3)).send(any(SimpleMailMessage.class));
+	}
+
+	@Test
+	void anAddressFinderSuggestionIsKeptOnlyWhenTheEmployersOwnPageShowsIt() {
+		UUID company = company("Finder Co", "https://finder.example");
+		UUID source = publicSource(company, null);
+		site.page("https://finder.example/", "<p>We make maps.</p>");
+		site.page("https://finder.example/news/hiring-2026", "<p>We are hiring. Write to hiring@finder.example.</p>");
+		String page = "https://finder.example/news/hiring-2026";
+		finder.leads.put("finder.example", List.of(
+				new EmailFinder.Lead("Hiring@Finder.example", "Made Up Name", "Chief Executive", page),
+				new EmailFinder.Lead("ravi.k@finder.example", "Ravi K", "Recruiter", page),
+				new EmailFinder.Lead("jobs@finder.example", null, null, "https://profiles.example/finder-co"),
+				new EmailFinder.Lead("asha.rao@finder.example", null, null, null),
+				// A placeholder pattern, not anyone's address.
+				new EmailFinder.Lead("first.last@finder.example", null, null, page)));
+		UUID first = job(company, source, "GIS Analyst", "Map things.", null);
+		UUID second = job(company, source, "GIS Engineer", "Map more things.", null);
+
+		Discovery result = discovery.discover(first, Trigger.ADMIN);
+
+		assertThat(result.outcome()).isEqualTo(Outcome.GENERIC);
+		assertThat(result.best()).satisfies(best -> {
+			assertThat(best.email()).isEqualTo("hiring@finder.example");
+			assertThat(best.source()).isEqualTo("COMPANY_SITE");
+			assertThat(best.sourceUrl()).isEqualTo(page);
+			// The provider's name and title for the address are not shown, since the page doesn't show them.
+			assertThat(best.name()).isNull();
+			assertThat(best.role()).isNull();
+			assertThat(best.badges()).contains("PUBLISHED_BY_EMPLOYER");
+		});
+		assertThat(result.others()).isEmpty();
+		assertThat(step(result, "FINDER")).satisfies(step -> {
+			assertThat(step.status()).isEqualTo("FOUND");
+			assertThat(step.count()).isEqualTo(1);
+			assertThat(step.detail()).contains("fake-finder: 5 suggested, 1 shown on the employer's own pages and kept",
+					"2 without a page on the employer's own site", "1 not shown on the named page", "1 not a usable address")
+					.doesNotContain("@");
+		});
+		assertThat(site.requests(page)).isEqualTo(1);
+		assertThat(jdbc.queryForObject("SELECT evidence FROM company_contacts WHERE company_id = ? AND email = 'hiring@finder.example'",
+				String.class, company)).startsWith("Suggested by fake-finder; shown on this page");
+		assertThat(jdbc.queryForList("SELECT email FROM company_contacts WHERE company_id = ?", String.class, company))
+				.containsExactly("hiring@finder.example");
+
+		// Another listing of the same employer doesn't ask again this month.
+		Discovery again = discovery.discover(second, Trigger.ADMIN);
+
+		assertThat(step(again, "FINDER").status()).isEqualTo("SKIPPED");
+		assertThat(step(again, "FINDER").detail()).isEqualTo("Asked today; not asked again yet.");
+		assertThat(finder.asked.stream().filter("finder.example"::equals)).hasSize(1);
+	}
+
+	@Test
+	void anAddressFinderIsNotCalledPastItsMonthlyQuota() {
+		String provider = "quota-finder-" + UUID.randomUUID().toString().substring(0, 8);
+		finder.name = provider;
+		finder.quota = 1;
+		try {
+			UUID one = company("Quota One", "https://quota-one.example");
+			UUID two = company("Quota Two", "https://quota-two.example");
+			Discovery first = discovery.discover(job(one, publicSource(one, null), "Analyst", "Analyse.", null), Trigger.ADMIN);
+			Discovery second = discovery.discover(job(two, publicSource(two, null), "Analyst", "Analyse.", null), Trigger.ADMIN);
+
+			assertThat(step(first, "FINDER").status()).isEqualTo("NONE");
+			assertThat(step(second, "FINDER").status()).isEqualTo("SKIPPED");
+			assertThat(step(second, "FINDER").detail()).isEqualTo(provider + ": monthly quota used.");
+			assertThat(finder.asked).contains("quota-one.example").doesNotContain("quota-two.example");
+			assertThat(jdbc.queryForObject("SELECT calls FROM email_finder_usage WHERE provider = ?", Integer.class, provider))
+					.isEqualTo(1);
+		}
+		finally {
+			finder.name = "fake-finder";
+			finder.quota = 1000;
+		}
 	}
 
 	private Step step(Discovery discovery, String name) {
@@ -534,6 +612,36 @@ class ContactDiscoveryIT {
 		@Primary
 		FakeMail fakeMail() {
 			return new FakeMail();
+		}
+
+		@Bean
+		FakeFinder fakeFinder() {
+			return new FakeFinder();
+		}
+	}
+
+	/** An address finder provider that suggests what a test sets for a domain, and records what it was asked. */
+	static final class FakeFinder implements EmailFinder {
+
+		final Map<String, List<Lead>> leads = new ConcurrentHashMap<>();
+		final List<String> asked = new CopyOnWriteArrayList<>();
+		volatile String name = "fake-finder";
+		volatile int quota = 1000;
+
+		@Override
+		public String name() {
+			return name;
+		}
+
+		@Override
+		public int monthlyQuota() {
+			return quota;
+		}
+
+		@Override
+		public List<Lead> find(String domain, String companyName) {
+			asked.add(domain);
+			return leads.getOrDefault(domain, List.of());
 		}
 	}
 

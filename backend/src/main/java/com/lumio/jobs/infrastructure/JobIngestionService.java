@@ -65,9 +65,14 @@ public class JobIngestionService {
 
 	/** Reads a board without storing anything, to confirm the identifier works. */
 	public JobSourceAdapter.Fetched preview(JobSourceType type, String boardId) {
+		return preview(type, boardId, false);
+	}
+
+	/** As {@link #preview(JobSourceType, String)}, for a source limited to openings in India. */
+	public JobSourceAdapter.Fetched preview(JobSourceType type, String boardId, boolean indiaOnly) {
 		JobSourceAdapter adapter = adapters.get(type);
 		if (adapter == null) throw new IllegalArgumentException("This source type is never fetched.");
-		return adapter.fetch(boardId);
+		return adapter.fetch(boardId, indiaOnly);
 	}
 
 	/**
@@ -82,7 +87,7 @@ public class JobIngestionService {
 		}
 		JobSourceAdapter.Fetched fetched;
 		try {
-			fetched = preview(source.provider(), source.boardId());
+			fetched = preview(source.provider(), source.boardId(), source.indiaOnly());
 		}
 		catch (RuntimeException exception) {
 			int rateLimited = exception instanceof ProviderException provider ? provider.rateLimitResponses() : 0;

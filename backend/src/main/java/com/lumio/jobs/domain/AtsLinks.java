@@ -9,9 +9,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Finds Greenhouse, Lever and Ashby job boards named in a careers page's address
- * or HTML (links, embeds, iframes and API calls). A match is only a candidate:
- * the board must still answer before it is offered as a source.
+ * Finds job boards named in a careers page's address or HTML (links, embeds, iframes and API calls), or in an address
+ * from a web index: Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee, Personio and Workday. A match is
+ * only a candidate: the board must still answer before it is offered as a source.
  */
 public final class AtsLinks {
 
@@ -25,10 +25,21 @@ public final class AtsLinks {
 			// jobs.eu.lever.co is Lever's EU service, which the Lever adapter does not read.
 			new Finder(JobSourceType.LEVER, "(?<![.\\w])jobs\\.lever\\.co/([A-Za-z0-9._-]+)"),
 			new Finder(JobSourceType.ASHBY, "api\\.ashbyhq\\.com/posting-api/job-board/([A-Za-z0-9._%-]+)"),
-			new Finder(JobSourceType.ASHBY, "jobs\\.ashbyhq\\.com/([A-Za-z0-9._%-]+)"));
+			new Finder(JobSourceType.ASHBY, "jobs\\.ashbyhq\\.com/([A-Za-z0-9._%-]+)"),
+			new Finder(JobSourceType.SMARTRECRUITERS, "api\\.smartrecruiters\\.com/v1/companies/([A-Za-z0-9_-]+)"),
+			new Finder(JobSourceType.SMARTRECRUITERS, "(?<![.\\w])(?:jobs|careers)\\.smartrecruiters\\.com/([A-Za-z0-9_-]+)"),
+			new Finder(JobSourceType.WORKABLE, "apply\\.workable\\.com/api/v\\d+/(?:widget/)?accounts/([A-Za-z0-9_-]+)"),
+			new Finder(JobSourceType.WORKABLE, "apply\\.workable\\.com/(?!api\\b|j\\b)([A-Za-z0-9_-]+)"),
+			new Finder(JobSourceType.RECRUITEE, "(?<![.\\w-])([a-z0-9][a-z0-9-]{0,62})\\.recruitee\\.com"),
+			new Finder(JobSourceType.PERSONIO, "(?<![.\\w-])([a-z0-9][a-z0-9-]{0,62})\\.jobs\\.personio\\.de"),
+			new Finder(JobSourceType.PERSONIO, "(?<![.\\w-])([a-z0-9][a-z0-9-]{0,62}\\.jobs\\.personio\\.com)"),
+			new Finder(JobSourceType.WORKDAY, "(?<![.\\w-])([a-z0-9-]+\\.wd\\d{1,3}\\.myworkdayjobs\\.com)/wday/cxs/[A-Za-z0-9_-]+/([A-Za-z0-9_-]+)"),
+			new Finder(JobSourceType.WORKDAY, "(?<![.\\w-])([a-z0-9-]+\\.wd\\d{1,3}\\.myworkdayjobs\\.com)/(?:[a-z]{2}-[A-Za-z]{2}/)?(?!wday\\b)([A-Za-z0-9_-]+)"));
 
+	/** Path parts and subdomains that are a provider's own pages, never a company's board. */
 	private static final Set<String> NOT_BOARDS = Set.of("embed", "v1", "api", "static", "assets", "favicon.ico",
-			"robots.txt", "sitemap.xml");
+			"robots.txt", "sitemap.xml", "j", "www", "app", "apps", "help", "support", "docs", "blog", "login", "signin",
+			"signup", "careers", "jobs", "cdn", "status", "developers", "wday", "oneclick-ui", "sr-jobs", "en-us");
 
 	private AtsLinks() {
 	}
@@ -42,15 +53,47 @@ public final class AtsLinks {
 			while (matcher.find()) {
 				String id = java.net.URLDecoder.decode(matcher.group(1), java.nio.charset.StandardCharsets.UTF_8)
 						.replaceAll("[._-]+$", "");
-				if (!id.isEmpty() && !NOT_BOARDS.contains(id.toLowerCase(Locale.ROOT))) found.add(new Board(finder.provider(), id));
+				String lower = id.toLowerCase(Locale.ROOT);
+				if (id.isEmpty() || NOT_BOARDS.contains(lower)) continue;
+				if (matcher.groupCount() > 1) {
+					// Workday sites are often called Careers or Jobs; only Workday's own paths and locales are skipped.
+					String site = matcher.group(2);
+					if (site.matches("(?i)wday|[a-z]{2}-[a-z]{2}|[a-z]{2}")) continue;
+					id = lower + "/" + site;
+				}
+				else if (finder.lowerCase()) {
+					id = lower;
+				}
+				found.add(new Board(finder.provider(), id));
 			}
 		}
 		return new ArrayList<>(found);
 	}
 
+	/** The public page of a board, for operators and for a source's careers link. */
+	public static String boardPage(JobSourceType provider, String boardId) {
+		String id = boardId == null ? "" : boardId.strip();
+		return switch (provider) {
+			case GREENHOUSE -> "https://job-boards.greenhouse.io/" + id;
+			case LEVER -> "https://jobs.lever.co/" + id;
+			case ASHBY -> "https://jobs.ashbyhq.com/" + id;
+			case SMARTRECRUITERS -> "https://careers.smartrecruiters.com/" + id;
+			case WORKABLE -> "https://apply.workable.com/" + id + "/";
+			case RECRUITEE -> "https://" + id + ".recruitee.com/";
+			case PERSONIO -> id.contains(".") ? "https://" + id + "/" : "https://" + id + ".jobs.personio.de/";
+			case WORKDAY -> "https://" + id;
+			default -> null;
+		};
+	}
+
 	private record Finder(JobSourceType provider, Pattern pattern) {
 		Finder(JobSourceType provider, String regex) {
 			this(provider, Pattern.compile(regex, Pattern.CASE_INSENSITIVE));
+		}
+
+		/** Hosts are case-insensitive, so boards named by a subdomain are kept in lower case. */
+		boolean lowerCase() {
+			return provider == JobSourceType.RECRUITEE || provider == JobSourceType.PERSONIO;
 		}
 	}
 }

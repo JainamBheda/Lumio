@@ -20,6 +20,8 @@ export type MatchCard = {
   score: number | null; label: MatchLabel | null; eligibility: string; signals: Signals;
   matchedSkills: string[]; missingSkills: string[]; explanation: string | null;
   source: string; sourceUrl: string; applyUrl: string; lastVerifiedAt: string;
+  /** The employer, and whether its logo (read from its own site) is available. */
+  companyId?: string; companyLogo?: boolean;
 };
 export type MatchCounts = { matches: number; saved: number; hidden: number };
 export type MatchStatus = { hasSkills: boolean; hasTargetTitles: boolean; scoreVersion: string };

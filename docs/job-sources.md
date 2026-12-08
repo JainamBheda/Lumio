@@ -6,6 +6,8 @@ The machine-readable registry is `backend/src/main/resources/job-source-registry
 
 **Approval by provider (decided 2026-12-06).** The founder chose to approve Greenhouse, Lever, Ashby, Jobicy and Remote OK as whole providers, through `LUMIO_JOB_APPROVED_PROVIDERS=GREENHOUSE,LEVER,ASHBY,JOBICY,REMOTE_OK` in their local `.env`. The setting is empty in `.env.example`, so any other deployment approves nothing until its operator sets it. The open questions in the policy review record below still stand; get legal advice before a public launch.
 
+The providers added on 2026-12-08 (SmartRecruiters, Workable, Recruitee, Personio, Workday, Adzuna, Jooble) are **not** in that setting: every source of theirs starts pending and needs a person's approval, or the founder adding the provider to the setting. Note that the setting also approves the boards the board search (below) adds for that provider.
+
 ## Using a source
 
 Nobody has to open Admin for listings to appear:
@@ -72,7 +74,7 @@ Jobicy's general terms (section 4.6) say site material may not be redistributed 
 
 On `/admin`, **Find job boards from a careers page** takes a company's careers page address and stores nothing:
 
-1. It reads the page (see the rules below) and looks for Greenhouse, Lever and Ashby boards in its address, links, embeds and API calls (`jobs.lever.co/<board>`, `boards.greenhouse.io/embed/job_board?for=<board>`, `jobs.ashbyhq.com/<board>` and similar). Up to five boards are each read once through the normal adapter to show how many postings they hold.
+1. It reads the page (see the rules below) and looks for boards in its address, links, embeds and API calls: Greenhouse, Lever and Ashby (`jobs.lever.co/<board>`, `boards.greenhouse.io/embed/job_board?for=<board>`, `jobs.ashbyhq.com/<board>` and similar), and since 2026-12-08 SmartRecruiters (`jobs.smartrecruiters.com/<Company>`), Workable (`apply.workable.com/<account>`), Recruitee (`<company>.recruitee.com`), Personio (`<company>.jobs.personio.de` or `.com`) and Workday (`<tenant>.wd<n>.myworkdayjobs.com/<site>`). Up to five boards are each read once through the normal adapter to show how many postings they hold, and how many are in India or open to India.
 2. If no board is linked, it tries the page itself as a **Company careers page** source.
 3. **Add as source** creates the source pending policy review, like any other.
 
@@ -94,6 +96,45 @@ Rules for every page request (careers pages and discovery, not the provider APIs
 ### Pages built with JavaScript
 
 When `LUMIO_CRAWLER_URL` points at the render worker in `crawler/` (see its README), a careers page whose plain HTML has neither postings nor job links is opened in headless Chromium and parsed again; so is a linked job page without postings, at most 10 renders per sync. Discovery renders a page when its HTML names no board, and also searches the addresses the page requested while loading. robots.txt is checked for the requested page and again for the page the browser ended on. Without the worker these pages fail with `NO_STRUCTURED_JOBS` as before.
+
+## More applicant tracking systems (added 2026-12-08)
+
+Each reads one employer's public board, with no key. Pages and APIs on the employer's or platform's own host are read only where robots.txt allows (the same rules as careers pages, product token `LumioJobDiscovery`). Imported boards keep only listings in India or remote and open to India, like the others. Checked on 2026-12-08.
+
+| Platform | Board identifier | Read from | What it gives | Notes |
+| --- | --- | --- | --- | --- |
+| SmartRecruiters | Company id, as in `jobs.smartrecruiters.com/Acme` | Posting API `api.smartrecruiters.com/v1/companies/{id}/postings`, then one request per posting for its description (only India postings for India-only sources; at most 300 a sync, more fails the run) | Title, location, remote flag, type, date, description, apply link | **Reads nothing today.** On 2026-12-08 `api.smartrecruiters.com/robots.txt` allowed only LinkedIn's crawler, so the adapter stops with `ROBOTS_DISALLOWED`. It starts working if that file changes. |
+| Workable | Account, as in `apply.workable.com/acme` | The jobs widget JSON careers pages embed, `apply.workable.com/api/v1/widget/accounts/{account}?details=true` | Every published job with its description in one request | An embed endpoint rather than a documented partner API. |
+| Recruitee | Subdomain, as in `acme.recruitee.com` | Recruitee's public Careers Site API `{company}.recruitee.com/api/offers/` | Every published offer with description, pay range as stated, closing date | Dotted or invalid subdomains are refused. |
+| Personio | Subdomain (`acme` → `acme.jobs.personio.de`) or the full `….jobs.personio.com` host | The XML feed every Personio careers site publishes, `/xml?language=en` | Title, office, schedule, sections of the description | Not in Personio's developer docs (which cover only its authenticated API). The sample site's robots.txt allowed everything. The XML is parsed with document types and external entities refused. An apply link off the site is replaced with the site's own job page. |
+| Workday (unofficial) | Host and site, as in `acme.wd3.myworkdayjobs.com/External` | The JSON the career site's own pages load, `/wday/cxs/{tenant}/{site}/jobs` (POST, 20 at a time), then one request per job (at most 300 a sync, more fails the run) | Title, locations, type, date, description | **Not a published API.** The founder approved using it on 2026-12-08. It can change without notice, and Workday's [site terms](https://www.workday.com/en-us/legal/site-terms.html) for its own sites forbid scraping; each employer's career site may add its own terms. Check them in the policy review. |
+
+All five sit with Greenhouse, Lever and Ashby in the admin form, discovery and board search. None is in `LUMIO_JOB_APPROVED_PROVIDERS`.
+
+## Search feeds that need keys (added 2026-12-08)
+
+These are off until the founder signs up, accepts the provider's terms and sets the keys. Without keys a sync fails with `NOT_CONFIGURED` and nothing is fetched. A source's board identifier is a search: `all`, `keywords`, or `keywords@city`. Every listing is credited next to it ("Jobs by Adzuna", "via Jooble") with a followed link to the provider's own listing page, which is also where candidates apply.
+
+| Feed | Settings | Limits Lumio keeps to | Terms to accept first |
+| --- | --- | --- | --- |
+| Adzuna | `LUMIO_ADZUNA_APP_ID`, `LUMIO_ADZUNA_APP_KEY`, `LUMIO_ADZUNA_COUNTRY` (`in`) | Newest listings of the last 30 days, at most 10 pages a sync | Commercial use needs a licence from Adzuna; every listing must carry Adzuna attribution with a link. Adzuna returns only a description snippet. Its salary figures may be Adzuna's own estimates, so Lumio never shows them. That the API covers India (`in`) was not confirmed on 2026-12-08: check the country list when you sign up. |
+| Jooble | `LUMIO_JOOBLE_API_KEY` (keys are issued per country site) | 100 requests a day on the free plan, so a sync reads at most 3 pages; schedule Jooble sources hours apart | Republishing is restricted; read the agreement Jooble sends with the key. Jooble returns a snippet and a link to its own page. Pay is kept only as Jooble states it. |
+
+The keys are secrets: they go in `.env`, never in the repository. Logs redact `app_key`/`app_id` query values and the key in Jooble's path.
+
+**Careerjet was not built.** Its partner terms forbid keeping listings in a stored database (results must be fetched live per search) and expect each request to carry the end user's IP address and user agent. Lumio stores and scores listings ahead of time, so it can't meet either term.
+
+## Board search (Common Crawl, added 2026-12-08)
+
+`/admin` → **Find new employer boards** finds boards nobody has added yet. Only an administrator starts a run (`POST /api/v1/admin/job-sources/board-search`); there is no schedule. One run waits or runs at a time.
+
+1. It asks the newest [Common Crawl](https://commoncrawl.org) URL index (`index.commoncrawl.org`, public, no key) for captured addresses on the chosen platforms' board hosts, up to `LUMIO_BOARD_CRAWL_INDEX_RECORDS` records (3,000) per address pattern, with at least `LUMIO_BOARD_CRAWL_INDEX_INTERVAL_MS` (5 seconds) between index requests. The index is often slow or busy: a pattern it doesn't answer for is noted on the run and skipped, and if the list of indexes itself can't be read the run fails and nothing is added.
+2. It picks out board identifiers with the same rules as discovery and drops boards that are already sources or were checked within `LUMIO_BOARD_CRAWL_RECHECK_DAYS` (30).
+3. It reads up to `LUMIO_BOARD_CRAWL_MAX_CHECKS` boards (40) once through the normal adapter, with the usual per-host spacing and robots.txt rules.
+4. A board with at least one listing in India, or remote and open to India, is added as a **pending, India-only** source (up to `LUMIO_BOARD_CRAWL_MAX_ADDED`, 20). It is never synced until a person approves its policy review, or its provider is in `LUMIO_JOB_APPROVED_PROVIDERS`. The audit trail names the actor `system:board-crawl`.
+5. Optionally ("re-check failing sources"), enabled sources of the chosen platforms that failed three runs in a row with 404 or 410 are checked again (up to 50); a board that still answers 404 or 410 is disabled (`BOARD_GONE` in its history), one that answers again is left enabled (`BOARD_RECHECKED`).
+
+Every checked board is recorded with its outcome (added, already a source, no roles in India, no open roles, couldn't be read) and counts only, in `board_crawl_candidates`; the panel shows the latest runs and checks.
 
 ## Freshness and source health
 

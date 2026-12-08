@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.lumio.common.error.ApiException;
 import com.lumio.common.error.ErrorCodes;
 import com.lumio.common.security.AdminAuthorizationService;
+import com.lumio.jobs.api.BoardCrawlService;
 import com.lumio.jobs.api.BoardDiscoveryService;
 import com.lumio.jobs.api.IngestionOperations;
 import com.lumio.jobs.api.JobSourceOperationsService;
@@ -41,9 +42,12 @@ public class JobSourceAdminController {
 	private final IngestionOperations runs;
 	private final BoardDiscoveryService discovery;
 	private final JobSupplyOverviewService overview;
+	private final BoardCrawlService crawl;
 
 	public JobSourceAdminController(AdminAuthorizationService authorization, JobSourceOperationsService operations,
-			IngestionOperations runs, BoardDiscoveryService discovery, JobSupplyOverviewService overview) {
+			IngestionOperations runs, BoardDiscoveryService discovery, JobSupplyOverviewService overview,
+			BoardCrawlService crawl) {
+		this.crawl = crawl;
 		this.discovery = discovery;
 		this.overview = overview;
 		this.authorization = authorization;
@@ -85,6 +89,21 @@ public class JobSourceAdminController {
 	}
 
 	public record DiscoverRequest(String careersUrl) { }
+
+	/** Recent Common Crawl board searches, recently checked boards and the run limits. */
+	@GetMapping("/board-search")
+	public BoardCrawlService.Overview boardSearches(@AuthenticationPrincipal UserDetails user) {
+		admin(user);
+		return crawl.overview();
+	}
+
+	/** Starts a board search in the background; poll the overview for its outcome. */
+	@PostMapping("/board-search")
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	public BoardCrawlService.Run startBoardSearch(@AuthenticationPrincipal UserDetails user,
+			@RequestBody BoardCrawlService.StartRequest request) {
+		return crawl.start(admin(user), request);
+	}
 
 	@PostMapping("/import-registry")
 	public ImportResult importRegistry(@AuthenticationPrincipal UserDetails user) {

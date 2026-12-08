@@ -20,6 +20,7 @@ import com.lumio.common.matching.CandidateFacts;
 import com.lumio.common.matching.MatchAssessment;
 import com.lumio.common.matching.TitleAliases;
 import com.lumio.company.api.CompanyDirectoryService;
+import com.lumio.company.api.CompanyInfoService;
 import com.lumio.jobs.infrastructure.JobMatchRepository;
 import com.lumio.jobs.infrastructure.JobMatchRepository.Cursor;
 import com.lumio.jobs.infrastructure.JobMatchRepository.Filter;
@@ -48,10 +49,12 @@ public class MatchListService {
 	private final MatchService matching;
 	private final CompanyDirectoryService companies;
 	private final JobSourceRepository sources;
+	private final CompanyInfoService info;
 
 	public MatchListService(AccountIdentityService identity, JobMatchRepository matches, MatchRefreshService refresh,
 			MatchProfileService profiles, MatchService matching, CompanyDirectoryService companies,
-			JobSourceRepository sources) {
+			JobSourceRepository sources, CompanyInfoService info) {
+		this.info = info;
 		this.identity = identity;
 		this.matches = matches;
 		this.refresh = refresh;
@@ -69,7 +72,7 @@ public class MatchListService {
 			String employmentType, String level, Instant postedAt, String status, boolean saved, boolean hidden,
 			Integer score, String label, String eligibility, MatchAssessment.Signals signals, List<String> matchedSkills,
 			List<String> missingSkills, String explanation, String source, String sourceUrl, String applyUrl,
-			Instant lastVerifiedAt) { }
+			Instant lastVerifiedAt, UUID companyId, boolean companyLogo) { }
 
 	/** Listings in each tab with the current filters. */
 	public record Counts(long matches, long saved, long hidden) { }
@@ -98,10 +101,12 @@ public class MatchListService {
 				tab != Tab.MATCHES && MatchRefreshService.needsText(facts));
 		boolean more = rows.size() > limit;
 		List<Listed> page = more ? rows.subList(0, limit) : rows;
-		Map<UUID, String> names = companies.names(page.stream().map(Listed::companyId).collect(Collectors.toSet()));
+		Set<UUID> companyIds = page.stream().map(Listed::companyId).collect(Collectors.toSet());
+		Map<UUID, String> names = companies.names(companyIds);
+		Set<UUID> logos = info.withLogo(companyIds);
 		Map<UUID, String> providers = sources.findAllById(page.stream().map(Listed::sourceId).collect(Collectors.toSet()))
 				.stream().collect(Collectors.toMap(JobSourceEntity::id, source -> source.provider().name()));
-		List<MatchCard> cards = page.stream().map(row -> card(row, tab, facts, names, providers)).toList();
+		List<MatchCard> cards = page.stream().map(row -> card(row, tab, facts, names, providers, logos)).toList();
 		String next = more ? encode(page.get(page.size() - 1), tab, order) : null;
 		Counts counts = new Counts(matches.count(user, Tab.MATCHES, filter), matches.count(user, Tab.SAVED, filter),
 				matches.count(user, Tab.HIDDEN, filter));
@@ -135,7 +140,7 @@ public class MatchListService {
 	}
 
 	private MatchCard card(Listed row, Tab tab, CandidateFacts facts, Map<UUID, String> names,
-			Map<UUID, String> providers) {
+			Map<UUID, String> providers, Set<UUID> logos) {
 		Integer score = row.score();
 		String label = row.label();
 		String eligibility = row.eligibility();
@@ -167,7 +172,7 @@ public class MatchListService {
 				row.saved(), tab == Tab.HIDDEN, score, label, eligibility,
 				signals == null ? MatchAssessment.Signals.unknown() : signals, matched, missing, explanation,
 				providers.getOrDefault(row.sourceId(), "Unknown source"), row.sourceUrl(), row.applyUrl(),
-				row.lastVerifiedAt());
+				row.lastVerifiedAt(), row.companyId(), logos.contains(row.companyId()));
 	}
 
 	private static Filter filter(Query query) {

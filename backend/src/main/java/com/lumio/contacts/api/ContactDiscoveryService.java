@@ -32,10 +32,12 @@ import com.lumio.contacts.domain.ContactRanking;
 import com.lumio.contacts.domain.ContactRanking.Flag;
 import com.lumio.contacts.domain.ContactSource;
 import com.lumio.contacts.domain.ContactType;
+import com.lumio.contacts.domain.EmailFinder;
 import com.lumio.contacts.domain.EmailRules;
 import com.lumio.contacts.domain.FoundAddress;
 import com.lumio.contacts.domain.JobPostContactExtractor;
 import com.lumio.contacts.domain.MailDomainChecker;
+import com.lumio.contacts.domain.SiteContactExtractor;
 import com.lumio.contacts.domain.SiteReader;
 import com.lumio.contacts.domain.SiteWalk;
 import com.lumio.contacts.infrastructure.ContactStore;
@@ -72,7 +74,8 @@ public class ContactDiscoveryService {
 	private static final Duration MAIL_DOMAIN_FRESH = Duration.ofDays(7);
 	private static final Duration FAILED_SITE_RETRY = Duration.ofDays(1);
 	private static final int OTHERS_SHOWN = 5;
-	private static final List<String> STEP_ORDER = List.of("DOMAIN", "CACHE", "JOB_POST", "COMPANY_SITE", "CHECKS", "CHOICE");
+	private static final List<String> STEP_ORDER = List.of("DOMAIN", "CACHE", "JOB_POST", "COMPANY_SITE", "FINDER", "CHECKS",
+			"CHOICE");
 
 	public enum Trigger {
 		ADMIN, TASK
@@ -119,13 +122,22 @@ public class ContactDiscoveryService {
 	private final int sitePages;
 	private final Duration siteFresh;
 	private final Duration siteEmpty;
+	private final List<EmailFinder> finders;
+	private final boolean finderEnabled;
+	private final int finderMaxLeads;
 
 	public ContactDiscoveryService(ContactStore store, JobPostingFacts postings, CompanyDomainService domains,
 			PublicHiringContactService operators, SiteReader site, MailDomainChecker mail, TaskQueue tasks,
 			PlatformTransactionManager transactionManager, ObjectMapper mapper,
 			@Value("${lumio.contacts.site-pages:6}") int sitePages,
 			@Value("${lumio.contacts.site-fresh-days:90}") int siteFreshDays,
-			@Value("${lumio.contacts.site-empty-days:30}") int siteEmptyDays) {
+			@Value("${lumio.contacts.site-empty-days:30}") int siteEmptyDays,
+			org.springframework.beans.factory.ObjectProvider<EmailFinder> finders,
+			@Value("${lumio.contacts.finder.enabled:false}") boolean finderEnabled,
+			@Value("${lumio.contacts.finder.max-leads:5}") int finderMaxLeads) {
+		this.finders = finders.orderedStream().toList();
+		this.finderEnabled = finderEnabled;
+		this.finderMaxLeads = Math.max(1, Math.min(10, finderMaxLeads));
 		this.store = store;
 		this.postings = postings;
 		this.domains = domains;
@@ -229,10 +241,16 @@ public class ContactDiscoveryService {
 			steps.add(step("COMPANY_SITE", outcome, kept, walk.detail(), at));
 		}
 
-		// 4. Checks made while saving.
+		// 4. An address finder provider, when one is enabled: only addresses the employer's own page shows are kept.
+		at = System.nanoTime();
+		ranked = rank(store.visible(companyId, posting.ownerUserId()), posting.jobId());
+		leading = ranked.isEmpty() ? null : candidate(ranked.get(0), posting.jobId());
+		steps.add(finder(posting, company.name(), domain, leading, checks, at));
+
+		// 5. Checks made while saving.
 		steps.add(new Step("CHECKS", "DONE", checks.lookedUp, checks.detail(), checks.nanos / 1_000_000));
 
-		// 5. The suggestion.
+		// 6. The suggestion.
 		at = System.nanoTime();
 		ranked = rank(store.visible(companyId, posting.ownerUserId()), posting.jobId());
 		StoredContact best = ranked.isEmpty() ? null : ranked.get(0);
@@ -289,6 +307,111 @@ public class ContactDiscoveryService {
 		}
 		domains.setByOperator(companyId, domain);
 		return domains.get(companyId).orElseThrow();
+	}
+
+	/**
+	 * Asks the first enabled provider with quota left for the employer's addresses, then keeps only those Lumio finds
+	 * itself on the page the provider names, on the employer's own domain. The trace names the provider and counts;
+	 * it never holds an address.
+	 */
+	private Step finder(Posting posting, String companyName, String domain, ContactRanking.Candidate leading, Checks checks,
+			long at) {
+		if (!finderEnabled || finders.isEmpty()) return step("FINDER", "SKIPPED", 0, "No address finder provider is enabled.", at);
+		if (ContactRanking.enough(leading)) return step("FINDER", "SKIPPED", 0, "A hiring contact is already known.", at);
+		if (domain == null) return step("FINDER", "SKIPPED", 0, "The employer's domain isn't known.", at);
+		if (posting.privateListing()) return step("FINDER", "SKIPPED", 0, "Not used for privately saved listings.", at);
+		Optional<Instant> asked = store.finderCheckedAt(posting.companyId());
+		if (asked.isPresent() && asked.get().isAfter(Instant.now().minus(siteEmpty))) {
+			long days = Duration.between(asked.get(), Instant.now()).toDays();
+			return step("FINDER", "SKIPPED", 0, "Asked " + (days == 0 ? "today" : days + (days == 1 ? " day" : " days") + " ago")
+					+ "; not asked again yet.", at);
+		}
+		List<String> notes = new ArrayList<>();
+		for (EmailFinder provider : finders) {
+			if (!store.useFinderCall(provider.name(), provider.monthlyQuota())) {
+				notes.add(provider.name() + ": monthly quota used");
+				continue;
+			}
+			List<EmailFinder.Lead> leads;
+			try {
+				leads = provider.find(domain, companyName);
+			}
+			catch (RuntimeException exception) {
+				store.saveFinderCheck(posting.companyId(), provider.name(), "FAILED");
+				notes.add(provider.name() + ": no answer (" + exception.getClass().getSimpleName() + ")");
+				continue;
+			}
+			FinderCheck check = confirm(leads == null ? List.of() : leads, domain, provider.name());
+			Set<String> kept = save(check.confirmed(), ContactSource.COMPANY_SITE, posting, domain, checks);
+			store.saveFinderCheck(posting.companyId(), provider.name(), kept.isEmpty() ? "NONE" : "FOUND");
+			String detail = provider.name() + ": " + check.suggested() + " suggested, " + kept.size()
+					+ " shown on the employer's own pages and kept" + check.rejections()
+					+ (notes.isEmpty() ? "" : "; " + String.join("; ", notes)) + ".";
+			return step("FINDER", kept.isEmpty() ? "NONE" : "FOUND", kept.size(), detail, at);
+		}
+		return step("FINDER", "SKIPPED", 0, String.join("; ", notes) + ".", at);
+	}
+
+	/** What a provider suggested and what survived Lumio reading the named pages itself. */
+	private record FinderCheck(int suggested, List<FoundAddress> confirmed, int offSite, int unreadable, int notShown,
+			int invalid) {
+
+		String rejections() {
+			List<String> parts = new ArrayList<>();
+			if (offSite > 0) parts.add(offSite + " without a page on the employer's own site");
+			if (unreadable > 0) parts.add(unreadable + " on a page Lumio couldn't read");
+			if (notShown > 0) parts.add(notShown + " not shown on the named page");
+			if (invalid > 0) parts.add(invalid + " not a usable address");
+			return parts.isEmpty() ? "" : "; left out: " + String.join(", ", parts);
+		}
+	}
+
+	private FinderCheck confirm(List<EmailFinder.Lead> leads, String domain, String providerName) {
+		Map<String, FoundAddress> confirmed = new LinkedHashMap<>();
+		Map<String, SiteReader.Page> pages = new HashMap<>();
+		int offSite = 0;
+		int unreadable = 0;
+		int notShown = 0;
+		int invalid = 0;
+		for (EmailFinder.Lead lead : leads.stream().limit(finderMaxLeads).toList()) {
+			Optional<String> email = EmailRules.normalize(lead.email());
+			if (email.isEmpty()) {
+				invalid++;
+				continue;
+			}
+			java.net.URI uri;
+			try {
+				uri = java.net.URI.create(lead.sourceUrl() == null ? "" : lead.sourceUrl().strip());
+			}
+			catch (IllegalArgumentException exception) {
+				offSite++;
+				continue;
+			}
+			String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+			if (!List.of("http", "https").contains(scheme) || !CompanyDomains.sameSite(uri.getHost(), domain)) {
+				offSite++;
+				continue;
+			}
+			SiteReader.Page page = pages.computeIfAbsent(uri.toString(), key -> site.read(uri));
+			if (!page.ok() || !CompanyDomains.sameSite(page.uri().getHost(), domain)) {
+				unreadable++;
+				continue;
+			}
+			Optional<FoundAddress> shown = SiteContactExtractor.extract(page.html(), page.uri()).addresses().stream()
+					.filter(address -> address.email().equals(email.get())).findFirst();
+			if (shown.isEmpty()) {
+				notShown++;
+				continue;
+			}
+			// What the page shows is kept, never the provider's name or role for the address.
+			FoundAddress found = shown.get();
+			String evidence = clip("Suggested by " + providerName + "; shown on this page"
+					+ (found.evidence() == null || found.evidence().isBlank() ? "." : ": " + found.evidence()), 300);
+			confirmed.putIfAbsent(email.get(), new FoundAddress(found.email(), found.name(), found.role(), found.type(),
+					evidence, found.sourceUrl(), found.how()));
+		}
+		return new FinderCheck(Math.min(leads.size(), finderMaxLeads), List.copyOf(confirmed.values()), offSite, unreadable,
+				notShown, invalid);
 	}
 
 	private int mirrorOperatorContacts(UUID companyId, String domain, Checks checks) {

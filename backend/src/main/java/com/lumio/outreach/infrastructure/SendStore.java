@@ -67,10 +67,10 @@ public class SendStore {
 		jdbc.update("UPDATE email_send_queues SET next_at = ?, updated_at = now() WHERE user_id = ?", ts(at), userId);
 	}
 
-	/** Waiting sends, oldest first. */
+	/** Waiting sends, oldest first; those chosen together go in the order they were chosen. */
 	public List<Send> queued(UUID userId) {
 		return jdbc.query("SELECT " + SEND_COLUMNS + " FROM email_sends WHERE user_id = ? AND status = 'QUEUED' "
-				+ "ORDER BY queued_at, id", SendStore::send, userId);
+				+ "ORDER BY queued_at, seq", SendStore::send, userId);
 	}
 
 	public int queuedCount(UUID userId) {

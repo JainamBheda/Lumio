@@ -81,6 +81,16 @@ class PiiRedactorTest {
 	}
 
 	@Test
+	void redactsJobFeedKeysInAddresses() {
+		assertThat(PiiRedactor.redact("GET https://api.adzuna.com/v1/api/jobs/in/search/1?app_id=a1b2c3&app_key=0123abcdef&what=java"))
+				.isEqualTo("GET https://api.adzuna.com/v1/api/jobs/in/search/1?app_id=[REDACTED]&app_key=[REDACTED]&what=java");
+		assertThat(PiiRedactor.redact("POST https://jooble.org/api/1a2b3c4d-5e6f-7a8b-9c0d-0123456789ab failed"))
+				.isEqualTo("POST https://jooble.org/api/[REDACTED] failed");
+		// Other APIs' paths stay readable.
+		assertThat(PiiRedactor.redact("GET https://example.com/api/v1/jobs")).isEqualTo("GET https://example.com/api/v1/jobs");
+	}
+
+	@Test
 	void neutralizesControlCharacters() {
 		assertThat(PiiRedactor.redact("line one\nline two\r")).isEqualTo("line one line two ");
 	}

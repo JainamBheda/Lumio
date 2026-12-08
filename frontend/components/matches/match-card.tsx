@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { BookmarkIcon, CheckIcon, EyeIcon, EyeOffIcon, ExternalLinkIcon } from "lucide-react";
 
+import { CompanyLogo } from "@/components/app/company-logo";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { attribution, freshness } from "@/lib/job-search";
 import { eligibilityLabel } from "@/lib/match-labels";
 import {
-  labelText, metaLine, monogram, postedAgo, signalTone, skillChips, type MatchCard as Card, type MatchChange, type Tone,
+  labelText, metaLine, postedAgo, signalTone, skillChips, type MatchCard as Card, type MatchChange, type Tone,
 } from "@/lib/matches-api";
 import { cn } from "@/lib/utils";
 
@@ -51,9 +52,7 @@ export function MatchCard({ card, selectable, selected, onSelect, onChange, pend
           <Checkbox className="mt-3" checked={selected} onCheckedChange={(value) => onSelect(value === true)}
             aria-label={`Select ${card.title} at ${card.company}`} />
         ) : null}
-        <div className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-brand/10 text-sm font-semibold text-brand" aria-hidden="true">
-          {monogram(card.company)}
-        </div>
+        <CompanyLogo company={card.company} companyId={card.companyId} hasLogo={card.companyLogo} />
         <div className="min-w-0 flex-1 space-y-1">
           <h2 id={`match-${card.id}`} className="font-semibold leading-snug">
             <Link className="hover:underline" href={`/jobs/${card.id}`}>{card.title}</Link>

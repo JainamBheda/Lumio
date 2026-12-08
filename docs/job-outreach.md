@@ -14,7 +14,7 @@ behind it.
 | 3 | Published contacts only, suppression list, recipient opt-out page | Built |
 | 4 | Batch drafting with styles, grounding, live progress, credit commit on ready | Built |
 | 5 | Gmail connection (`gmail.send` only), throttled send queue | Built |
-| 6 | More sources and providers, each confirmed with the founder first | Planned |
+| 6 | More job sources and board search, employer logos and Wikidata facts, an address-finder interface (no provider), the Outreach operations panel, a load smoke check | Built |
 
 ## Founder decisions
 
@@ -541,6 +541,80 @@ to pick the cheapest model that passes:
 ./mvnw test -Dtest=OutreachEvalTest -Dlumio.eval=true -Dlumio.eval.input-cost=0.15 -Dlumio.eval.output-cost=0.60
 ```
 
+## Scale-up (phase 6)
+
+Chosen by the founder on 2026-12-08: more applicant tracking systems and board search, the operations panel and
+company details, the two keyed search feeds, Workday (unofficial), and the address-finder interface with no provider
+switched on.
+
+### More listings
+
+- **Adapters** for SmartRecruiters, Workable, Recruitee, Personio, Workday (unofficial, approved by the founder),
+  Adzuna and Jooble. Careerjet was not built: its terms forbid storing listings. Details, limits and the terms read
+  are in [job-sources.md](job-sources.md). Every new provider starts with its sources pending review.
+- **Board search** over the Common Crawl index finds boards of those platforms, checks a capped number and adds the
+  ones with roles in India as pending, India-only sources. Only an administrator starts it. See job-sources.md.
+- SmartRecruiters' API robots.txt allowed only LinkedIn's crawler on 2026-12-08, so that adapter reads nothing for
+  now. Adzuna and Jooble need the founder's keys and their terms accepted.
+- Adzuna and Jooble listings are credited next to the listing ("Jobs by Adzuna", "via Jooble") with a link back,
+  like Jobicy and Remote OK. Adzuna's salary figures can be its own estimates, so they are never shown.
+
+### Employer logo and facts
+
+`COMPANY_INFO` tasks (`jobs/infrastructure/CompanyInfoTask`) run when `LUMIO_COMPANY_INFO_ENABLED=true`. Every hour
+(`LUMIO_COMPANY_INFO_SWEEP_DELAY_MS`) up to `LUMIO_COMPANY_INFO_BATCH` employers with open public listings and a known
+domain, not looked up within `LUMIO_COMPANY_INFO_REFRESH_DAYS`, are queued, one at a time.
+
+- **Logo.** Read from the employer's own site only: the icons its home page declares (apple-touch-icon first, then the
+  largest), else `/favicon.ico`. Every hop must stay on that site and pass robots.txt and the usual address checks.
+  Only PNG, JPEG, GIF, WebP and ICO up to 256 KB, recognised by their bytes, are kept; SVG never is. Lumio serves it
+  from `company_logos` at `GET /api/v1/companies/{id}/logo` (signed-in users, ETag, one day private cache, `nosniff`,
+  a sandboxing CSP), so a candidate's browser never contacts the employer's site.
+- **Headquarters and size** from [Wikidata](https://www.wikidata.org) (CC0), matched only by the official website
+  property (P856) equal to the employer's own domain. Several matching items, or none, store nothing. Size is the
+  employee count (P1128) with the date Wikidata gives for it, else a count only when every undated value agrees.
+  Wikidata asks automated clients for a contact, so lookups run only when `LUMIO_COMPANY_INFO_CONTACT` is set (a
+  project page or project address, never a personal one); the User-Agent is `LumioCompanyInfo/1.0 (<contact>)`.
+- **Never guessed.** A website on a job platform, social network or site builder (`CompanyInfoService.SHARED_HOSTS`)
+  is not the employer's own, so it is never used for either. A failed lookup keeps the earlier facts; a lookup that
+  no longer matches one item clears them.
+- **UI.** Match cards and the job page show the logo, with initials when there is none. The job page's employer card
+  shows the website, headquarters and size with "from Wikidata, matched by the employer's website" and a link to the
+  item, and says when nothing is known.
+
+### Address finder (interface only)
+
+`contacts/domain/EmailFinder` is the hook for a paid address-finding service. **No provider is built or switched on**;
+adding one needs the founder's approval of its terms and a bean implementing the interface. With
+`LUMIO_CONTACTS_FINDER_ENABLED=true` and a provider present, the contact search runs a `FINDER` step after the
+employer's site and before the checks:
+
+- It runs only for public listings whose employer has a known domain and no hiring contact yet, and asks about one
+  employer at most once a month (`email_finder_checks`). Each provider's monthly quota (`monthlyQuota()`) is counted
+  atomically in `email_finder_usage`; at the quota it isn't called.
+- A suggestion is kept only when it names a page on the employer's own site and Lumio reads that page itself and
+  finds the address shown there. What the page shows is stored (as a `COMPANY_SITE` contact, "Published by
+  employer"), never the provider's name or title for the address. At most `LUMIO_CONTACTS_FINDER_MAX_LEADS` (5)
+  suggestions are looked at. The step's detail counts what was left out and why, without addresses.
+- So the published-only rule holds: a finder can only point Lumio at a page, and nothing it can't confirm is used.
+- A later site walk can drop a finder-confirmed address if the walk doesn't reach that page; it comes back the next
+  month the finder is asked.
+
+### Outreach operations panel
+
+`GET /api/v1/admin/outreach/operations?days=7|30|90` (admin only) and the panel on `/admin` show, for the window:
+contact-search runs and each step's hit rate (including `FINDER`); drafts by status, ready drafts by how they were
+written, and request-to-ready time (median and 95th percentile, leaving out drafts that waited for the candidate);
+why drafts stopped; AI calls, tokens (cached included), estimated cost, tokens per call and cost per ready draft;
+credits spent, refunded, granted and held; sends by status, send problems and paused queues. Counts and codes only.
+
+### Load smoke
+
+`scripts/load-smoke.mjs` signs in with a test account and sends GET requests to the main read paths (search, Apply
+Jobs tabs, applications, credits, drafts), then prints p50 and p95 per path. It now exits 1 when a path's p95 is over
+`LUMIO_P95_TARGET_MS` (300) or more than `LUMIO_MAX_ERROR_RATE` (1%) of its requests fail. `--self-test` checks the
+script against a local mock with no backend. Run it against a local or staging stack, never production.
+
 ## Credits
 
 The `credits` module holds the ledger.
@@ -604,6 +678,11 @@ UI:
 | `email_sends` | Each email the candidate sent or queued: the recipient's hash (no address), status, times and Gmail's message and thread ids, for the queue, the daily and per-address limits and the candidate's record | Account deletion. Removing the draft keeps the row without the link |
 | `email_send_queues` | Whether the candidate's queue is paused, why, and when the next email may go | Account deletion |
 | `outreach_drafts.sent_via`, `bounced_at` | How a draft was sent, and whether the candidate reported a bounce (bounce reports from different candidates decide suppression) | As the draft |
+| `email_sends.seq` | Keeps emails chosen in one click in the order they were chosen | As the send |
+| `company_logos` | The employer's icon from its own site, its hash and where it was read; no candidate data | Replaced on the next lookup, or deleted with the employer |
+| `companies.wikidata_id`, `hq_location`, `hq_country`, `employee_count`, `employee_count_as_of`, `info_checked_at` | Public employer facts from Wikidata and when they were looked up | Replaced or cleared on the next lookup |
+| `email_finder_usage`, `email_finder_checks` | Calls per provider per month, and when each employer was last asked and the outcome; no addresses | Kept for the quota record |
+| `board_crawl_runs`, `board_crawl_candidates` | Board searches (the administrator who started each, counts, notes) and each board checked, with counts only | Kept as an operations record |
 
 All candidate rows are deleted with the account (foreign-key cascade, plus an explicit delete of waiting tasks) and
 included in `GET /api/v1/account/export`. The transaction reasons are short fixed labels, never draft text.
@@ -641,6 +720,14 @@ included in `GET /api/v1/account/export`. The transaction reasons are short fixe
 | `LUMIO_SEND_RECIPIENT_LIMIT`, `LUMIO_SEND_RECIPIENT_WINDOW_DAYS` | 3, 7 | Emails to one address from all candidates per window |
 | `LUMIO_SEND_BOUNCE_REPORTS_TO_SUPPRESS` | 2 | Different candidates reporting a bounce before the address is suppressed for all |
 | `LUMIO_SEND_SWEEP_DELAY_MS` | 60000 | How often queues held by the daily limit are restarted |
+| `LUMIO_ADZUNA_APP_ID`, `LUMIO_ADZUNA_APP_KEY`, `LUMIO_ADZUNA_COUNTRY` | none, none, `in` | Adzuna search keys (secrets) and country |
+| `LUMIO_JOOBLE_API_KEY` | none | Jooble key (a secret) |
+| `LUMIO_BOARD_CRAWL_INDEX_RECORDS`, `_MAX_CHECKS`, `_MAX_ADDED`, `_RECHECK_DAYS`, `_INDEX_INTERVAL_MS` | 3000, 40, 20, 30, 5000 | Board search caps; see job-sources.md |
+| `LUMIO_COMPANY_INFO_ENABLED` | false | Look up employer logos and Wikidata facts |
+| `LUMIO_COMPANY_INFO_CONTACT` | none | Contact sent to Wikidata in the User-Agent; Wikidata isn't asked without it |
+| `LUMIO_COMPANY_INFO_REFRESH_DAYS`, `_BATCH`, `_SWEEP_DELAY_MS` | 30, 25, 3600000 | How often each employer is looked up again, how many are queued per sweep, and how often to sweep |
+| `LUMIO_CONTACTS_FINDER_ENABLED` | false | Run the address-finder step when a provider exists (none is built) |
+| `LUMIO_CONTACTS_FINDER_MAX_LEADS` | 5 | Most suggestions checked per employer |
 
 Changing a weight or label threshold triggers a full refresh for each candidate the next time they are scored.
 
@@ -672,11 +759,21 @@ Changing a weight or label threshold triggers a full refresh for each candidate 
     bounce reports, the daily limit, cancel, owner isolation, one-click unsubscribe without CSRF, and revocation on
     disconnect and account deletion.
   - `OutreachBatchIT` also checks that with sending switched off nothing can be sent.
-  - `IdentitySchemaMigrationIT`: V19 to V23 constraints.
+  - `ScaleUpIT` (one local stub for the Common Crawl index, a board and Wikidata): board search access, caps, outcomes,
+    pending India-only sources and their audit, no second check of a known board; re-checking failing boards; logo and
+    Wikidata facts on the job page with the right User-Agent; logo headers, ETag and sign-in; a job-platform website
+    ignored; the operations panel's access, window and figures.
+  - `ContactDiscoveryIT` also covers the address finder: only suggestions shown on the employer's own page are kept,
+    one ask per employer per month, and the monthly quota.
+  - `IdentitySchemaMigrationIT`: V19 to V24 constraints.
+- Phase 6 unit tests: `AtsAdapterTest` (each new adapter against a local server, robots.txt honoured, paging and
+  limits), `AtsLinksTest`, `CompanyInfoSourcesTest` (image type by bytes, icon choice, off-site redirects dropped, SVG
+  refused, the Wikidata query and its readings, the Common Crawl index client).
 - Outreach unit tests: `DraftLifecycleTest`, `DraftTextTest`, `ListingReaderTest`, `StyledTemplatesTest`,
   `GroundingTest`, `StyledDraftWriterTest`, `OutreachEvalTest`, `StreamingProviderTest` (Groq and Gemini
   streaming and cached tokens against a local server), `SendPolicyTest` and `OutgoingEmailTest`.
 - Gmail unit tests: `TokenCipherTest` (round trip, tampering, wrong account, key rotation) and `GmailGrantTest`
   (scope checks, ID token claims, PKCE per RFC 7636).
 - Frontend: `tests/credits-api.test.ts`, `tests/match-profile.test.ts`, `tests/matches-api.test.ts`,
-  `tests/contacts-api.test.ts`, `tests/outreach-api.test.ts` and `tests/gmail-api.test.ts`.
+  `tests/contacts-api.test.ts`, `tests/outreach-api.test.ts`, `tests/gmail-api.test.ts` and
+  `tests/operations.test.ts` (board search and operations figures, company facts, logo loading).

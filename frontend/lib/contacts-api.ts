@@ -121,6 +121,7 @@ export const STEP_TEXT: Record<string, string> = {
   CACHE: "Already known",
   JOB_POST: "The listing",
   COMPANY_SITE: "Employer's site",
+  FINDER: "Address finder service",
   CHECKS: "Checks",
   CHOICE: "Suggestion",
 };
