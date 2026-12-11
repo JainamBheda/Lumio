@@ -4,6 +4,7 @@ import { NotificationBell } from "@/components/app/notification-bell";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { CreditChip } from "@/components/app/credit-balance";
 import { MobileNav } from "@/components/app/mobile-nav";
 import { ThemeToggle } from "@/components/app/theme-toggle";
 import { SessionActions } from "@/components/auth/session-actions";
@@ -35,6 +36,7 @@ export function AppTopbar() {
       </div>
 
       <div className="ml-auto flex items-center gap-2">
+        <CreditChip className="lg:hidden" />
         <NotificationBell />
         <SessionActions variant="ghost" size="sm" />
         <ThemeToggle />

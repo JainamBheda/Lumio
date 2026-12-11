@@ -1,0 +1,143 @@
+"use client";
+
+import Link from "next/link";
+import { BookmarkIcon, CheckIcon, EyeIcon, EyeOffIcon, ExternalLinkIcon } from "lucide-react";
+
+import { CompanyLogo } from "@/components/app/company-logo";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { attribution, freshness } from "@/lib/job-search";
+import { eligibilityLabel } from "@/lib/match-labels";
+import {
+  labelText, metaLine, postedAgo, signalTone, skillChips, type MatchCard as Card, type MatchChange, type Tone,
+} from "@/lib/matches-api";
+import { cn } from "@/lib/utils";
+
+const SCORE_STYLES: Record<string, string> = {
+  STRONG: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+  GOOD: "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300",
+  FAIR: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+  NONE: "border-border bg-muted/40 text-muted-foreground",
+};
+const DOTS: Record<Tone, string> = {
+  good: "bg-emerald-500",
+  partial: "bg-amber-500",
+  weak: "bg-rose-500",
+  unknown: "bg-muted-foreground/40",
+};
+
+function Signal({ name, fit, detail }: { name: string; fit: string; detail: string }) {
+  return (
+    <li className="flex items-start gap-2 text-sm">
+      <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", DOTS[signalTone(fit)])} aria-hidden="true" />
+      <span><span className="font-medium">{name}:</span> <span className="text-muted-foreground">{detail}</span></span>
+    </li>
+  );
+}
+
+export function MatchCard({ card, selectable, selected, onSelect, onChange, pending }: {
+  card: Card; selectable: boolean; selected: boolean; pending: boolean;
+  onSelect: (selected: boolean) => void; onChange: (change: MatchChange) => void;
+}) {
+  const chips = skillChips(card.matchedSkills, card.missingSkills);
+  const state = freshness(card);
+  const credit = attribution(card);
+  const posted = postedAgo(card.postedAt);
+  const notEligible = card.eligibility === "NOT_ELIGIBLE";
+
+  return (
+    <article className="rounded-xl border bg-card p-4 shadow-xs sm:p-5" aria-labelledby={`match-${card.id}`}>
+      <div className="flex gap-3 sm:gap-4">
+        {selectable ? (
+          <Checkbox className="mt-3" checked={selected} onCheckedChange={(value) => onSelect(value === true)}
+            aria-label={`Select ${card.title} at ${card.company}`} />
+        ) : null}
+        <CompanyLogo company={card.company} companyId={card.companyId} hasLogo={card.companyLogo} />
+        <div className="min-w-0 flex-1 space-y-1">
+          <h2 id={`match-${card.id}`} className="font-semibold leading-snug">
+            <Link className="hover:underline" href={`/jobs/${card.id}`}>{card.title}</Link>
+          </h2>
+          <p className="text-sm">{card.company}</p>
+          <p className="text-xs text-muted-foreground">{[metaLine(card), posted].filter(Boolean).join(" · ")}</p>
+        </div>
+        <div className={cn("flex w-20 shrink-0 flex-col items-center justify-center rounded-lg border px-2 py-1.5 text-center sm:w-24", SCORE_STYLES[card.label ?? "NONE"])}>
+          <span className="text-xl font-semibold tabular-nums">{card.score === null ? "–" : `${card.score}%`}</span>
+          <span className="text-[11px] leading-tight font-medium">{card.score === null ? "Not enough data" : labelText(card.label)}</span>
+        </div>
+      </div>
+
+      <ul className="mt-4 space-y-1.5" aria-label="Why this matches">
+        <Signal name="Title" fit={card.signals.title.fit} detail={card.signals.title.detail} />
+        <Signal name="Experience" fit={card.signals.experience.fit} detail={card.signals.experience.detail} />
+        <Signal name="Skills" fit={card.signals.skills.fit} detail={card.signals.skills.detail} />
+      </ul>
+
+      {chips.shown.length > 0 ? (
+        <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Skills the listing names">
+          {chips.shown.map((chip) => (
+            <li key={chip.name} className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs",
+              chip.held ? "border-emerald-500/30 bg-emerald-500/10" : "text-muted-foreground")}>
+              {chip.held ? <CheckIcon className="size-3" aria-hidden="true" /> : null}
+              {chip.name}<span className="sr-only">{chip.held ? " (on your CV)" : " (not on your CV)"}</span>
+            </li>
+          ))}
+          {chips.more > 0 ? <li className="px-1 py-0.5 text-xs text-muted-foreground">+{chips.more} more</li> : null}
+        </ul>
+      ) : null}
+
+      {notEligible && card.explanation ? (
+        <p className="mt-3 rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+          {eligibilityLabel(card.eligibility)}: {card.explanation}
+        </p>
+      ) : null}
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-3">
+        <p className={cn("text-xs", state.reliable ? "text-muted-foreground" : "text-amber-700 dark:text-amber-300")}>
+          {state.label} · {credit.credit} · <a className="underline" href={credit.href} target="_blank" rel="noreferrer">{credit.linkLabel}</a>
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {card.hidden ? (
+            <Button size="sm" variant="outline" disabled={pending} onClick={() => onChange("unhide")} aria-label={`Show ${card.title} in Matches again`}>
+              <EyeIcon aria-hidden="true" />Unhide
+            </Button>
+          ) : (
+            <Button size="sm" variant="ghost" disabled={pending} onClick={() => onChange("hide")} aria-label={`Hide ${card.title}`}>
+              <EyeOffIcon aria-hidden="true" />Hide
+            </Button>
+          )}
+          <Button size="sm" variant={card.saved ? "secondary" : "outline"} disabled={pending || (card.status !== "ACTIVE" && !card.saved)}
+            onClick={() => onChange(card.saved ? "unsave" : "save")} aria-pressed={card.saved}
+            aria-label={`${card.saved ? "Remove saved" : "Save"} ${card.title}`}>
+            <BookmarkIcon aria-hidden="true" className={card.saved ? "fill-current" : undefined} />{card.saved ? "Saved" : "Save"}
+          </Button>
+          {card.status === "ACTIVE" ? (
+            <Button size="sm" asChild>
+              <a href={card.applyUrl} target="_blank" rel="noreferrer">Apply<ExternalLinkIcon aria-hidden="true" /></a>
+            </Button>
+          ) : null}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+export function MatchCardSkeleton() {
+  return (
+    <div className="rounded-xl border bg-card p-5" aria-hidden="true">
+      <div className="flex gap-4">
+        <div className="size-11 animate-pulse rounded-lg bg-muted" />
+        <div className="flex-1 space-y-2">
+          <div className="h-4 w-2/3 animate-pulse rounded bg-muted" />
+          <div className="h-3 w-1/3 animate-pulse rounded bg-muted" />
+          <div className="h-3 w-1/2 animate-pulse rounded bg-muted" />
+        </div>
+        <div className="h-14 w-20 animate-pulse rounded-lg bg-muted" />
+      </div>
+      <div className="mt-4 space-y-2">
+        <div className="h-3 w-3/4 animate-pulse rounded bg-muted" />
+        <div className="h-3 w-2/3 animate-pulse rounded bg-muted" />
+        <div className="h-3 w-1/2 animate-pulse rounded bg-muted" />
+      </div>
+    </div>
+  );
+}

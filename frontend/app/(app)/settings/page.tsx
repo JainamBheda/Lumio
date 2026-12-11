@@ -6,6 +6,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Suspense } from "react";
 
 import { AccountData } from "@/components/app/account-data";
+import { EmailStyleSettings } from "@/components/app/email-style-settings";
+import { GmailConnectionCard } from "@/components/app/gmail-connection-card";
+import { GmailNoticeFromSearchParams } from "@/components/app/gmail-notice-from-search-params";
+import { PlanCard } from "@/components/app/plan-card";
 import { ReminderSettings } from "@/components/app/reminder-settings";
 import { GoogleLinkCard } from "@/components/auth/google-link-card";
 import { OidcStatusFromSearchParams } from "@/components/auth/oidc-status-from-search-params";
@@ -16,7 +20,7 @@ export const metadata: Metadata = {
 };
 
 type SettingsPageProps = {
-  searchParams: Promise<{ oidc?: string | string[] }>;
+  searchParams: Promise<{ oidc?: string | string[]; gmail?: string | string[] }>;
 };
 
 export default function SettingsPage({ searchParams }: SettingsPageProps) {
@@ -25,11 +29,14 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
       <PageHeader
         eyebrow="Account"
         title="Settings"
-        description="Your profile, sign-in methods and reminders."
+        description="Your profile, plan and credits, email style, connected inbox, sign-in methods and reminders."
       />
 
       <Suspense fallback={null}>
         <OidcStatusFromSearchParams page="settings" searchParams={searchParams} />
+      </Suspense>
+      <Suspense fallback={null}>
+        <GmailNoticeFromSearchParams searchParams={searchParams} />
       </Suspense>
       <Card>
         <CardHeader>
@@ -42,6 +49,9 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
           </Button>
         </CardContent>
       </Card>
+      <PlanCard />
+      <EmailStyleSettings />
+      <GmailConnectionCard />
       <GoogleLinkCard />
       <ReminderSettings />
       <AccountData />

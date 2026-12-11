@@ -8,6 +8,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.Function;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -74,20 +76,36 @@ public class AiGateway {
 	 * records the outcome. A failed call still counts, because it may have cost money.
 	 */
 	public Result generate(UUID userId, String feature, String promptVersion, String systemPrompt, String userPrompt) {
+		return call(userId, feature, promptVersion, provider -> provider.complete(systemPrompt, userPrompt, MAX_OUTPUT_TOKENS));
+	}
+
+	/**
+	 * The same, for a plain-text reply streamed piece by piece to {@code delta}. Keep the start of the prompts the same
+	 * from call to call (instructions, then the candidate) and put what changes last: providers that cache prompts
+	 * reuse the shared start, and the cached part is recorded.
+	 */
+	public Result stream(UUID userId, String feature, String promptVersion, String systemPrompt, String userPrompt,
+			Consumer<String> delta) {
+		return call(userId, feature, promptVersion,
+				provider -> provider.stream(systemPrompt, userPrompt, MAX_OUTPUT_TOKENS, delta));
+	}
+
+	private Result call(UUID userId, String feature, String promptVersion, Function<TextProvider, TextProvider.Completion> work) {
 		TextProvider provider = active().orElseThrow(() -> new ApiException(503, ErrorCodes.UNEXPECTED_ERROR,
 				"AI is not available", "AI drafting is switched off."));
 		UUID usageId = UUID.randomUUID();
 		separately.executeWithoutResult(status -> reserve(usageId, userId, provider, feature, promptVersion));
 		try {
-			var completion = provider.complete(systemPrompt, userPrompt, MAX_OUTPUT_TOKENS);
+			var completion = work.apply(provider);
 			BigDecimal cost = inputCost.multiply(BigDecimal.valueOf(completion.inputTokens()))
 					.add(outputCost.multiply(BigDecimal.valueOf(completion.outputTokens())))
 					.divide(BigDecimal.valueOf(1_000_000), 6, RoundingMode.HALF_UP);
-			finish(usageId, "COMPLETED", completion.inputTokens(), completion.outputTokens(), cost);
+			finish(usageId, "COMPLETED", completion.inputTokens(), completion.outputTokens(),
+					Math.min(completion.cachedInputTokens(), completion.inputTokens()), cost);
 			return new Result(usageId, completion.text(), provider.model());
 		}
 		catch (RuntimeException exception) {
-			finish(usageId, "FAILED", 0, 0, BigDecimal.ZERO);
+			finish(usageId, "FAILED", 0, 0, 0, BigDecimal.ZERO);
 			throw new ApiException(503, ErrorCodes.UNEXPECTED_ERROR, "AI is not available",
 					"The AI provider could not complete the request.");
 		}
@@ -122,10 +140,10 @@ public class AiGateway {
 				provider.model(), feature, promptVersion, Timestamp.from(Instant.now()));
 	}
 
-	private void finish(UUID id, String status, int input, int output, BigDecimal cost) {
+	private void finish(UUID id, String status, int input, int output, int cached, BigDecimal cost) {
 		separately.executeWithoutResult(s -> jdbc.update(
-				"UPDATE ai_usage SET status=?, input_tokens=?, output_tokens=?, estimated_cost=? WHERE id=?",
-				status, Math.max(0, input), Math.max(0, output), cost, id));
+				"UPDATE ai_usage SET status=?, input_tokens=?, output_tokens=?, cached_input_tokens=?, estimated_cost=? WHERE id=?",
+				status, Math.max(0, input), Math.max(0, output), Math.max(0, cached), cost, id));
 	}
 
 	private long count(String sql, Object... arguments) {

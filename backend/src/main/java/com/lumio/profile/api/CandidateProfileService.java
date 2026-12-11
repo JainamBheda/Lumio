@@ -6,10 +6,12 @@ import java.util.UUID;
 
 import tools.jackson.databind.JsonNode;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.lumio.auth.api.AccountIdentityService;
+import com.lumio.common.events.CandidateFactsChanged;
 import com.lumio.profile.api.CandidateProfileRequests.SaveProfileRequest;
 import com.lumio.profile.api.CandidateProfileResponses.ProfileResponse;
 import com.lumio.profile.domain.CandidateProfile;
@@ -21,10 +23,13 @@ import com.lumio.profile.infrastructure.CandidateProfileRepository;
 public class CandidateProfileService {
 	private final AccountIdentityService accountIdentity;
 	private final CandidateProfileRepository profiles;
+	private final ApplicationEventPublisher events;
 
-	public CandidateProfileService(AccountIdentityService accountIdentity, CandidateProfileRepository profiles) {
+	public CandidateProfileService(AccountIdentityService accountIdentity, CandidateProfileRepository profiles,
+			ApplicationEventPublisher events) {
 		this.accountIdentity = accountIdentity;
 		this.profiles = profiles;
+		this.events = events;
 	}
 
 	@Transactional(readOnly = true)
@@ -41,7 +46,9 @@ public class CandidateProfileService {
 				clean(request.fieldOfStudy()), clean(request.institution()), clean(request.location()),
 				array(request.targetRoles()), array(request.employmentTypes()), request.experienceBand(),
 				array(request.preferredWorkModes()), request.savedStep());
-		return response(profiles.save(profile));
+		ProfileResponse saved = response(profiles.save(profile));
+		events.publishEvent(new CandidateFactsChanged(ownerId));
+		return saved;
 	}
 
 	/** Resume-module boundary used inside the resume confirmation transaction. */
@@ -50,6 +57,7 @@ public class CandidateProfileService {
 		CandidateProfileEntity profile = profiles.findById(ownerId).orElseGet(() -> new CandidateProfileEntity(ownerId));
 		profile.confirmResumeFacts(facts);
 		profiles.save(profile);
+		events.publishEvent(new CandidateFactsChanged(ownerId));
 	}
 
 	@Transactional(readOnly = true)

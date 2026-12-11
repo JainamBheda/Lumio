@@ -26,6 +26,12 @@ test("feed listings name the feed and link to its listing", () => {
   assert.equal(attribution({ source: "JOBICY", sourceUrl: "https://jobicy.com/jobs/1" }).credit, "via Jobicy");
   assert.equal(attribution({ source: "LEVER", sourceUrl: "https://jobs.lever.co/x/1" }).linkLabel, "View original listing");
   assert.equal(sourceLabel("SOMETHING_NEW"), "something_new");
+  // The keyed search feeds are credited too; company boards are not feeds.
+  assert.deepEqual(attribution({ source: "ADZUNA", sourceUrl: "https://www.adzuna.in/details/7" }),
+    { credit: "Jobs by Adzuna", linkLabel: "View on Adzuna", href: "https://www.adzuna.in/details/7" });
+  assert.equal(attribution({ source: "JOOBLE", sourceUrl: "https://jooble.org/desc/1" }).credit, "via Jooble");
+  assert.equal(attribution({ source: "WORKDAY", sourceUrl: "https://acme.wd3.myworkdayjobs.com/x" }).credit, "Workday");
+  assert.equal(sourceLabel("SMARTRECRUITERS"), "SmartRecruiters");
 });
 
 test("reminder times are shown in the stated zone and survive a round trip", () => {

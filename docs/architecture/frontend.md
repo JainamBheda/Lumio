@@ -2,7 +2,7 @@
 
 The frontend is a Next.js 16 App Router application using TypeScript, Tailwind
 CSS 4, and shadcn/ui primitives. It provides the responsive shell and real
-email/password identity forms, candidate onboarding, private resume management, source-backed job discovery, application tracking, and draft-only outreach.
+email/password identity forms, candidate onboarding, private resume management, source-backed job discovery, application tracking, and outreach the candidate approves and sends from their own Gmail.
 
 ## Routes
 
@@ -10,15 +10,20 @@ email/password identity forms, candidate onboarding, private resume management, 
 | --- | --- |
 | `/` | Responsive marketing page |
 | `/dashboard` | Workspace overview placeholder |
-| `/jobs` | Search, filters, source provenance, freshness, and match details |
-| `/resume` | Private resume upload, replacement, download, and delete |
+| `/jobs` | Apply Jobs: precomputed matches with Matches, Saved and Hidden tabs (`?tab=saved`), filters, select top N, "Draft outreach for N" with the style picker, and the getting-started checklist |
+| `/jobs/search` | Search every listing, with filters, source provenance, freshness and match details; add a job found elsewhere |
+| `/jobs/saved` | Redirects to `/jobs?tab=saved` |
+| `/jobs/[id]` | One listing with its fit overview |
+| `/resume` | Private resume upload, replacement, download, and delete; the matching profile editor once the resume is confirmed |
 | `/applications` | Candidate-owned application stages and history |
-| `/outreach` | Consent-gated Gemini drafts for manual review |
-| `/settings` | Form, button, and toast pattern preview |
+| `/outreach` | Styled emails with filter chips (`?filter=READY`, `NEEDS_YOU`, `IN_PROGRESS`, `SENT`, `CLOSED`), live progress and the send queue from `GET /api/v1/outreach/stream` (`EventSource` with credentials, `lib/outreach-api.ts`), the address and where it was published, edit, rewrite, copy, open in the mail app, mark as sent; with Gmail connected, "Send from Gmail" (confirmation naming both addresses), "Send all ready (N)" (a sheet listing every recipient and the daily limit), cancel while waiting, resume a paused queue, and mark a sent email as bounced; older draft types under "Write something else" |
+| `/settings` | Profile link, plan and credits (`#plan`), email style, connected inbox (`#inbox`: connect, reconnect or disconnect Gmail; the result of Google's consent page arrives as `?gmail=`), Google linking, reminders, account data |
 | `/register` | Create an account and sign in |
 | `/login` | Start a server-side session |
 | `/forgot-password` | Request reset instructions |
 | `/reset-password` | Choose a new password from an email link |
+| `/admin` | Operators only: job supply, sources, moderation, the contact finder with its step trace and hit rates |
+| `/opt-out` | Public, no account: someone who received email through Lumio stops it and can delete what Lumio holds. Takes `?t=` from the email's link, or emails a link to the address. Not indexed, no referrer |
 
 The signed-out account pages share `components/auth/auth-shell.tsx`: a card on
 phones, and from 768px wide a brand panel on the left with the form on the right.
@@ -35,6 +40,8 @@ request, and sends `X-CSRF-TOKEN` on subsequent POSTs. Problem responses are
 mapped to fixed field errors and messages by `lib/auth-validation.ts`; rejected
 values are never rendered back to the user. Forms show pending, error, and
 success states, and the topbar offers logout for an authenticated session.
+
+`lib/api-client.ts` is the shared JSON client for the other `lib/*-api.ts` modules: session cookie, no caching, the CSRF token on every non-GET request, and an `ApiError` carrying the HTTP status, problem `code` and invalid fields. A success with no body (204, or 202 from the opt-out link request) returns `undefined`. The credit balance is loaded once into a shared store (`creditStore` in `lib/credits-api.ts`) that the sidebar, top bar and Settings read; call `creditStore.refresh()` after anything that spends credits.
 
 `lib/resume-api.ts` uses the current session and CSRF token for private file operations. The manager validates filename, MIME type, and size in the browser, then the backend parses the actual document structure. Download streams through the authenticated API rather than an object-store URL. The page reports when malware scanning is not configured.
 
@@ -58,8 +65,10 @@ The app does not ship sample jobs, employers, contacts, salaries, achievements,
 application records, or outreach messages. Listings appear only after permitted
 boards are configured or a candidate adds a public URL. A candidate-added
 listing stays private to that account, and Lumio does not fetch the supplied URL.
-Resume content and reminders remain account private. Contact details appear
-only after an administrator records public-source evidence and verifies them.
+Resume content and reminders remain account private. Contact details are only
+addresses an employer published (with a link to where) or records an
+administrator checked; the UI never calls an address verified. The `seed`
+backend profile adds demo employers on `.example` domains for development only.
 Settings controls demonstrate UI patterns only; the theme control is local and
 no preference is persisted.
 

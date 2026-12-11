@@ -1,5 +1,7 @@
 package com.lumio.ai.infrastructure;
 
+import java.util.function.Consumer;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -53,17 +55,52 @@ public class GeminiTextProvider implements TextProvider {
 
 	@Override
 	public Completion complete(String systemPrompt, String userPrompt, int maxOutputTokens) {
-		var body = mapper.createObjectNode();
-		body.putObject("systemInstruction").putArray("parts").addObject().put("text", systemPrompt);
-		body.putArray("contents").addObject().put("role", "user").putArray("parts").addObject().put("text", userPrompt);
-		body.putObject("generationConfig").put("temperature", 0.2).put("maxOutputTokens", maxOutputTokens)
-				.put("responseMimeType", "application/json");
+		var body = request(systemPrompt, userPrompt, maxOutputTokens);
+		((tools.jackson.databind.node.ObjectNode) body.get("generationConfig")).put("responseMimeType", "application/json");
 		JsonNode root = HttpJson.post(mapper, url + model + ":generateContent", "x-goog-api-key", apiKey, body);
 		StringBuilder text = new StringBuilder();
 		root.path("candidates").path(0).path("content").path("parts")
 				.forEach(part -> text.append(part.path("text").asString("")));
 		JsonNode usage = root.path("usageMetadata");
-		return new Completion(text.toString(), usage.path("promptTokenCount").asInt(0),
-				usage.path("candidatesTokenCount").asInt(0) + usage.path("thoughtsTokenCount").asInt(0));
+		return new Completion(text.toString(), usage.path("promptTokenCount").asInt(0), outputTokens(usage),
+				usage.path("cachedContentTokenCount").asInt(0));
+	}
+
+	/** Server-sent events; each chunk carries the usage so far, so the last one counts. */
+	@Override
+	public Completion stream(String systemPrompt, String userPrompt, int maxOutputTokens, Consumer<String> delta) {
+		var body = request(systemPrompt, userPrompt, maxOutputTokens);
+		StringBuilder text = new StringBuilder();
+		int[] tokens = new int[3];
+		HttpJson.stream(mapper, url + model + ":streamGenerateContent?alt=sse", "x-goog-api-key", apiKey, body, chunk -> {
+			chunk.path("candidates").path(0).path("content").path("parts").forEach(part -> {
+				// Thought summaries are not part of the reply.
+				if (part.path("thought").asBoolean(false)) return;
+				String piece = part.path("text").asString("");
+				if (!piece.isEmpty()) {
+					text.append(piece);
+					delta.accept(piece);
+				}
+			});
+			JsonNode usage = chunk.path("usageMetadata");
+			if (usage.isObject()) {
+				tokens[0] = usage.path("promptTokenCount").asInt(tokens[0]);
+				tokens[1] = Math.max(tokens[1], outputTokens(usage));
+				tokens[2] = usage.path("cachedContentTokenCount").asInt(tokens[2]);
+			}
+		});
+		return new Completion(text.toString(), tokens[0], tokens[1], tokens[2]);
+	}
+
+	private tools.jackson.databind.node.ObjectNode request(String systemPrompt, String userPrompt, int maxOutputTokens) {
+		var body = mapper.createObjectNode();
+		body.putObject("systemInstruction").putArray("parts").addObject().put("text", systemPrompt);
+		body.putArray("contents").addObject().put("role", "user").putArray("parts").addObject().put("text", userPrompt);
+		body.putObject("generationConfig").put("temperature", 0.2).put("maxOutputTokens", maxOutputTokens);
+		return body;
+	}
+
+	private static int outputTokens(JsonNode usage) {
+		return usage.path("candidatesTokenCount").asInt(0) + usage.path("thoughtsTokenCount").asInt(0);
 	}
 }

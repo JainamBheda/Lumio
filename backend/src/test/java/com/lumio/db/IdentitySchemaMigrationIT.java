@@ -53,7 +53,290 @@ class IdentitySchemaMigrationIT {
 				SELECT version FROM flyway_schema_history
 				WHERE success = true
 				ORDER BY installed_rank
-				""")).contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17");
+				""")).contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17",
+						"18", "19", "20", "21", "22", "23", "24");
+	}
+
+	@Test
+	void scaleUpTablesKeepBoardSearchLogosAndFinderUseWithoutAddresses() throws SQLException {
+		assertThat(columns("board_crawl_runs").keySet()).contains("requested_by", "providers", "revalidate", "status", "index_id",
+				"urls_read", "boards_found", "boards_checked", "sources_added", "sources_disabled", "notes", "error");
+		assertThat(indexNames("board_crawl_runs")).contains("board_crawl_runs_one_active");
+		assertThat(primaryKeyColumns("board_crawl_candidates")).containsExactly("provider", "board_id");
+		assertThat(primaryKeyColumns("company_logos")).containsExactly("company_id");
+		assertThat(primaryKeyColumns("email_finder_usage")).containsExactly("provider", "month");
+		assertThat(primaryKeyColumns("email_finder_checks")).containsExactly("company_id");
+		assertThat(columns("email_finder_checks").keySet()).containsExactlyInAnyOrder("company_id", "provider", "outcome",
+				"checked_at");
+		assertThat(columns("companies").keySet()).contains("wikidata_id", "hq_location", "hq_country", "employee_count",
+				"employee_count_as_of", "info_checked_at");
+		try (Connection connection = DriverManager.getConnection(jdbcUrl, username, password);
+				Statement statement = connection.createStatement()) {
+			// Only one board search waits or runs at a time.
+			statement.executeUpdate("INSERT INTO board_crawl_runs (id, requested_by, providers, status) "
+					+ "VALUES (gen_random_uuid(), 'a@example.com', '{LEVER}', 'QUEUED')");
+			assertThatThrownBy(() -> statement.executeUpdate("INSERT INTO board_crawl_runs (id, requested_by, providers, status) "
+					+ "VALUES (gen_random_uuid(), 'b@example.com', '{ASHBY}', 'RUNNING')")).isInstanceOf(SQLException.class);
+			statement.executeUpdate("DELETE FROM board_crawl_runs");
+			UUID company = UUID.randomUUID();
+			statement.executeUpdate("INSERT INTO companies (id, name, normalized_name) VALUES ('" + company
+					+ "', 'Logo Check', 'logo check " + company + "')");
+			// SVG is never stored, and a Wikidata id must look like one.
+			assertThatThrownBy(() -> statement.executeUpdate("INSERT INTO company_logos (company_id, content_type, sha256, bytes, "
+					+ "source_url) VALUES ('" + company + "', 'image/svg+xml', '" + "a".repeat(64) + "', '\\x3c737667', 'https://x.example/')"))
+					.isInstanceOf(SQLException.class);
+			assertThatThrownBy(() -> statement.executeUpdate("UPDATE companies SET wikidata_id = 'Acme' WHERE id = '" + company + "'"))
+					.isInstanceOf(SQLException.class);
+			assertThatThrownBy(() -> statement.executeUpdate("INSERT INTO email_finder_usage (provider, month) "
+					+ "VALUES ('x', DATE '2026-12-08')")).isInstanceOf(SQLException.class);
+			statement.executeUpdate("DELETE FROM companies WHERE id = '" + company + "'");
+		}
+	}
+
+	@Test
+	void gmailSendingKeepsSealedTokensAndOneOpenSendPerDraft() throws SQLException {
+		assertThat(columns("gmail_connections").keySet()).containsExactlyInAnyOrder("user_id", "gmail_address", "scopes",
+				"refresh_token_enc", "access_token_enc", "access_expires_at", "key_id", "status", "connected_at", "updated_at");
+		assertThat(primaryKeyColumns("gmail_connections")).containsExactly("user_id");
+		assertThat(columns("email_sends").keySet()).containsExactlyInAnyOrder("id", "user_id", "draft_id", "recipient_hash",
+				"status", "queued_at", "attempted_at", "finished_at", "gmail_message_id", "gmail_thread_id", "error_code", "seq");
+		assertThat(indexNames("email_sends")).contains("email_sends_one_open_per_draft", "idx_email_sends_queued",
+				"idx_email_sends_user_attempts", "idx_email_sends_recipient");
+		assertThat(primaryKeyColumns("email_send_queues")).containsExactly("user_id");
+		assertThat(columns("outreach_drafts").keySet()).contains("sent_via", "bounced_at");
+		try (Connection connection = openConnection(); Statement statement = connection.createStatement()) {
+			UUID userId = UUID.randomUUID();
+			UUID company = UUID.randomUUID();
+			UUID source = UUID.randomUUID();
+			UUID job = UUID.randomUUID();
+			UUID draftId = UUID.randomUUID();
+			insertUser(connection, userId, "sending-" + userId + "@example.com");
+			statement.executeUpdate("INSERT INTO companies (id, name, normalized_name) VALUES ('" + company + "', 'Send Co', "
+					+ "'send co " + company + "')");
+			statement.executeUpdate("INSERT INTO job_sources (id, company_id, provider, board_id, enabled) VALUES ('" + source
+					+ "', '" + company + "', 'LEVER', 'send-" + source + "', false)");
+			statement.executeUpdate("INSERT INTO jobs (id, company_id, source_id, external_id, title, description, apply_url, "
+					+ "source_url, normalized_title, normalized_company, normalized_location, normalized_description) VALUES ('"
+					+ job + "', '" + company + "', '" + source + "', 'x', 'T', 'D', 'https://a.example', 'https://a.example', "
+					+ "'t', 'c', '', 'd')");
+			String hash = "'" + "b".repeat(64) + "'";
+			// A styled email waiting to be sent has someone to send it to.
+			assertThatThrownBy(() -> statement.executeUpdate("INSERT INTO outreach_drafts (id, user_id, job_id, draft_type, content, "
+					+ "style, status) VALUES (gen_random_uuid(), '" + userId + "', '" + job + "', 'EMAIL', 'x', 'GAP_PROOF', 'SENDING')"))
+					.isInstanceOf(SQLException.class);
+			statement.executeUpdate("INSERT INTO outreach_drafts (id, user_id, job_id, draft_type, content, style, status, "
+					+ "recipient_email, recipient_hash, recipient_source) VALUES ('" + draftId + "', '" + userId + "', '" + job
+					+ "', 'EMAIL', 'x', 'GAP_PROOF', 'SENDING', 'a@b.example', " + hash + ", 'CANDIDATE')");
+			// Sent says how, and a bounce comes only after a send.
+			assertThatThrownBy(() -> statement.executeUpdate("UPDATE outreach_drafts SET sent_at = now() WHERE id = '" + draftId + "'"))
+					.isInstanceOf(SQLException.class);
+			assertThatThrownBy(() -> statement.executeUpdate("UPDATE outreach_drafts SET bounced_at = now() WHERE id = '" + draftId
+					+ "'")).isInstanceOf(SQLException.class);
+			assertThatThrownBy(() -> statement.executeUpdate("UPDATE outreach_drafts SET sent_via = 'PIGEON', sent_at = now() "
+					+ "WHERE id = '" + draftId + "'")).isInstanceOf(SQLException.class);
+
+			String send = "INSERT INTO email_sends (id, user_id, draft_id, recipient_hash, status, attempted_at, gmail_message_id) "
+					+ "VALUES (gen_random_uuid(), '" + userId + "', '" + draftId + "', " + hash + ", '%s', %s, %s)";
+			statement.executeUpdate(send.formatted("QUEUED", "NULL", "NULL"));
+			// One waiting or running send per draft; a send under way was attempted; a sent one has Gmail's id.
+			assertThatThrownBy(() -> statement.executeUpdate(send.formatted("QUEUED", "NULL", "NULL"))).isInstanceOf(SQLException.class);
+			statement.executeUpdate("UPDATE email_sends SET status = 'CANCELLED' WHERE draft_id = '" + draftId + "'");
+			assertThatThrownBy(() -> statement.executeUpdate(send.formatted("SENDING", "NULL", "NULL"))).isInstanceOf(SQLException.class);
+			assertThatThrownBy(() -> statement.executeUpdate(send.formatted("SENT", "now()", "NULL"))).isInstanceOf(SQLException.class);
+			statement.executeUpdate(send.formatted("SENT", "now()", "'msg-1'"));
+			assertThatThrownBy(() -> statement.executeUpdate(send.formatted("LOST", "now()", "NULL"))).isInstanceOf(SQLException.class);
+
+			// Tokens and the queue: an address in lower case, an access token with its expiry, a pause with its reason.
+			String connection1 = "INSERT INTO gmail_connections (user_id, gmail_address, scopes, refresh_token_enc, key_id%s) "
+					+ "VALUES ('" + userId + "', '%s', 's', 'gt1.k.x', 'k'%s)";
+			assertThatThrownBy(() -> statement.executeUpdate(connection1.formatted("", "Asha@Gmail.com", "")))
+					.isInstanceOf(SQLException.class);
+			assertThatThrownBy(() -> statement.executeUpdate(connection1.formatted(", access_token_enc", "asha@gmail.com",
+					", 'gt1.k.y'"))).isInstanceOf(SQLException.class);
+			statement.executeUpdate(connection1.formatted("", "asha@gmail.com", ""));
+			assertThatThrownBy(() -> statement.executeUpdate("UPDATE gmail_connections SET status = 'BROKEN' WHERE user_id = '"
+					+ userId + "'")).isInstanceOf(SQLException.class);
+			assertThatThrownBy(() -> statement.executeUpdate("INSERT INTO email_send_queues (user_id, paused_at) VALUES ('" + userId
+					+ "', now())")).isInstanceOf(SQLException.class);
+			statement.executeUpdate("INSERT INTO email_send_queues (user_id, paused_at, pause_code) VALUES ('" + userId
+					+ "', now(), 'GMAIL_RATE_LIMITED')");
+
+			// Removing the draft keeps its sends for the limits; deleting the account removes everything.
+			statement.executeUpdate("DELETE FROM outreach_drafts WHERE id = '" + draftId + "'");
+			assertThat(queryStrings("SELECT count(*)::text FROM email_sends WHERE user_id = '" + userId + "' AND draft_id IS NULL"))
+					.containsExactly("2");
+			statement.executeUpdate("DELETE FROM users WHERE id = '" + userId + "'");
+			assertThat(queryStrings("SELECT count(*)::text FROM email_sends WHERE user_id = '" + userId + "'")).containsExactly("0");
+			assertThat(queryStrings("SELECT count(*)::text FROM gmail_connections WHERE user_id = '" + userId + "'"))
+					.containsExactly("0");
+			assertThat(queryStrings("SELECT count(*)::text FROM email_send_queues WHERE user_id = '" + userId + "'"))
+					.containsExactly("0");
+			statement.executeUpdate("DELETE FROM jobs WHERE id = '" + job + "'");
+			statement.executeUpdate("DELETE FROM job_sources WHERE id = '" + source + "'");
+			statement.executeUpdate("DELETE FROM companies WHERE id = '" + company + "'");
+		}
+	}
+
+	@Test
+	void styledDraftsKeepTheirStateAndACompleteCopyOfTheirRecipient() throws SQLException {
+		assertThat(columns("outreach_drafts").keySet()).contains("status", "status_changed_at", "style", "batch_id",
+				"reservation_id", "contact_id", "recipient_email", "recipient_hash", "recipient_name", "recipient_role",
+				"recipient_source", "recipient_source_url", "recipient_confidence", "error_code", "notice", "rewrite_count",
+				"ready_at", "sent_at");
+		assertThat(indexNames("outreach_drafts")).contains("outreach_drafts_one_email_per_job",
+				"idx_outreach_drafts_in_progress", "idx_outreach_drafts_recipient");
+		assertThat(columns("candidate_profiles").keySet()).contains("outreach_style");
+		assertThat(columns("ai_usage").keySet()).contains("cached_input_tokens");
+		try (Connection connection = openConnection(); Statement statement = connection.createStatement()) {
+			UUID userId = UUID.randomUUID();
+			UUID company = UUID.randomUUID();
+			UUID source = UUID.randomUUID();
+			UUID job = UUID.randomUUID();
+			insertUser(connection, userId, "drafts-" + userId + "@example.com");
+			statement.executeUpdate("INSERT INTO companies (id, name, normalized_name) VALUES ('" + company + "', 'Drafts Co', "
+					+ "'drafts co " + company + "')");
+			statement.executeUpdate("INSERT INTO job_sources (id, company_id, provider, board_id, enabled) VALUES ('" + source
+					+ "', '" + company + "', 'LEVER', 'drafts-" + source + "', false)");
+			statement.executeUpdate("INSERT INTO jobs (id, company_id, source_id, external_id, title, description, apply_url, "
+					+ "source_url, normalized_title, normalized_company, normalized_location, normalized_description) VALUES ('"
+					+ job + "', '" + company + "', '" + source + "', 'x', 'T', 'D', 'https://a.example', 'https://a.example', "
+					+ "'t', 'c', '', 'd')");
+			String draft = "INSERT INTO outreach_drafts (id, user_id, job_id, draft_type, content, style, status, recipient_email, "
+					+ "recipient_hash, recipient_source) VALUES (gen_random_uuid(), '" + userId + "', '" + job + "', 'EMAIL', 'x', %s, "
+					+ "'%s', %s, %s, %s)";
+			String hash = "'" + "a".repeat(64) + "'";
+			// A ready styled email has someone to go to; the copy of the address is complete and lower-cased.
+			assertThatThrownBy(() -> statement.executeUpdate(draft.formatted("'GAP_PROOF'", "READY", "NULL", "NULL", "NULL")))
+					.isInstanceOf(SQLException.class);
+			assertThatThrownBy(() -> statement.executeUpdate(draft.formatted("'GAP_PROOF'", "READY", "'a@b.example'", "NULL",
+					"'CANDIDATE'"))).isInstanceOf(SQLException.class);
+			assertThatThrownBy(() -> statement.executeUpdate(draft.formatted("'GAP_PROOF'", "READY", "'A@b.example'", hash,
+					"'CANDIDATE'"))).isInstanceOf(SQLException.class);
+			assertThatThrownBy(() -> statement.executeUpdate(draft.formatted("'LETTER'", "QUEUED", "NULL", "NULL", "NULL")))
+					.isInstanceOf(SQLException.class);
+			statement.executeUpdate(draft.formatted("'GAP_PROOF'", "READY", "'a@b.example'", hash, "'CANDIDATE'"));
+			// One styled email per listing; drafts written on request are not limited.
+			assertThatThrownBy(() -> statement.executeUpdate(draft.formatted("'FOUR_LINES'", "QUEUED", "NULL", "NULL", "NULL")))
+					.isInstanceOf(SQLException.class);
+			statement.executeUpdate(draft.formatted("NULL", "READY", "NULL", "NULL", "NULL"));
+			statement.executeUpdate(draft.formatted("NULL", "READY", "NULL", "NULL", "NULL"));
+			// A sent email may lose its recipient when the person asks for their data to be deleted.
+			statement.executeUpdate("UPDATE outreach_drafts SET status = 'SENT' WHERE style IS NOT NULL");
+			statement.executeUpdate("UPDATE outreach_drafts SET recipient_email = NULL, recipient_hash = NULL, "
+					+ "recipient_source = NULL WHERE style IS NOT NULL");
+			statement.executeUpdate("DELETE FROM outreach_drafts WHERE user_id = '" + userId + "'");
+			statement.executeUpdate("DELETE FROM jobs WHERE id = '" + job + "'");
+			statement.executeUpdate("DELETE FROM job_sources WHERE id = '" + source + "'");
+			statement.executeUpdate("DELETE FROM companies WHERE id = '" + company + "'");
+		}
+	}
+
+	@Test
+	void publishedContactsKeepTheirSourceAndSuppressionHoldsOnlyHashes() throws SQLException {
+		assertThat(columns("companies").keySet()).contains("domain", "domain_source");
+		assertThat(columns("company_contacts").keySet()).contains("company_id", "owner_user_id", "job_id",
+				"operator_contact_id", "email", "email_hash", "contact_type", "source", "source_url", "evidence", "confidence",
+				"verification_status", "flags", "checked_at", "discovered_at");
+		assertThat(columns("company_contacts").get("source_url").nullable()).isEqualTo("NO");
+		assertThat(columns("suppression_list").keySet()).containsExactlyInAnyOrder("email_hash", "reason", "created_at");
+		assertThat(columns("opt_out_requests").keySet()).containsExactlyInAnyOrder("email_hash", "created_at");
+		assertThat(primaryKeyColumns("email_domains")).containsExactly("domain");
+		assertThat(primaryKeyColumns("contact_site_checks")).containsExactly("company_id");
+		assertThat(indexNames("contact_discovery_runs")).contains("idx_contact_discovery_runs_created",
+				"idx_contact_discovery_runs_company");
+		try (Connection connection = openConnection(); Statement statement = connection.createStatement()) {
+			UUID company = UUID.randomUUID();
+			statement.executeUpdate("INSERT INTO companies (id, name, normalized_name) VALUES ('" + company
+					+ "', 'Contacts Co', 'contacts co " + company + "')");
+			// A domain always says where it came from.
+			assertThatThrownBy(() -> statement.executeUpdate(
+					"UPDATE companies SET domain = 'acme.com' WHERE id = '" + company + "'")).isInstanceOf(SQLException.class);
+			statement.executeUpdate("UPDATE companies SET domain = 'acme.com', domain_source = 'OPERATOR' WHERE id = '" + company + "'");
+			String site = "INSERT INTO company_contacts (company_id, email, email_hash, contact_type, source, source_url, "
+					+ "confidence, verification_status) VALUES ('" + company + "', '%s', '%s', 'GENERIC_INBOX', '%s', "
+					+ "'https://acme.com/careers', 0.8, 'PUBLISHED')";
+			statement.executeUpdate(site.formatted("jobs@acme.com", "a".repeat(64), "COMPANY_SITE"));
+			// One row per address and source for an employer, even with no owner or listing (nulls count as equal).
+			assertThatThrownBy(() -> statement.executeUpdate(site.formatted("jobs@acme.com", "a".repeat(64), "COMPANY_SITE")))
+					.isInstanceOf(SQLException.class);
+			// Addresses are stored lower-cased; a posting contact needs its listing.
+			assertThatThrownBy(() -> statement.executeUpdate(site.formatted("Jobs@acme.com", "b".repeat(64), "COMPANY_SITE")))
+					.isInstanceOf(SQLException.class);
+			assertThatThrownBy(() -> statement.executeUpdate(site.formatted("hr@acme.com", "d".repeat(64), "JOB_POSTING")))
+					.isInstanceOf(SQLException.class);
+			assertThatThrownBy(() -> statement.executeUpdate(
+					"INSERT INTO suppression_list (email_hash, reason) VALUES ('" + "c".repeat(64) + "', 'BORED')"))
+					.isInstanceOf(SQLException.class);
+			statement.executeUpdate("DELETE FROM companies WHERE id = '" + company + "'");
+		}
+	}
+
+	@Test
+	void listingsKeepTheirAnalysisAndCandidatesTheirPrecomputedMatches() throws SQLException {
+		assertThat(columns("jobs").keySet()).contains("analysis", "analysis_hash", "analyzed_at", "max_experience_years",
+				"seniority", "role_family");
+		assertThat(columns("jobs").get("analysis").dataType()).isEqualTo("jsonb");
+		assertThat(primaryKeyColumns("job_matches")).containsExactly("user_id", "job_id");
+		assertThat(indexNames("job_matches")).contains("idx_job_matches_ranked", "idx_job_matches_job");
+		assertThat(primaryKeyColumns("hidden_jobs")).containsExactly("user_id", "job_id");
+		assertThat(columns("job_match_state").keySet()).contains("profile_hash", "score_version", "computed_at",
+				"refreshed_at", "viewed_at");
+		assertThat(columns("candidate_profiles").keySet()).contains("checklist_dismissed_at");
+		try (Connection connection = DriverManager.getConnection(jdbcUrl, username, password);
+				Statement statement = connection.createStatement()) {
+			UUID userId = UUID.randomUUID();
+			insertUser(connection, userId, "matches-" + userId + "@example.com");
+			// Match state records both refresh times; only one task per kind and key may wait, however many run.
+			assertThatThrownBy(() -> statement.executeUpdate("INSERT INTO job_match_state (user_id, profile_hash, "
+					+ "score_version, computed_at, refreshed_at) VALUES ('" + userId + "', 'h', 'v', now(), NULL)"))
+					.isInstanceOf(SQLException.class);
+			statement.executeUpdate("INSERT INTO background_tasks (id, kind, dedupe_key) VALUES (gen_random_uuid(), 'K', 'a')");
+			assertThatThrownBy(() -> statement.executeUpdate(
+					"INSERT INTO background_tasks (id, kind, dedupe_key) VALUES (gen_random_uuid(), 'K', 'a')"))
+					.isInstanceOf(SQLException.class);
+			statement.executeUpdate("UPDATE background_tasks SET status = 'RUNNING' WHERE kind = 'K'");
+			statement.executeUpdate("INSERT INTO background_tasks (id, kind, dedupe_key) VALUES (gen_random_uuid(), 'K', 'a')");
+			assertThatThrownBy(() -> statement.executeUpdate("UPDATE background_tasks SET status = 'DONE'"))
+					.isInstanceOf(SQLException.class);
+			statement.executeUpdate("DELETE FROM background_tasks WHERE kind = 'K'");
+		}
+	}
+
+	@Test
+	void matchingProfileEditsAreStoredApartFromConfirmedFacts() throws SQLException {
+		Map<String, ColumnInfo> profiles = columns("candidate_profiles");
+		assertThat(profiles.get("match_overrides").dataType()).isEqualTo("jsonb");
+		assertThat(profiles.get("match_overrides").nullable()).isEqualTo("NO");
+		assertThat(profiles.get("preferred_locations").nullable()).isEqualTo("NO");
+	}
+
+	@Test
+	void creditLedgerRefusesNegativeBalancesAndReusedKeys() throws SQLException {
+		assertThat(columns("credit_transactions").keySet()).contains("user_id", "delta", "kind", "reason", "draft_id",
+				"reservation_id", "idempotency_key", "created_at");
+		assertThat(columns("credit_reservations").keySet()).contains("user_id", "draft_id", "status", "expires_at",
+				"settled_at", "release_reason", "idempotency_key");
+		assertThat(indexNames("credit_reservations")).contains("idx_credit_reservations_active", "idx_credit_reservations_expiry");
+		try (Connection connection = DriverManager.getConnection(jdbcUrl, username, password)) {
+			UUID userId = UUID.randomUUID();
+			insertUser(connection, userId, "ledger-" + userId + "@example.com");
+			try (Statement statement = connection.createStatement()) {
+				statement.executeUpdate("INSERT INTO credit_accounts (user_id, balance) VALUES ('" + userId + "', 1)");
+				assertThatThrownBy(() -> statement.executeUpdate(
+						"UPDATE credit_accounts SET balance = -1 WHERE user_id = '" + userId + "'"))
+						.isInstanceOf(SQLException.class);
+				statement.executeUpdate("INSERT INTO credit_transactions (id, user_id, delta, kind, reason, idempotency_key) "
+						+ "VALUES (gen_random_uuid(), '" + userId + "', 1, 'GRANT', 'Free plan', 'k-1')");
+				assertThatThrownBy(() -> statement.executeUpdate(
+						"INSERT INTO credit_transactions (id, user_id, delta, kind, reason, idempotency_key) "
+								+ "VALUES (gen_random_uuid(), '" + userId + "', 1, 'GRANT', 'Free plan', 'k-1')"))
+						.isInstanceOf(SQLException.class);
+				assertThatThrownBy(() -> statement.executeUpdate(
+						"INSERT INTO credit_reservations (id, user_id, reason, idempotency_key, status, expires_at, settled_at) "
+								+ "VALUES (gen_random_uuid(), '" + userId + "', 'Draft', 'r-1', 'RESERVED', now(), now())"))
+						.isInstanceOf(SQLException.class);
+			}
+		}
 	}
 
 	@Test
@@ -63,9 +346,9 @@ class IdentitySchemaMigrationIT {
 				FROM information_schema.tables
 				WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
 				ORDER BY table_name
-				""")).containsExactly("ai_usage", "application_events", "application_reminders", "applications", "auth_tokens", "candidate_feedback", "candidate_profiles", "companies", "contact_reports",
-					"external_identities", "flyway_schema_history", "ingestion_runs", "ingestion_source_locks", "job_reports", "job_skills", "job_source_audit", "job_source_references", "job_sources", "job_status_history", "jobs", "oidc_link_requests", "outreach_drafts", "product_events",
-					"public_hiring_contacts", "readiness_dismissals", "readiness_rubrics", "reminder_notifications", "reminder_preferences", "resume_extractions", "resume_storage_cleanup", "resume_upload_intents", "resumes", "saved_jobs", "users");
+				""")).containsExactly("ai_usage", "application_events", "application_reminders", "applications", "auth_tokens", "background_tasks", "board_crawl_candidates", "board_crawl_runs", "candidate_feedback", "candidate_profiles", "companies", "company_contacts", "company_logos", "contact_discovery_runs", "contact_reports", "contact_site_checks",
+					"credit_accounts", "credit_reservations", "credit_transactions", "email_domains", "email_finder_checks", "email_finder_usage", "email_send_queues", "email_sends", "external_identities", "flyway_schema_history", "gmail_connections", "hidden_jobs", "ingestion_runs", "ingestion_source_locks", "job_match_state", "job_matches", "job_reports", "job_skills", "job_source_audit", "job_source_references", "job_sources", "job_status_history", "jobs", "oidc_link_requests", "opt_out_requests", "outreach_drafts", "product_events",
+					"public_hiring_contacts", "readiness_dismissals", "readiness_rubrics", "reminder_notifications", "reminder_preferences", "resume_extractions", "resume_storage_cleanup", "resume_upload_intents", "resumes", "saved_jobs", "suppression_list", "users");
 	}
 
 	@Test
@@ -92,7 +375,8 @@ class IdentitySchemaMigrationIT {
 		assertThat(indexNames("job_source_audit")).contains("idx_job_source_audit_source");
 		assertThat(queryStrings("""
 				SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'job_sources_provider_check'
-				""")).singleElement().asString().contains("'JOBICY'", "'REMOTE_OK'", "'CAREERS_PAGE'", "'USER_SUBMITTED'");
+				""")).singleElement().asString().contains("'JOBICY'", "'REMOTE_OK'", "'CAREERS_PAGE'", "'USER_SUBMITTED'",
+						"'SMARTRECRUITERS'", "'WORKABLE'", "'RECRUITEE'", "'PERSONIO'", "'WORKDAY'", "'ADZUNA'", "'JOOBLE'");
 	}
 
 	@Test

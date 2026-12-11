@@ -1,4 +1,5 @@
-import { apiBaseUrl, getCsrfToken } from "./auth-api.ts";
+import { api } from "./api-client.ts";
+import { apiBaseUrl } from "./auth-api.ts";
 
 export type Job = {
   id: string; title: string; company: string; location: string | null; workMode: string;
@@ -9,27 +10,20 @@ export type Job = {
   preferenceChecks: { preference: string; result: string; reason: string }[];
   scoreBreakdown: { name: string; weight: number; percent: number }[]; missingData: string[];
   skillEvidence: { skill: string; jobEvidence: string; candidateEvidence: string | null }[]; scoreVersion: string;
+  /** The employer, and whether its logo (read from its own site) is available. */
+  companyId?: string; companyLogo?: boolean;
 };
-export type JobDetail = { job: Job; description: string; compensation: string | null };
+/** The employer's website, and headquarters and size from Wikidata (wikidataId says which entry). Absent when unknown. */
+export type CompanyFacts = {
+  website: string | null; hqLocation: string | null; hqCountry: string | null;
+  employees: number | null; employeesAsOf: string | null; wikidataId: string | null;
+};
+export type JobDetail = { job: Job; description: string; compensation: string | null; company?: CompanyFacts | null };
 export type AppStage = "SAVED" | "PREPARING" | "APPLIED" | "ASSESSMENT" | "INTERVIEW" | "OFFER" | "REJECTED" | "WITHDRAWN" | "CLOSED_NO_RESPONSE";
 export type Application = { id: string; stage: AppStage; appliedAt: string | null; notes: string | null; createdAt: string; updatedAt: string; job: JobDetail; history: { id: string; fromStage: string | null; toStage: string; note: string | null; createdAt: string }[]; allowedStages: AppStage[]; canUndo: boolean };
 export type Reminder = { id: string; applicationId: string; dueAt: string; timezone: string; status: "OPEN" | "SNOOZED" | "COMPLETED"; snoozedUntil: string | null; completedAt: string | null; note: string | null; createdAt: string };
 export type JobAnalysis = { schemaVersion: string; roleFamily: {value:string;evidence:string;confidence:number}|null; seniority:{value:string;evidence:string;confidence:number}|null; experience:{minimumYears:number;maximumYears:number|null;evidence:string;confidence:number}|null; requiredSkills:{value:string;evidence:string;confidence:number}[]; preferredSkills:{value:string;evidence:string;confidence:number}[]; mentionedSkills:{value:string;evidence:string;confidence:number}[]; responsibilities:{value:string;evidence:string;confidence:number}[]; education:{value:string;evidence:string;confidence:number}|null; location:{value:string;evidence:string;confidence:number}|null; employmentType:{value:string;evidence:string;confidence:number}|null; salary:{value:string;evidence:string;confidence:number}|null };
 export type UserMetrics = { savedJobs: number; applicationsByStage: Record<string,number>; remindersOpen: number; drafts: number; feedbackSubmitted: number };
-
-async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const headers = new Headers(init.headers);
-  if (init.body !== undefined) headers.set("Content-Type", "application/json");
-  if (init.method && !["GET", "HEAD"].includes(init.method.toUpperCase())) headers.set("X-CSRF-TOKEN", await getCsrfToken());
-  const response = await fetch(`${apiBaseUrl()}/api/v1${path}`, { ...init, headers, credentials: "include", cache: "no-store" });
-  if (!response.ok) {
-    const payload = await response.json().catch(() => ({})) as { detail?: string; code?: string };
-    const message = response.status === 401 ? "Sign in to continue." : payload.detail ?? "The request could not be completed.";
-    throw new Error(message);
-  }
-  if (response.status === 204) return undefined as T;
-  return response.json() as Promise<T>;
-}
 
 export type JobFilters = { query?: string; location?: string; employmentType?: string; workMode?: string; source?: string; postedWithinDays?: string; experienceMax?: string; graduationYear?: string; eligibility?: string; sort?: string; page?: number; size?: number };
 export type JobPage = { items: Job[]; total: number; page: number; size: number; truncated: boolean };
@@ -85,11 +79,89 @@ export const syncSource = (id:string) => api<IngestionRun>(`/admin/job-sources/$
 export const createSource = (source:{company:string;provider:string;boardId:string;careersUrl?:string;website?:string;industry?:string}) => api<SourceHealth>("/admin/job-sources",{method:"POST",body:JSON.stringify(source)});
 export const verifySource = (id:string) => api<SourceHealth>(`/admin/job-sources/${id}/verify`,{method:"POST"});
 export const reviewSource = (id:string,decision:"APPROVED"|"REJECTED"|"PENDING",note:string) => api<SourceHealth>(`/admin/job-sources/${id}/review`,{method:"POST",body:JSON.stringify({decision,note})});
-export type BoardCandidate = { provider: string; boardId: string; postings: number | null; error: string | null };
+export type BoardCandidate = {
+  provider: string; boardId: string; postings: number | null; indiaPostings: number | null; error: string | null;
+};
 export type BoardDiscovery = { pageUrl: string; candidates: BoardCandidate[]; note: string | null };
 /** Reads a careers page and the boards it links to. Stores nothing. */
 export const discoverBoards = (careersUrl: string) => api<BoardDiscovery>("/admin/job-sources/discover", { method: "POST", body: JSON.stringify({ careersUrl }) });
 export const importSourceRegistry = () => api<{added:number;skipped:number}>("/admin/job-sources/import-registry",{method:"POST"});
+
+/** One board search over the Common Crawl index. */
+export type BoardSearchRun = {
+  id: string; requestedBy: string; providers: string[]; revalidate: boolean;
+  status: "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED"; indexId: string | null;
+  urlsRead: number; boardsFound: number; boardsChecked: number; sourcesAdded: number; sourcesDisabled: number;
+  notes: string | null; error: string | null; createdAt: string; startedAt: string | null; completedAt: string | null;
+};
+export type BoardSearchCheck = {
+  provider: string; boardId: string; outcome: "ADDED" | "EXISTS" | "NO_INDIA" | "EMPTY" | "FAILED";
+  listings: number | null; indiaListings: number | null; detail: string | null; checkedAt: string;
+};
+export type BoardSearchOverview = {
+  runs: BoardSearchRun[]; recent: BoardSearchCheck[]; outcomes: Record<string, number>;
+  limits: { indexRecords: number; maxChecks: number; maxAdded: number; recheckDays: number };
+};
+export const boardSearch = () => api<BoardSearchOverview>("/admin/job-sources/board-search");
+/** Queues a run; only one waits or runs at a time. */
+export const startBoardSearch = (providers: string[], revalidate: boolean) =>
+  api<BoardSearchRun>("/admin/job-sources/board-search", { method: "POST", body: JSON.stringify({ providers, revalidate }) });
+
+/** The admin "Outreach operations" panel. Counts and codes only. */
+export type CodeCount = { code: string; count: number };
+export type OutreachOperations = {
+  days: number; since: string;
+  contacts: {
+    days: number; runs: number; found: number; generic: number; needsUser: number; p50Ms: number; p95Ms: number;
+    steps: { step: string; ran: number; found: number; skipped: number; blocked: number; failed: number; hitRate: number }[];
+  };
+  drafting: {
+    drafts: Record<string, number>; readyBy: Record<string, number>; timedDrafts: number; readyP50Ms: number; readyP95Ms: number;
+    draftProblems: CodeCount[]; sends: Record<string, number>; sendErrors: CodeCount[]; pausedQueues: CodeCount[];
+  };
+  ai: {
+    calls: number; completed: number; failed: number; rejected: number; inputTokens: number; cachedInputTokens: number;
+    outputTokens: number; estimatedCost: number; tokensPerCall: number | null; costPerReadyDraft: number | null;
+  };
+  credits: { spent: number; spends: number; refunded: number; granted: number; toppedUp: number; adjusted: number; heldNow: number };
+};
+export const outreachOperations = (days = 30) => api<OutreachOperations>(`/admin/outreach/operations?days=${days}`);
+
+const LOGO_TYPES = /^image\/(png|jpeg|gif|webp|x-icon)(;|$)/i;
+
+/**
+ * An employer's logo, read from its own site and served by Lumio, or null when there is none or it isn't an
+ * accepted image. Fetched with the session like other API calls; the browser may cache it for a day.
+ */
+export async function loadCompanyLogo(companyId: string): Promise<Blob | null> {
+  try {
+    const response = await fetch(`${apiBaseUrl()}/api/v1/companies/${encodeURIComponent(companyId)}/logo`, { credentials: "include" });
+    if (!response.ok || !LOGO_TYPES.test(response.headers.get("Content-Type") ?? "")) return null;
+    return await response.blob();
+  } catch {
+    return null;
+  }
+}
+
+/** "1,200 employees (Wikidata, March 2025)" style text for a job page, or null when nothing is known. */
+export function companySizeText(facts: CompanyFacts | null | undefined): string | null {
+  if (!facts?.employees) return null;
+  const count = `${facts.employees.toLocaleString("en-IN")} employee${facts.employees === 1 ? "" : "s"}`;
+  if (!facts.employeesAsOf) return count;
+  const asOf = new Date(`${facts.employeesAsOf}T00:00:00Z`);
+  return Number.isNaN(asOf.getTime()) ? count
+    : `${count} as of ${asOf.toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" })}`;
+}
+
+/** "Pune, India" from what Wikidata gives, without repeating the country. */
+export function headquartersText(facts: CompanyFacts | null | undefined): string | null {
+  const place = facts?.hqLocation?.trim();
+  const country = facts?.hqCountry?.trim();
+  if (!place) return country || null;
+  return country && !place.toLowerCase().includes(country.toLowerCase()) ? `${place}, ${country}` : place;
+}
+
+export const wikidataUrl = (id: string) => `https://www.wikidata.org/wiki/${encodeURIComponent(id)}`;
 export const sourceAudit = (id:string) => api<SourceAudit[]>(`/admin/job-sources/${id}/audit`);
 export type ReadinessDeduction = { key: string; message: string; evidence: string | null };
 export type ReadinessDimension = { key: string; name: string; weight: number; percent: number | null; positives: string[]; deductions: ReadinessDeduction[] };

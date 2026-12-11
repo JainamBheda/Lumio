@@ -100,6 +100,40 @@ public class WebPageFetcher {
 		throw new ProviderException("TOO_MANY_REDIRECTS", 0);
 	}
 
+	/** An image's bytes and the address they were served from. */
+	public record Image(URI uri, byte[] bytes) { }
+
+	/**
+	 * Reads an image under the same rules as pages. Every hop, redirects included, must satisfy {@code onSite} (such as
+	 * "on the employer's own domain"). SVG and anything not served as an image are refused; the caller still checks
+	 * the bytes.
+	 *
+	 * @throws ProviderException {@code OFF_SITE}, {@code NOT_IMAGE}, {@code ROBOTS_DISALLOWED}, {@code UNSAFE_ADDRESS},
+	 *         {@code TOO_MANY_REDIRECTS}, {@code HTTP_<status>} or a too-large response
+	 */
+	public Image fetchImage(URI start, java.util.function.Predicate<URI> onSite, int maxBytes) {
+		URI uri = start;
+		for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
+			if (!onSite.test(uri)) throw new ProviderException("OFF_SITE", 0);
+			requireSafe(uri);
+			RobotsRules rules = rules(uri);
+			if (!rules.allows(pathAndQuery(uri))) throw new ProviderException("ROBOTS_DISALLOWED", 0);
+			var response = client.fetchBytes(uri, "image/png,image/jpeg,image/gif,image/webp,image/x-icon,*/*;q=0.1",
+					maxBytes, rules.crawlDelayMillis());
+			int status = response.status();
+			if (status >= 300 && status < 400 && response.location() != null) {
+				uri = uri.resolve(response.location().strip());
+				continue;
+			}
+			if (status < 200 || status >= 300) throw new ProviderException("HTTP_" + status, response.rateLimitResponses());
+			String type = response.contentType().toLowerCase(Locale.ROOT);
+			boolean image = type.isEmpty() || type.startsWith("image/") || type.startsWith("application/octet-stream");
+			if (!image || type.contains("svg")) throw new ProviderException("NOT_IMAGE", 0);
+			return new Image(uri, response.body());
+		}
+		throw new ProviderException("TOO_MANY_REDIRECTS", 0);
+	}
+
 	/** Whether robots.txt lets this crawler read the address. Unsafe addresses are never allowed. */
 	public boolean allowed(URI uri) {
 		try {

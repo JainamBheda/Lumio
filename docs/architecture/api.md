@@ -70,6 +70,41 @@ linked. Console setup and account rules are in
 
 The authenticated session determines the owner. Profile writes are CSRF protected. Optional institution and location can be left `null`; no sensitive demographic details are requested.
 
+### Matching profile
+
+| Method | Path | Request | Success |
+| --- | --- | --- | --- |
+| GET | `/api/v1/profile/me/match-profile` | — | Target titles, skills with months used, experience, seniority, locations, work modes and achievements |
+| PUT | `/api/v1/profile/me/match-profile` | `{ targetTitles, skills, experienceMonths, seniority, locations, workModes, hiddenAchievements, addedAchievements }` | The saved matching profile |
+
+Values are derived from candidate-confirmed resume facts on every read; only the candidate's changes are stored (`candidate_profiles.match_overrides`). `experience.months` excludes internships (`internshipMonths`) and is `null` when the dated roles don't allow a total. A `null` `experienceMonths` or `seniority`, or one equal to the derived value, keeps the derived value. `seniority` is `STUDENT`, `ENTRY`, `JUNIOR`, `MID` or `SENIOR`; `workModes` are `ONSITE`, `HYBRID`, `REMOTE`; `hiddenAchievements` are 12-character ids from the GET response. Target titles and work modes are the same fields as the onboarding profile. Matching reads this profile, so a save changes job scores immediately.
+
+## Credits
+
+| Method | Path | Request | Success |
+| --- | --- | --- | --- |
+| GET | `/api/v1/credits/me` | — | `{ plan, balance, held, available, recent }`; the first read grants the free plan's credits once |
+| POST | `/api/v1/admin/credits/grants` | `{ email, amount (1–1000), reason, reference }` | The account's balance; repeating a `reference` for the same account changes nothing |
+
+`held` credits are reserved for drafts still being written; `available = balance − held`. Work that needs a credit fails with `402 INSUFFICIENT_CREDITS` when none is available. See [job-outreach.md](../job-outreach.md#credits).
+
+## Apply Jobs
+
+| Method | Path | Request | Success |
+| --- | --- | --- | --- |
+| GET | `/api/v1/matches` | Query: `tab` (`MATCHES`, `SAVED`, `HIDDEN`), `role`, `location`, `workMode`, `posted` (1, 7, 30), `level` (`INTERN`…`SENIOR`), `sort` (`BEST`, `RECENT`), `cursor`, `limit` (1–50, default 20) | `{ items, nextCursor, counts: { matches, saved, hidden }, status: { hasSkills, hasTargetTitles, scoreVersion } }` |
+| POST | `/api/v1/matches/refresh` | — | `{ outcome, matches }`: `FULL`, `INCREMENTAL` or `CURRENT` |
+| PUT, DELETE | `/api/v1/matches/{jobId}/hidden` | — | `204`; hiding a saved listing unsaves it |
+| POST | `/api/v1/matches/saved` | `{ jobIds }` (1–50) | `{ saved }`, the number newly saved; hidden ones are unhidden |
+| GET, PUT | `/api/v1/profile/me/checklist` | PUT `{ dismissed }` | `{ resumeConfirmed, dismissed }` |
+
+Each item has the listing (title, company, location, work mode, type, level, posted, status, source links,
+`lastVerifiedAt`), `saved`, `hidden`, `score`, `label` (`STRONG`, `GOOD`, `FAIR` or `null`), `eligibility`,
+`signals` (`title`, `experience`, `skills`, each with `fit` and a `detail` sentence), `matchedSkills`,
+`missingSkills` and `explanation`. Matches are precomputed and include only labelled listings; Saved and Hidden are
+scored when read and ignore `sort`. A cursor of the wrong kind (a best-match cursor on a newest-first list, or the reverse) is refused with `400`. Counts honour the
+filters. See [job-outreach.md](../job-outreach.md#apply-jobs-phase-2).
+
 ## Resume files
 
 | Method | Path | Request | Success |
@@ -90,14 +125,20 @@ The metadata response contains the sanitized original filename, type, size, time
 
 - `GET /api/v1/jobs` returns `{ items, total, page, size, truncated }`. Filters: `query` (full text, title and company), `location`, `employmentType`, `workMode`, `source`, `postedWithinDays`, `experienceMax`, `graduationYear`, `eligibility`. `sort` is `NEWEST` (default), `VERIFIED`, `TITLE` or `BEST_MATCH`; `size` is 1 to 50. Listings that state no experience or batch requirement are kept by those filters. Eligibility filtering and best match are computed per candidate over at most 3,000 listings, with `truncated` set beyond that. `GET /api/v1/jobs/saved` includes closed listings. `GET /api/v1/jobs/{id}` returns the listing and provenance. `GET /api/v1/jobs/saved`, `PUT /api/v1/jobs/{id}/saved`, and `DELETE /api/v1/jobs/{id}/saved` manage private saved jobs.
 - `POST /api/v1/jobs/imports` stores a candidate-entered public URL and listing details without fetching the page. The record is visible only to its owner. `GET /api/v1/jobs/{id}/analysis` returns versioned, evidence-backed deterministic extraction.
-- Job cards report three things separately. `eligibility` (`ELIGIBLE`, `POTENTIALLY_ELIGIBLE`, `NOT_ELIGIBLE`, `INSUFFICIENT_DATA`) comes from `eligibilityChecks` on graduation year, experience, degree and required skills, each `PASS`, `FAIL` or `UNKNOWN` with a reason and listing evidence; a skill missing from a resume is `UNKNOWN`, not `FAIL`. `preferenceChecks` (employment type, work mode, location) never affect eligibility. `compatibilityScore` is `null` when there is too little to compare, and comes with `scoreBreakdown`, `missingData`, `skillEvidence` and `scoreVersion` (`match-v2`). Weights are set by `lumio.matching.weights.*`.
-- Job analysis (`job-analysis-v2`) separates `requiredSkills`, `preferredSkills` and `mentionedSkills`, and is cached in process by listing content and schema version.
+- Job cards report three things separately. `eligibility` (`ELIGIBLE`, `POTENTIALLY_ELIGIBLE`, `NOT_ELIGIBLE`, `INSUFFICIENT_DATA`) comes from `eligibilityChecks` on graduation year, experience, degree and required skills, each `PASS`, `FAIL` or `UNKNOWN` with a reason and listing evidence; a skill missing from a resume is `UNKNOWN`, not `FAIL`. `preferenceChecks` (employment type, work mode, location) never affect eligibility. `compatibilityScore` is `null` when there is too little to compare, and comes with `scoreBreakdown`, `missingData`, `skillEvidence`, `matchLabel`, `signals` and `scoreVersion` (`match-v3`). Weights are set by `lumio.matching.weights.*` and labels by `lumio.matching.labels.*`.
+- Job analysis (`job-analysis-v3`) separates `requiredSkills`, `preferredSkills` and `mentionedSkills`, and is cached in process by listing content and schema version.
 - `GET /api/v1/resume/me/readiness?jobId=` returns a `readiness-v1` report over confirmed resume facts: six weighted dimensions with positives, deductions and evidence. `PUT .../dismissals/{key}` hides a recommendation without changing the score; `DELETE .../dismissals` restores them. `POST /api/v1/resume/me/extraction/reopen` lets a confirmed review be corrected.
 - Applications include `allowedStages` and `canUndo`; `POST /api/v1/applications/{id}/undo` records a new event that reverses the latest change.
 - `GET /api/v1/reminders/notifications` lists due in-app notices, `POST .../{id}/read` dismisses one, and `GET`/`PUT /api/v1/reminders/preferences` turns them off or on. A candidate may hold 100 open reminders and create 30 an hour. Nothing is emailed.
 - `GET /api/v1/auth/me` includes `admin`.
 - Outreach: `GET /api/v1/outreach/options` says whether AI is available, which provider would receive data and how many AI drafts remain. `POST /api/v1/outreach/drafts` takes `{ jobId, draftType, useAi, consent }` with types `EMAIL`, `COVER_LETTER`, `REFERRAL_REQUEST`, `LINKEDIN_NOTE`, `FOLLOW_UP`; without AI, or when AI fails or returns unsupported claims, a template is returned with a `notice`. `POST .../drafts/{id}/regenerate` creates the next version.
-- Contacts: `GET /api/v1/contacts?company=` shows records with confidence of at least 0.6 verified within a year. `POST /api/v1/contacts/{id}/reports`; operators use `/api/v1/contacts/admin` and `/admin/reports`. Removal deletes the record.
+- Outreach in batches: `POST /api/v1/outreach/batches` with `{ jobIds (1–20), style, useAi, consent }` returns `202` with `{ batchId, queued: [{ jobId, draftId }], skipped: [{ jobId, reason }] }` (`ALREADY_DRAFTED`, `NO_CREDITS`, `UNAVAILABLE`), or `409` until the resume is confirmed. Drafts carry `style`, `status`, `group` (`IN_PROGRESS`, `READY`, `NEEDS_YOU`, `CLOSED`), `recipient` (`email`, `name`, `role`, `source`, `sourceUrl`, `confidence`), a read-only `footer` with the opt-out link, `errorCode`, `freeRewritesLeft`, `readyAt` and `sentAt`. `PUT .../drafts/{id}/recipient` with `{ email, name }` (`400` for an unusable address, `409` for a suppressed one), `POST .../drafts/{id}/rewrite` with `{ style, useAi, consent }` (`402` once the free rewrites are used and no credit is left), `POST .../retry`, `.../sent`, `.../close`; `GET`/`PUT /api/v1/outreach/style`. `GET /api/v1/outreach/stream` is `text/event-stream` with `draft`, `delta` and `queue` events. See [job-outreach.md](../job-outreach.md#drafting-phase-4).
+- Gmail (send-only): `GET /api/v1/gmail` returns `{ available, connected, reconnect, address, connectedAt }`. `POST /api/v1/gmail/connect` returns `{ url }` for Google's consent page (`409 GMAIL_UNAVAILABLE` when sending is switched off). Google returns to `GET /api/v1/gmail/callback` (public; checks the state and PKCE verifier kept in the session), which redirects to `/settings?gmail=<result>#inbox` with `connected`, `denied`, `missing-scope`, `extra-scope`, `expired`, `unavailable` or `failed`. `DELETE /api/v1/gmail` disconnects and revokes the grant at Google. See [gmail-sending.md](../gmail-sending.md).
+- Sending: `GET /api/v1/outreach/sends` returns the queue `{ gmail (OFF, NOT_CONNECTED, RECONNECT, CONNECTED), fromAddress, queued, sentToday, dailyLimit, paused, pauseCode, pauseText, nextAt }`. `POST /api/v1/outreach/sends` with `{ draftIds (1–100) }` returns `202` with `{ queued, skipped: [{ draftId, reason }], queue }` (`NOT_READY`, `OPTED_OUT`, `BOUNCED`, `RECIPIENT_LIMIT`), or `409 GMAIL_UNAVAILABLE` / `GMAIL_NOT_CONNECTED`. `POST .../sends/resume` restarts a paused queue. `POST .../drafts/{id}/cancel-send` takes a waiting email out of the queue (`409` once it is going out). `POST .../drafts/{id}/bounced` records a bounce on a sent email. Drafts gain `sentVia` (`GMAIL`, `MANUAL`) and `bouncedAt`, status `SENDING` (group `IN_PROGRESS`) and group `SENT`; `.../sent` (mark sent by hand) needs a `READY` draft, and a `SENDING` draft can't be deleted.
+- One-click unsubscribe (RFC 8058, public, no CSRF token, token-gated): `POST /api/v1/opt-out/one-click?t=` suppresses the address (`200`, or `400` for a bad token); `GET` redirects (`303`) to the opt-out page.
+- Contacts: `GET /api/v1/contacts?company=` shows records with confidence of at least 0.6 verified within a year. `POST /api/v1/contacts/{id}/reports`; operators use `/api/v1/contacts/admin` and `/admin/reports`. Removal deletes the record and adds the address to the suppression list. A suppressed address can't be recorded again (`409`).
+- Contact search (admin only): `GET /api/v1/contacts/admin/jobs?company=` lists public listings, `POST /api/v1/contacts/admin/discover` with `{ jobId }` runs the published-only search and returns each step, the suggestion and other addresses with badges, flags and confidence. `GET /api/v1/contacts/admin/stats?days=30` gives hit rates per step. `PUT /api/v1/contacts/admin/companies/{id}/domain` with `{ domain }` sets the employer's domain; `DELETE` clears it. See [job-outreach.md](../job-outreach.md).
+- Opt-out (public, no account; CSRF token still required on POST; rate limited per IP): `GET /api/v1/opt-out?t=` returns `{ valid, suppressed }`. `POST /api/v1/opt-out` with `{ token, deleteData }` returns `{ suppressed, deleted }`, or `400 TOKEN_INVALID`. `POST /api/v1/opt-out/request` with `{ email }` always returns `202` and emails a link when the address may receive one (3 per address per day).
 - `POST /api/v1/jobs/{id}/reports` reports a listing; operators resolve under `/api/v1/admin/job-reports`.
 - `GET /api/v1/account/export` and `POST /api/v1/account/delete` with `{ confirmation }` (password, or email for Google-only accounts).
 - `GET` and `POST /api/v1/applications` list and create candidate-owned records. `PUT` and `DELETE /api/v1/applications/{id}` update an allowed stage or remove a record. Stage changes are retained in application history.
@@ -105,6 +146,9 @@ The metadata response contains the sanitized original filename, type, size, time
 - `POST /api/v1/feedback` accepts a candidate-owned match rating. `GET /api/v1/metrics/me` returns only the signed-in candidate's workspace totals.
 - `GET /api/v1/admin/job-sources/needs-review` lists public listings held back as possible duplicates; `POST .../needs-review/{jobId}/approve` shows one to candidates. Candidate-submitted listings never take part in provider deduplication.
 - Source management under `/api/v1/admin/job-sources`: `GET` (health), `POST` (create), `PUT /{id}`, `POST /import-registry`, `POST /{id}/verify` (one fetch, nothing stored), `POST /{id}/review` (`APPROVED` needs a note of at least 20 characters), `POST /{id}/sync`, `POST /{id}/enable`, `POST /{id}/disable`, `GET /{id}/audit`. Only approved, enabled sources are ingested. See [job-sources.md](../job-sources.md).
+- Board search: `GET /api/v1/admin/job-sources/board-search` returns `{ runs, recent, outcomes, limits }`; `POST` with `{ providers: [...], revalidate }` queues a run (`202`, `409` while one waits or runs, `400` for a provider that isn't a board platform). Sources it adds are pending.
+- `GET /api/v1/admin/outreach/operations?days=30` (1 to 365) returns `{ days, since, contacts, drafting, ai, credits }` for the Outreach operations panel. Counts and codes only.
+- `GET /api/v1/companies/{companyId}/logo` (signed in) serves the employer's cached icon with an `ETag` (`304` on `If-None-Match`), `Cache-Control: private, max-age=86400`, `nosniff` and a sandboxing CSP; `404` when there is none. Job cards and match cards carry `companyId` and `companyLogo`; the job detail carries `company` (`website`, `hqLocation`, `hqCountry`, `employees`, `employeesAsOf`, `wikidataId`) or null.
 - `/api/v1/admin/job-sources` and `/api/v1/admin/metrics` require `LUMIO_ADMIN_EMAILS`. Source operations never include candidate-submitted listings.
 - `LUMIO_JOB_SOURCES` configures semicolon-separated `PROVIDER|board-id|company-name|terms-reviewed` entries for `GREENHOUSE`, `LEVER`, or `ASHBY`. Entries sync only when the last field is `true`; no companies or jobs are preloaded.
 

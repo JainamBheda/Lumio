@@ -7,7 +7,7 @@ alwaysApply: true
 
 Privacy-conscious job discovery for Indian students and fresh graduates. Modular monolith: Java 21 + Spring Boot in `backend/`, Next.js + TypeScript in `frontend/`. PostgreSQL is the source of truth. Every schema change is a Flyway migration. REST lives under `/api/v1` and is documented with OpenAPI.
 
-Modules stay separated: auth, profile, resume, company, jobs, matching, contacts, outreach, applications, reminders, ai, admin, common.
+Modules stay separated: auth, profile, resume, company, jobs, matching, contacts, outreach, gmail, credits, applications, reminders, ai, admin, common.
 
 ## Product boundaries
 
@@ -20,7 +20,7 @@ Modules stay separated: auth, profile, resume, company, jobs, matching, contacts
 - Hard eligibility is separate from the compatibility score. Rules and score arithmetic are deterministic Java.
 - AI output is structured, validated, grounded in user or source evidence, and labeled as an estimate.
 - Resume data is private. Enforce ownership on every endpoint. Do not log raw resume text or secrets.
-- Outreach is draft-only. The candidate sends it. Do not send email or LinkedIn messages.
+- Outreach email goes out only from the candidate's own connected Gmail, only after they click Send for that email (or confirm "Send all ready"), one at a time, throttled, and never automatically or on a schedule they didn't start. The Gmail grant is `gmail.send` plus the `openid email` identity scopes; adding any Gmail read, modify or other scope needs the founder's approval first. Never send LinkedIn messages.
 
 ```java
 // Eligibility is a rule result. The score is a separate estimate.

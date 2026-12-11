@@ -62,7 +62,7 @@ test("a candidate can go from sign-up to a tracked application and a draft", asy
   await shot(page, "05-resume-readiness");
 
   // Jobs: import one, search, open, save, track
-  await page.goto("/jobs");
+  await page.goto("/jobs/search");
   await page.getByText("Add a job you found elsewhere").click();
   await page.getByLabel("Public job listing URL").fill("https://careers.example/jobs/journey");
   await page.getByLabel("Job title").fill("Java Developer");

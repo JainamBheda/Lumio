@@ -77,6 +77,11 @@ public final class AuthRateLimitFilter extends OncePerRequestFilter {
 			case "/api/v1/auth/password-reset/confirm" ->
 				new Policy("token-confirm", properties.confirmationAttempts(),
 						Duration.ofMinutes(properties.confirmationWindowMinutes()));
+			// Public opt-out: one budget for emailed links, one for confirmations.
+			case "/api/v1/opt-out/request" -> new Policy("opt-out-request", properties.requestAttempts(),
+					Duration.ofMinutes(properties.requestWindowMinutes()));
+			case "/api/v1/opt-out" -> new Policy("opt-out-confirm", properties.confirmationAttempts(),
+					Duration.ofMinutes(properties.confirmationWindowMinutes()));
 			default -> null;
 		};
 	}

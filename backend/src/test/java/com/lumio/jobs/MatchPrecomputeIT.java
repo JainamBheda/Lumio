@@ -1,0 +1,309 @@
+package com.lumio.jobs;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import com.lumio.auth.infrastructure.UserAccountEntity;
+import com.lumio.auth.infrastructure.UserAccountRepository;
+import com.lumio.common.error.ApiException;
+import com.lumio.common.events.CandidateFactsChanged;
+import com.lumio.common.tasks.TaskQueue;
+import com.lumio.common.tasks.TaskWorker;
+import com.lumio.jobs.api.CandidateJobsService;
+import com.lumio.jobs.api.MatchListService;
+import com.lumio.jobs.api.MatchListService.MatchCard;
+import com.lumio.jobs.api.MatchListService.MatchPage;
+import com.lumio.jobs.api.MatchRefreshService;
+import com.lumio.jobs.api.MatchRefreshService.Outcome;
+import com.lumio.jobs.infrastructure.JobRequirementsIndexer;
+import com.lumio.profile.api.MatchProfileService;
+
+/** Precomputed matches: full and incremental refreshes, the three tabs, paging and ownership. */
+@SpringBootTest
+@Testcontainers
+class MatchPrecomputeIT {
+
+	@Container
+	@ServiceConnection
+	static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:18");
+
+	private static final String CONFIRMED_JAVA_SQL = "{\"data\":{\"identity\":{},\"skills\":[\"Java\",\"SQL\"],"
+			+ "\"education\":[],\"experience\":[],\"projects\":[]}}";
+
+	@Autowired private CandidateJobsService jobs;
+	@Autowired private MatchListService matches;
+	@Autowired private MatchRefreshService refresh;
+	@Autowired private JobRequirementsIndexer indexer;
+	@Autowired private MatchProfileService profiles;
+	@Autowired private TaskQueue tasks;
+	@Autowired private TaskWorker worker;
+	@Autowired private UserAccountRepository users;
+	@Autowired private ApplicationEventPublisher events;
+	@Autowired private org.springframework.transaction.PlatformTransactionManager transactions;
+	@Autowired private JdbcTemplate jdbc;
+
+	private String owner;
+	private String other;
+
+	@BeforeEach
+	void reset() {
+		jdbc.execute("TRUNCATE job_source_references, jobs, job_sources, users, companies, background_tasks CASCADE");
+		owner = candidate("Software Engineer");
+		other = candidate("Software Engineer");
+	}
+
+	@Test
+	void theFirstReadComputesMatchesBestFirstAndLeavesOutOffTargetRoles() {
+		UUID java = publicJob("Java Developer", "Pune", "Java and SQL required. Freshers welcome.");
+		publicJob("Backend Engineer", "Pune", "Java and Kubernetes required.");
+		publicJob("Software Engineer", "Pune", "Java, Kubernetes and Terraform required.");
+		publicJob("Digital Marketing Executive", "Pune", "Java and SEO required.");
+
+		MatchPage page = list(owner, "MATCHES", "BEST", null, 20);
+
+		assertThat(page.items()).hasSize(3).extracting(MatchCard::title)
+				.doesNotContain("Digital Marketing Executive");
+		assertThat(page.items().get(0).id()).isEqualTo(java);
+		assertThat(page.items().get(0).label()).isEqualTo("STRONG");
+		assertThat(page.items()).allSatisfy(card -> {
+			assertThat(card.label()).isIn("STRONG", "GOOD", "FAIR");
+			assertThat(card.signals().skills().total()).isPositive();
+			assertThat(card.company()).isEqualTo("Acme");
+		});
+		assertThat(page.items()).extracting(MatchCard::score).isSortedAccordingTo(Comparator.reverseOrder());
+		assertThat(page.counts().matches()).isEqualTo(3);
+		assertThat(page.status().hasSkills()).isTrue();
+		assertThat(page.status().hasTargetTitles()).isTrue();
+		assertThat(jdbc.queryForObject("SELECT score_version FROM job_match_state", String.class)).isEqualTo("match-v3");
+	}
+
+	@Test
+	void cursorsPageThroughEveryMatchOnceInEitherOrder() {
+		for (int i = 0; i < 7; i++) publicJob("Java Developer " + i, "Pune", "Java and SQL required. Role " + i + ".");
+
+		for (String sort : List.of("BEST", "RECENT")) {
+			List<UUID> seen = new ArrayList<>();
+			String cursor = null;
+			int pages = 0;
+			do {
+				MatchPage page = list(owner, "MATCHES", sort, cursor, 3);
+				page.items().forEach(card -> seen.add(card.id()));
+				cursor = page.nextCursor();
+				pages++;
+			} while (cursor != null);
+			assertThat(pages).isEqualTo(3);
+			assertThat(seen).hasSize(7).doesNotHaveDuplicates();
+		}
+		assertThatThrownBy(() -> list(owner, "MATCHES", "BEST", "not-a-cursor", 3)).isInstanceOf(ApiException.class);
+		String recent = list(owner, "MATCHES", "RECENT", null, 3).nextCursor();
+		// A cursor from one order cannot be used with another.
+		assertThatThrownBy(() -> list(owner, "MATCHES", "BEST", recent, 3)).isInstanceOf(ApiException.class);
+		assertThatThrownBy(() -> list(owner, "PINNED", "BEST", null, 3)).isInstanceOf(ApiException.class);
+		assertThatThrownBy(() -> list(owner, "MATCHES", "BEST", null, 51)).isInstanceOf(ApiException.class);
+	}
+
+	@Test
+	void newListingsAreAddedIncrementallyAndClosedOnesLeave() {
+		UUID first = publicJob("Java Developer", "Pune", "Java and SQL required.");
+		list(owner, "MATCHES", "BEST", null, 20);
+		UUID ownerId = id(owner);
+		assertThat(refresh.ensureFresh(ownerId, false)).isEqualTo(Outcome.CURRENT);
+
+		UUID second = publicJob("Backend Developer", "Pune", "Java and SQL required.");
+		Instant computed = jdbc.queryForObject("SELECT computed_at FROM job_match_state", java.sql.Timestamp.class).toInstant();
+		assertThat(refresh.ensureFresh(ownerId, false)).isEqualTo(Outcome.INCREMENTAL);
+		assertThat(refresh.ensureFresh(ownerId, false)).isEqualTo(Outcome.CURRENT);
+		assertThat(ids(list(owner, "MATCHES", "BEST", null, 20))).containsExactlyInAnyOrder(first, second);
+		// An incremental refresh keeps the time of the last full one.
+		assertThat(jdbc.queryForObject("SELECT computed_at FROM job_match_state", java.sql.Timestamp.class).toInstant())
+				.isEqualTo(computed);
+
+		jdbc.update("UPDATE jobs SET status = 'CLOSED' WHERE id = ?", first);
+		assertThat(ids(list(owner, "MATCHES", "BEST", null, 20))).containsExactly(second);
+		refresh.ensureFresh(ownerId, true);
+		assertThat(jdbc.queryForList("SELECT job_id FROM job_matches", UUID.class)).containsExactly(second);
+	}
+
+	@Test
+	void aProfileChangeQueuesAFullRefresh() {
+		publicJob("Java Developer", "Pune", "Java and SQL required.");
+		UUID marketing = publicJob("Digital Marketing Executive", "Pune", "SQL and SEO required.");
+		list(owner, "MATCHES", "BEST", null, 20);
+		String before = jdbc.queryForObject("SELECT profile_hash FROM job_match_state", String.class);
+
+		new TransactionTemplate(transactions).executeWithoutResult(status -> {
+			jdbc.update("UPDATE candidate_profiles SET target_roles = '{Marketing Executive}' WHERE user_id = ?", id(owner));
+			events.publishEvent(new CandidateFactsChanged(id(owner)));
+		});
+		assertThat(tasks.outstanding(MatchRefreshService.REFRESH)).isEqualTo(1);
+		assertThat(worker.drain()).isEqualTo(1);
+
+		assertThat(jdbc.queryForObject("SELECT profile_hash FROM job_match_state", String.class)).isNotEqualTo(before);
+		assertThat(ids(list(owner, "MATCHES", "BEST", null, 20))).containsExactly(marketing);
+	}
+
+	@Test
+	void savedAndHiddenAreSeparateTabsThatExcludeEachOther() {
+		UUID java = publicJob("Java Developer", "Pune", "Java and SQL required.");
+		UUID marketing = publicJob("Digital Marketing Executive", "Pune", "SEO required.");
+
+		matches.hide(owner, java);
+		MatchPage visible = list(owner, "MATCHES", "BEST", null, 20);
+		assertThat(visible.items()).isEmpty();
+		assertThat(visible.counts().hidden()).isEqualTo(1);
+		MatchCard hidden = list(owner, "HIDDEN", null, null, 20).items().get(0);
+		assertThat(hidden.id()).isEqualTo(java);
+		assertThat(hidden.hidden()).isTrue();
+		assertThat(hidden.score()).isNotNull();
+
+		jobs.save(owner, java);
+		jobs.save(owner, marketing);
+		assertThat(list(owner, "HIDDEN", null, null, 20).items()).isEmpty();
+		MatchPage saved = list(owner, "SAVED", null, null, 20);
+		assertThat(ids(saved)).containsExactly(marketing, java);
+		// Listings below Fair are still scored in Saved; they just carry no label.
+		MatchCard offTarget = saved.items().get(0);
+		assertThat(offTarget.label()).isNull();
+		assertThat(offTarget.signals().title().fit()).isEqualTo("OFF_TARGET");
+		assertThat(list(owner, "MATCHES", "BEST", null, 20).items()).singleElement()
+				.satisfies(card -> assertThat(card.saved()).isTrue());
+
+		matches.hide(owner, java);
+		assertThat(ids(list(owner, "SAVED", null, null, 20))).containsExactly(marketing);
+
+		// Closed listings stay in Saved with their status.
+		jdbc.update("UPDATE jobs SET status = 'CLOSED' WHERE id = ?", marketing);
+		assertThat(list(owner, "SAVED", null, null, 20).items()).singleElement()
+				.satisfies(card -> assertThat(card.status()).isEqualTo("CLOSED"));
+	}
+
+	@Test
+	void filtersApplyToEveryTabAndItsCount() {
+		publicJob("Java Developer", "Bengaluru", "Java and SQL required.");
+		UUID backend = publicJob("Backend Engineer", "Pune", "Java and SQL required.");
+		jdbc.update("UPDATE jobs SET work_mode = 'REMOTE' WHERE id = ?", backend);
+
+		var bangalore = matches.list(owner, new MatchListService.Query("MATCHES", null, "Bangalore", null, null, null,
+				null, null, 20));
+		var remote = matches.list(owner, new MatchListService.Query("MATCHES", null, null, "REMOTE", 7, null, null, null, 20));
+		var backendRole = matches.list(owner, new MatchListService.Query("MATCHES", "backend", null, null, null, null,
+				null, null, 20));
+
+		assertThat(bangalore.items()).extracting(MatchCard::title).containsExactly("Java Developer");
+		assertThat(bangalore.counts().matches()).isEqualTo(1);
+		assertThat(ids(remote)).containsExactly(backend);
+		// "backend" finds the role family as well as the words: Java Developer is a backend role.
+		assertThat(backendRole.counts().matches()).isEqualTo(2);
+		assertThatThrownBy(() -> matches.list(owner, new MatchListService.Query("MATCHES", null, null, "MOON", null, null,
+				null, null, 20))).isInstanceOf(ApiException.class);
+	}
+
+	@Test
+	void privateImportsAndMatchesBelongToTheirOwner() {
+		UUID mine = jobs.importJob(owner, new CandidateJobsService.JobImportRequest("https://careers.example/jobs/mine",
+				"Java Developer", "Acme", "Pune", "FULL_TIME", "ONSITE", "Java and SQL required.")).id();
+		UUID shared = publicJob("Java Engineer", "Pune", "Java and SQL required.");
+
+		assertThat(ids(list(owner, "MATCHES", "BEST", null, 20))).containsExactlyInAnyOrder(mine, shared);
+		assertThat(ids(list(other, "MATCHES", "BEST", null, 20))).containsExactly(shared);
+		assertThatThrownBy(() -> matches.hide(other, mine)).isInstanceOf(ApiException.class);
+		assertThat(matches.saveAll(other, List.of(mine, shared))).isEqualTo(1);
+		assertThat(matches.saveAll(other, List.of(shared))).isZero();
+	}
+
+	@Test
+	void aSyncFanOutRefreshesOnlyCandidatesWhoOpenedApplyJobs() {
+		publicJob("Java Developer", "Pune", "Java and SQL required.");
+		list(owner, "MATCHES", "BEST", null, 20);
+
+		refresh.jobsChanged();
+		refresh.jobsChanged();
+		assertThat(tasks.outstanding(MatchRefreshService.FANOUT)).isEqualTo(1);
+		worker.drain();
+
+		assertThat(jdbc.queryForList("SELECT user_id FROM job_match_state", UUID.class)).containsExactly(id(owner));
+		assertThat(tasks.outstanding(MatchRefreshService.REFRESH)).isZero();
+	}
+
+	@Test
+	void unchangedListingsAreNotAnalysedAgain() {
+		UUID job = publicJob("Java Developer", "Pune", "Java and SQL required.");
+		Instant analysed = analysedAt(job);
+
+		assertThat(indexer.index(job, "Java Developer", "Pune", "ONSITE", "FULL_TIME", "Java and SQL required.")).isFalse();
+		assertThat(analysedAt(job)).isEqualTo(analysed);
+
+		assertThat(indexer.index(job, "Java Developer", "Pune", "REMOTE", "FULL_TIME", "Java, SQL and Docker required."))
+				.isTrue();
+		assertThat(analysedAt(job)).isAfter(analysed);
+		assertThat(jdbc.queryForList("SELECT skill FROM job_skills WHERE job_id = ? ORDER BY skill", String.class, job))
+				.containsExactly("Docker", "Java", "SQL");
+		assertThat(jdbc.queryForObject("SELECT analysis->>'schemaVersion' FROM jobs WHERE id = ?", String.class, job))
+				.isNotBlank();
+		assertThat(jdbc.queryForObject("SELECT role_family FROM jobs WHERE id = ?", String.class, job)).isEqualTo("BACKEND");
+	}
+
+	@Test
+	void theChecklistCanBeDismissedAndBroughtBack() {
+		assertThat(profiles.checklist(owner).resumeConfirmed()).isTrue();
+		assertThat(profiles.checklist(owner).dismissed()).isFalse();
+
+		assertThat(profiles.dismissChecklist(owner, true).dismissed()).isTrue();
+		assertThat(profiles.checklist(owner).dismissed()).isTrue();
+		assertThat(profiles.checklist(other).dismissed()).isFalse();
+		assertThat(profiles.dismissChecklist(owner, false).dismissed()).isFalse();
+	}
+
+	private MatchPage list(String email, String tab, String sort, String cursor, int limit) {
+		return matches.list(email, new MatchListService.Query(tab, null, null, null, null, null, sort, cursor, limit));
+	}
+
+	private static List<UUID> ids(MatchPage page) {
+		return page.items().stream().map(MatchCard::id).toList();
+	}
+
+	/** A listing everyone may see: imported by a third account, then made public. */
+	private UUID publicJob(String title, String location, String description) {
+		String importer = candidate("Importer");
+		UUID id = jobs.importJob(importer, new CandidateJobsService.JobImportRequest(
+				"https://careers.example/jobs/" + UUID.randomUUID(), title, "Acme", location, "FULL_TIME", "ONSITE",
+				description)).id();
+		jdbc.update("UPDATE jobs SET owner_user_id = NULL WHERE id = ?", id);
+		return id;
+	}
+
+	private Instant analysedAt(UUID job) {
+		return jdbc.queryForObject("SELECT analyzed_at FROM jobs WHERE id = ?", java.sql.Timestamp.class, job).toInstant();
+	}
+
+	private UUID id(String email) {
+		return jdbc.queryForObject("SELECT id FROM users WHERE email = ?", UUID.class, email);
+	}
+
+	private String candidate(String target) {
+		String email = "candidate-" + UUID.randomUUID() + "@example.com";
+		UUID id = UUID.randomUUID();
+		users.save(new UserAccountEntity(id, email, null, Instant.now()));
+		jdbc.update("INSERT INTO candidate_profiles(user_id, graduation_year, location, target_roles, verified_resume_facts) "
+				+ "VALUES (?, 2026, 'Pune', ARRAY[?], ?::jsonb)", id, target, CONFIRMED_JAVA_SQL);
+		return email;
+	}
+}

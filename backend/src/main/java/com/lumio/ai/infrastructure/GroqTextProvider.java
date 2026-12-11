@@ -1,5 +1,7 @@
 package com.lumio.ai.infrastructure;
 
+import java.util.function.Consumer;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -53,16 +55,48 @@ public class GroqTextProvider implements TextProvider {
 
 	@Override
 	public Completion complete(String systemPrompt, String userPrompt, int maxOutputTokens) {
+		var body = request(systemPrompt, userPrompt, maxOutputTokens);
+		body.putObject("response_format").put("type", "json_object");
+		JsonNode root = HttpJson.post(mapper, url, "Authorization", "Bearer " + apiKey, body);
+		JsonNode usage = root.path("usage");
+		return new Completion(root.path("choices").path(0).path("message").path("content").asString(""),
+				usage.path("prompt_tokens").asInt(0), usage.path("completion_tokens").asInt(0), cached(usage));
+	}
+
+	/** Server-sent chunks; usage arrives in the last one, under {@code usage} or {@code x_groq.usage}. */
+	@Override
+	public Completion stream(String systemPrompt, String userPrompt, int maxOutputTokens, Consumer<String> delta) {
+		var body = request(systemPrompt, userPrompt, maxOutputTokens).put("stream", true);
+		body.putObject("stream_options").put("include_usage", true);
+		StringBuilder text = new StringBuilder();
+		int[] tokens = new int[3];
+		HttpJson.stream(mapper, url, "Authorization", "Bearer " + apiKey, body, chunk -> {
+			String piece = chunk.path("choices").path(0).path("delta").path("content").asString("");
+			if (!piece.isEmpty()) {
+				text.append(piece);
+				delta.accept(piece);
+			}
+			JsonNode usage = chunk.path("usage").isObject() ? chunk.path("usage") : chunk.path("x_groq").path("usage");
+			if (usage.isObject()) {
+				tokens[0] = usage.path("prompt_tokens").asInt(tokens[0]);
+				tokens[1] = usage.path("completion_tokens").asInt(tokens[1]);
+				tokens[2] = Math.max(tokens[2], cached(usage));
+			}
+		});
+		return new Completion(text.toString(), tokens[0], tokens[1], tokens[2]);
+	}
+
+	private tools.jackson.databind.node.ObjectNode request(String systemPrompt, String userPrompt, int maxOutputTokens) {
 		var body = mapper.createObjectNode().put("model", model).put("temperature", 0.2)
 				.put("max_completion_tokens", maxOutputTokens);
-		body.putObject("response_format").put("type", "json_object");
 		if (model.contains("gpt-oss")) body.put("reasoning_effort", "low");
 		var messages = body.putArray("messages");
 		messages.addObject().put("role", "system").put("content", systemPrompt);
 		messages.addObject().put("role", "user").put("content", userPrompt);
-		JsonNode root = HttpJson.post(mapper, url, "Authorization", "Bearer " + apiKey, body);
-		JsonNode usage = root.path("usage");
-		return new Completion(root.path("choices").path(0).path("message").path("content").asString(""),
-				usage.path("prompt_tokens").asInt(0), usage.path("completion_tokens").asInt(0));
+		return body;
+	}
+
+	private static int cached(JsonNode usage) {
+		return usage.path("prompt_tokens_details").path("cached_tokens").asInt(0);
 	}
 }

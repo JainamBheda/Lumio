@@ -30,7 +30,7 @@ import com.lumio.common.skills.SkillCatalog;
 @Service
 public class JobDescriptionAnalysisService {
 
-	public static final String VERSION = "job-analysis-v2";
+	public static final String VERSION = "job-analysis-v3";
 
 	private static final int MAX_CHARACTERS = 100_000;
 	private static final int CACHE_ENTRIES = 5_000;
@@ -347,7 +347,7 @@ public class JobDescriptionAnalysisService {
 			preferredSkills.forEach(f -> { if (seen.add(f.value())) skills.add(new JobRequirements.Skill(f.value(), Importance.PREFERRED, f.evidence())); });
 			mentionedSkills.forEach(f -> { if (seen.add(f.value())) skills.add(new JobRequirements.Skill(f.value(), Importance.MENTIONED, f.evidence())); });
 			return new JobRequirements(title, jobLocation, workMode, type,
-					experience == null ? null : new JobRequirements.Experience(experience.minimumYears(), experience.mandatory(), experience.evidence()),
+					experience == null ? null : new JobRequirements.Experience(experience.minimumYears(), experience.maximumYears(), experience.mandatory(), experience.evidence()),
 					graduation == null ? null : new JobRequirements.Graduation(Set.copyOf(graduation.years()), graduation.fromYear(), graduation.evidence()),
 					education == null ? null : new JobRequirements.Education(DegreeLevel.valueOf(education.value()), Set.copyOf(education.fields()), education.mandatory(), education.equivalentAccepted(), education.evidence()),
 					List.copyOf(skills), description == null ? "" : description);

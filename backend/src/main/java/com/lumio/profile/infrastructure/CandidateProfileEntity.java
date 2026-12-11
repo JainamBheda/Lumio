@@ -39,6 +39,12 @@ public class CandidateProfileEntity {
 	@UpdateTimestamp @Column(name = "updated_at", nullable = false) private Instant updatedAt;
 	@JdbcTypeCode(SqlTypes.JSON) @Column(name = "verified_resume_facts", nullable = false, columnDefinition = "jsonb")
 	private tools.jackson.databind.JsonNode verifiedResumeFacts = new JsonMapper().createObjectNode();
+	@JdbcTypeCode(SqlTypes.ARRAY) @Column(name = "preferred_locations", columnDefinition = "text[]", nullable = false)
+	private String[] preferredLocations = new String[0];
+	@JdbcTypeCode(SqlTypes.JSON) @Column(name = "match_overrides", nullable = false, columnDefinition = "jsonb")
+	private tools.jackson.databind.JsonNode matchOverrides = new JsonMapper().createObjectNode();
+	@Column(name = "checklist_dismissed_at") private Instant checklistDismissedAt;
+	@Column(name = "outreach_style", length = 16) private String outreachStyle;
 
 	protected CandidateProfileEntity() { }
 
@@ -62,6 +68,15 @@ public class CandidateProfileEntity {
 
 	public void confirmResumeFacts(tools.jackson.databind.JsonNode facts) { this.verifiedResumeFacts = facts; }
 
+	/** The matching-profile edits; target roles and work modes are shared with onboarding. */
+	public void updateMatching(String[] targetRoles, String[] preferredWorkModes, String[] preferredLocations,
+			tools.jackson.databind.JsonNode matchOverrides) {
+		this.targetRoles = targetRoles;
+		this.preferredWorkModes = preferredWorkModes;
+		this.preferredLocations = preferredLocations;
+		this.matchOverrides = matchOverrides;
+	}
+
 	public UUID userId() { return userId; }
 	public String fullName() { return fullName; }
 	public Integer graduationYear() { return graduationYear; }
@@ -75,4 +90,11 @@ public class CandidateProfileEntity {
 	public String[] preferredWorkModes() { return preferredWorkModes == null ? new String[0] : preferredWorkModes.clone(); }
 	public int savedStep() { return savedStep; }
 	public tools.jackson.databind.JsonNode verifiedResumeFacts() { return verifiedResumeFacts; }
+	public String[] preferredLocations() { return preferredLocations == null ? new String[0] : preferredLocations.clone(); }
+	public tools.jackson.databind.JsonNode matchOverrides() { return matchOverrides; }
+	public Instant checklistDismissedAt() { return checklistDismissedAt; }
+	/** Null shows the getting-started checklist again. */
+	public void checklistDismissedAt(Instant value) { this.checklistDismissedAt = value; }
+	public String outreachStyle() { return outreachStyle; }
+	public void outreachStyle(String value) { this.outreachStyle = value; }
 }

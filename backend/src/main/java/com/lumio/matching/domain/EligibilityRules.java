@@ -57,6 +57,18 @@ public final class EligibilityRules {
 		}
 		int years = required.minimumYears();
 		if (years == 0) return stated("experience", PASS, "The listing is open to freshers.", required.evidence());
+		if (candidate.experienceMonths() != null) {
+			// Counted from dated roles, internships excluded, so a shortfall of up to a year stays undecided.
+			double held = candidate.experienceMonths() / 12.0;
+			if (held >= years) {
+				return stated("experience", PASS, "Your experience covers the " + years + " years asked.", required.evidence());
+			}
+			return years - held <= 1
+					? stated("experience", UNKNOWN, "The listing asks for " + years
+							+ " years; your resume shows a little less.", required.evidence())
+					: stated("experience", FAIL, "The listing asks for at least " + years + " years of experience.",
+							required.evidence());
+		}
 		// A band is a range of years, so a requirement inside the range cannot be decided.
 		int[] range = bandRange(candidate.experienceBand());
 		if (range == null) {

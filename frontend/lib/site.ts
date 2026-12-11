@@ -25,8 +25,8 @@ export const site = {
     },
     {
       href: "/jobs",
-      label: "Jobs",
-      description: "Role discovery and review",
+      label: "Apply Jobs",
+      description: "Matches, saved and search",
     },
     {
       href: "/resume",
@@ -41,7 +41,7 @@ export const site = {
     {
       href: "/outreach",
       label: "Outreach",
-      description: "Draft-only conversations",
+      description: "Emails you approve and send",
     },
     {
       href: "/settings",

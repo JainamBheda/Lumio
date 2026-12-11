@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.lumio.ai.api.AiGateway;
 
@@ -25,9 +27,13 @@ import jakarta.validation.Valid;
 public final class OutreachDraftController {
 
 	private final OutreachDraftService service;
+	private final DraftBatchService batches;
+	private final EmailDraftService emails;
 
-	public OutreachDraftController(OutreachDraftService service) {
+	public OutreachDraftController(OutreachDraftService service, DraftBatchService batches, EmailDraftService emails) {
 		this.service = service;
+		this.batches = batches;
+		this.emails = emails;
 	}
 
 	@GetMapping("/options")
@@ -64,6 +70,59 @@ public final class OutreachDraftController {
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	public void delete(@AuthenticationPrincipal UserDetails user, @PathVariable UUID id) {
 		service.delete(email(user), id);
+	}
+
+	/** Queues styled emails for several listings; one credit is held for each draft queued. */
+	@PostMapping("/batches")
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	public OutreachResponses.Batch batch(@AuthenticationPrincipal UserDetails user,
+			@Valid @RequestBody OutreachRequests.BatchRequest request) {
+		return batches.batch(email(user), request);
+	}
+
+	@PutMapping("/drafts/{id}/recipient")
+	public OutreachResponses.Draft recipient(@AuthenticationPrincipal UserDetails user, @PathVariable UUID id,
+			@Valid @RequestBody OutreachRequests.RecipientRequest request) {
+		return emails.recipient(email(user), id, request);
+	}
+
+	@PostMapping("/drafts/{id}/rewrite")
+	public OutreachResponses.Draft rewrite(@AuthenticationPrincipal UserDetails user, @PathVariable UUID id,
+			@Valid @RequestBody OutreachRequests.RewriteRequest request) {
+		return emails.rewrite(email(user), id, request);
+	}
+
+	@PostMapping("/drafts/{id}/retry")
+	public OutreachResponses.Draft retry(@AuthenticationPrincipal UserDetails user, @PathVariable UUID id) {
+		return emails.retry(email(user), id);
+	}
+
+	/** The candidate sent it from their own mail app. */
+	@PostMapping("/drafts/{id}/sent")
+	public OutreachResponses.Draft sent(@AuthenticationPrincipal UserDetails user, @PathVariable UUID id) {
+		return emails.markSent(email(user), id);
+	}
+
+	@PostMapping("/drafts/{id}/close")
+	public OutreachResponses.Draft close(@AuthenticationPrincipal UserDetails user, @PathVariable UUID id) {
+		return emails.close(email(user), id);
+	}
+
+	@GetMapping("/style")
+	public OutreachResponses.Styles styles(@AuthenticationPrincipal UserDetails user) {
+		return emails.styles(email(user));
+	}
+
+	@PutMapping("/style")
+	public OutreachResponses.Styles saveStyle(@AuthenticationPrincipal UserDetails user,
+			@Valid @RequestBody OutreachRequests.StyleRequest request) {
+		return emails.saveStyle(email(user), request);
+	}
+
+	/** Live progress: {@code draft} and {@code delta} events. */
+	@GetMapping(path = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+	public SseEmitter stream(@AuthenticationPrincipal UserDetails user) {
+		return emails.stream(email(user));
 	}
 
 	private static String email(UserDetails user) {

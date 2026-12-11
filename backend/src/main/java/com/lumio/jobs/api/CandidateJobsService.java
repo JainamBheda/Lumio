@@ -25,9 +25,11 @@ import com.lumio.common.error.ErrorCodes;
 import com.lumio.common.matching.CandidateFacts;
 import com.lumio.common.matching.MatchAssessment;
 import com.lumio.company.api.CompanyDirectoryService;
+import com.lumio.company.api.CompanyInfoService;
 import com.lumio.jobs.analysis.JobDescriptionAnalysisService;
 import com.lumio.jobs.domain.JobNormalizationService;
 import com.lumio.jobs.infrastructure.JobEntity;
+import com.lumio.jobs.infrastructure.JobMatchRepository;
 import com.lumio.jobs.infrastructure.JobRepository;
 import com.lumio.jobs.infrastructure.JobRequirementsIndexer;
 import com.lumio.jobs.infrastructure.JobSearchRepository;
@@ -38,10 +40,7 @@ import com.lumio.jobs.infrastructure.JobSourceRepository;
 import com.lumio.jobs.infrastructure.SavedJobEntity;
 import com.lumio.jobs.infrastructure.SavedJobRepository;
 import com.lumio.matching.api.MatchService;
-import com.lumio.profile.api.CandidateProfileResponses.ProfileResponse;
-import com.lumio.profile.api.CandidateProfileService;
-
-import tools.jackson.databind.JsonNode;
+import com.lumio.profile.api.MatchProfileService;
 
 /** Job discovery, saving and private imports for the signed-in candidate. */
 @Service
@@ -58,23 +57,28 @@ public class CandidateJobsService {
 	private final JobSourceReferenceRepository sourceReferences;
 	private final SavedJobRepository saved;
 	private final AccountIdentityService identity;
-	private final CandidateProfileService profiles;
+	private final MatchProfileService matchProfiles;
 	private final MatchService matching;
 	private final JobDescriptionAnalysisService analysis;
 	private final JobNormalizationService normalization;
 	private final JobSearchRepository search;
 	private final JobRequirementsIndexer indexer;
+	private final JobMatchRepository matches;
+	private final CompanyInfoService info;
 
 	public CandidateJobsService(JobRepository jobs, CompanyDirectoryService companies, JobSourceRepository sources,
-			SavedJobRepository saved, AccountIdentityService identity, CandidateProfileService profiles,
+			SavedJobRepository saved, AccountIdentityService identity, MatchProfileService matchProfiles,
 			MatchService matching, JobDescriptionAnalysisService analysis, JobNormalizationService normalization,
-			JobSourceReferenceRepository sourceReferences, JobSearchRepository search, JobRequirementsIndexer indexer) {
+			JobSourceReferenceRepository sourceReferences, JobSearchRepository search, JobRequirementsIndexer indexer,
+			JobMatchRepository matches, CompanyInfoService info) {
+		this.info = info;
+		this.matches = matches;
 		this.jobs = jobs;
 		this.companies = companies;
 		this.sources = sources;
 		this.saved = saved;
 		this.identity = identity;
-		this.profiles = profiles;
+		this.matchProfiles = matchProfiles;
 		this.matching = matching;
 		this.analysis = analysis;
 		this.normalization = normalization;
@@ -149,7 +153,7 @@ public class CandidateJobsService {
 		UUID owner = identity.requireUserId(email);
 		JobEntity job = jobs.findVisibleById(id, owner).orElseThrow(CandidateJobsService::notFound);
 		return new JobResponses.JobDetail(cards(List.of(job), viewer(email, owner)).get(0), job.description(),
-				job.compensation());
+				job.compensation(), info.facts(job.companyId()).orElse(null));
 	}
 
 	@Transactional(readOnly = true)
@@ -163,6 +167,8 @@ public class CandidateJobsService {
 	public void save(String email, UUID jobId) {
 		UUID owner = identity.requireUserId(email);
 		if (jobs.findVisibleById(jobId, owner).filter(j -> "ACTIVE".equals(j.status())).isEmpty()) throw notFound();
+		// Saved and hidden exclude each other: saving a hidden listing brings it back.
+		matches.unhide(owner, jobId);
 		if (!saved.existsByIdUserIdAndIdJobId(owner, jobId)) saved.save(new SavedJobEntity(owner, jobId));
 	}
 
@@ -208,7 +214,7 @@ public class CandidateJobsService {
 		sourceReferences.save(new JobSourceReferenceEntity(UUID.randomUUID(), job.id(), source.id(), externalId,
 				request.url().strip(), normalized.canonicalUrl(), null, now));
 		jobs.flush();
-		indexer.index(job.id(), title, location, type, description);
+		indexer.index(job.id(), title, location, mode, type, description);
 		return cards(List.of(job), viewer(email, owner)).get(0);
 	}
 
@@ -218,7 +224,7 @@ public class CandidateJobsService {
 	private Viewer viewer(String email, UUID owner) {
 		Set<UUID> savedIds = saved.findByIdUserIdOrderByCreatedAtDesc(owner).stream().map(SavedJobEntity::jobId)
 				.collect(Collectors.toSet());
-		return new Viewer(owner, candidateFacts(profiles.get(email), profiles.getVerifiedResumeFacts(email)), savedIds);
+		return new Viewer(owner, matchProfiles.candidateFacts(email), savedIds);
 	}
 
 	/** Listings in the order of the given ids. */
@@ -235,7 +241,9 @@ public class CandidateJobsService {
 	}
 
 	private List<JobResponses.JobCard> cards(List<JobEntity> page, Viewer viewer) {
-		Map<UUID, String> names = companies.names(page.stream().map(JobEntity::companyId).collect(Collectors.toSet()));
+		Set<UUID> companyIds = page.stream().map(JobEntity::companyId).collect(Collectors.toSet());
+		Map<UUID, String> names = companies.names(companyIds);
+		Set<UUID> logos = info.withLogo(companyIds);
 		Map<UUID, String> providers = sources.findAllById(page.stream().map(JobEntity::sourceId).collect(Collectors.toSet()))
 				.stream().collect(Collectors.toMap(JobSourceEntity::id, source -> source.provider().name()));
 		return page.stream().map(job -> {
@@ -246,29 +254,9 @@ public class CandidateJobsService {
 					job.publishedAt(), job.firstSeenAt(), job.lastVerifiedAt(), job.status(),
 					viewer.savedJobs().contains(job.id()), fit.eligibility(), fit.score(), fit.explanation(),
 					fit.matchedSkills(), fit.missingSkills(), fit.eligibilityChecks(), fit.preferenceChecks(),
-					fit.scoreBreakdown(), fit.missingData(), fit.skillEvidence(), fit.scoreVersion());
+					fit.scoreBreakdown(), fit.missingData(), fit.skillEvidence(), fit.scoreVersion(), fit.label(),
+					fit.signals(), job.companyId(), logos.contains(job.companyId()));
 		}).toList();
-	}
-
-	/** Only the profile the candidate typed and the resume facts they confirmed take part in matching. */
-	private static CandidateFacts candidateFacts(ProfileResponse profile, JsonNode facts) {
-		JsonNode data = facts.path("data");
-		List<String> applied = new ArrayList<>();
-		data.path("experience").forEach(entry -> addText(applied, entry.path("technologies")));
-		data.path("projects").forEach(entry -> addText(applied, entry.path("technologies")));
-		List<String> listed = new ArrayList<>();
-		addText(listed, data.path("skills"));
-		boolean hasExperience = !data.path("experience").isEmpty() || !data.path("projects").isEmpty();
-		return new CandidateFacts(profile.graduationYear(), profile.degree(), profile.fieldOfStudy(),
-				profile.experienceBand(), profile.location(), profile.targetRoles(), profile.employmentTypes(),
-				profile.preferredWorkModes(), listed.stream().distinct().limit(100).toList(),
-				applied.stream().distinct().limit(100).toList(), hasExperience);
-	}
-
-	private static void addText(List<String> into, JsonNode array) {
-		array.forEach(node -> {
-			if (node.isTextual() && !node.asString().isBlank()) into.add(node.asString().strip());
-		});
 	}
 
 	private static String blankToNull(String value, int max) {

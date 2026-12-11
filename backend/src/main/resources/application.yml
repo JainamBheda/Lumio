@@ -111,6 +111,33 @@ lumio:
     # Lock lease per running sync, renewed every heartbeat. After a crash the source is free again within this time.
     lock-seconds: ${LUMIO_JOB_LOCK_SECONDS:300}
     lock-heartbeat-ms: ${LUMIO_JOB_LOCK_HEARTBEAT_MS:60000}
+    # Keyed job feeds. Each stays off until its keys are set, and its sources still need approval. Read their terms
+    # first (docs/job-sources.md): Adzuna needs a licence for commercial use and a credit on every listing.
+    adzuna:
+      app-id: ${LUMIO_ADZUNA_APP_ID:}
+      app-key: ${LUMIO_ADZUNA_APP_KEY:}
+      country: ${LUMIO_ADZUNA_COUNTRY:in}
+    jooble:
+      api-key: ${LUMIO_JOOBLE_API_KEY:}
+    # Board search over the Common Crawl index, started by an administrator in Admin > Job sources.
+    board-crawl:
+      # Index records read per platform and run.
+      index-records: ${LUMIO_BOARD_CRAWL_INDEX_RECORDS:3000}
+      # Boards fetched to check for India listings per run, and boards added per run.
+      max-checks: ${LUMIO_BOARD_CRAWL_MAX_CHECKS:40}
+      max-added: ${LUMIO_BOARD_CRAWL_MAX_ADDED:20}
+      # A board checked before is checked again after this many days.
+      recheck-days: ${LUMIO_BOARD_CRAWL_RECHECK_DAYS:30}
+      index-interval-ms: ${LUMIO_BOARD_CRAWL_INDEX_INTERVAL_MS:5000}
+  company-info:
+    # Employer logos from their own sites and Wikidata headquarters and size, for employers with open listings.
+    enabled: ${LUMIO_COMPANY_INFO_ENABLED:false}
+    # Wikimedia asks automated clients for a way to reach the operator: a website or an address of the operator's.
+    # Wikidata isn't queried while this is empty; logos still are.
+    contact: ${LUMIO_COMPANY_INFO_CONTACT:}
+    refresh-days: ${LUMIO_COMPANY_INFO_REFRESH_DAYS:30}
+    batch: ${LUMIO_COMPANY_INFO_BATCH:25}
+    sweep-delay-ms: ${LUMIO_COMPANY_INFO_SWEEP_DELAY_MS:3600000}
   crawler:
     # Optional Playwright worker in crawler/ for pages built with JavaScript. Empty turns rendering off.
     url: ${LUMIO_CRAWLER_URL:}
@@ -138,10 +165,78 @@ lumio:
     weights:
       skills: ${LUMIO_MATCH_WEIGHT_SKILLS:35}
       experience: ${LUMIO_MATCH_WEIGHT_EXPERIENCE:20}
-      education: ${LUMIO_MATCH_WEIGHT_EDUCATION:15}
-      role: ${LUMIO_MATCH_WEIGHT_ROLE:15}
-      location: ${LUMIO_MATCH_WEIGHT_LOCATION:10}
-      other: ${LUMIO_MATCH_WEIGHT_OTHER:5}
+      education: ${LUMIO_MATCH_WEIGHT_EDUCATION:10}
+      role: ${LUMIO_MATCH_WEIGHT_ROLE:25}
+      location: ${LUMIO_MATCH_WEIGHT_LOCATION:7}
+      other: ${LUMIO_MATCH_WEIGHT_OTHER:3}
+    # Score thresholds for the Strong, Good and Fair labels. Below Fair a listing stays out of Matches.
+    labels:
+      strong: ${LUMIO_MATCH_LABEL_STRONG:75}
+      good: ${LUMIO_MATCH_LABEL_GOOD:55}
+      fair: ${LUMIO_MATCH_LABEL_FAIR:35}
+    # Matches stored per candidate, best first; saved and hidden listings are always kept.
+    max-stored: ${LUMIO_MATCH_MAX_STORED:2000}
+    # Candidates who opened Apply Jobs within this many days are refreshed after each job sync.
+    active-days: ${LUMIO_MATCH_ACTIVE_DAYS:30}
+  contacts:
+    # Signs the opt-out link in every outreach email (32+ characters). Required in production. Empty in development
+    # uses a random key, so links stop working when the backend restarts.
+    opt-out-secret: ${LUMIO_OPT_OUT_SECRET:}
+    # Pages of an employer's own site read per discovery run, at most.
+    site-pages: ${LUMIO_CONTACTS_SITE_PAGES:6}
+    # A site where an address was found is read again after this many days; one with nothing, after the second.
+    site-fresh-days: ${LUMIO_CONTACTS_SITE_FRESH_DAYS:90}
+    site-empty-days: ${LUMIO_CONTACTS_SITE_EMPTY_DAYS:30}
+    # Outside address finder services. None is built; each needs the founder's approval of its terms. Only addresses
+    # Lumio itself finds on the employer's own page that the provider names are kept.
+    finder:
+      enabled: ${LUMIO_CONTACTS_FINDER_ENABLED:false}
+      max-leads: ${LUMIO_CONTACTS_FINDER_MAX_LEADS:5}
+  outreach:
+    # Listings one "Draft outreach" request may cover; one credit is held for each draft queued.
+    batch-max: ${LUMIO_OUTREACH_BATCH_MAX:20}
+    # Rewrites of one styled email that cost nothing; each later rewrite costs a credit.
+    free-rewrites: ${LUMIO_OUTREACH_FREE_REWRITES:3}
+    # How long a queued draft holds its credit (renewed at each step), and when a draft that stopped moving fails.
+    hold-minutes: ${LUMIO_OUTREACH_HOLD_MINUTES:120}
+    stuck-minutes: ${LUMIO_OUTREACH_STUCK_MINUTES:15}
+    sweep-delay-ms: ${LUMIO_OUTREACH_SWEEP_DELAY_MS:60000}
+    # Comment lines on the live progress stream, so proxies keep it open.
+    heartbeat-ms: ${LUMIO_OUTREACH_HEARTBEAT_MS:25000}
+    sending:
+      # Emails one candidate's queue sends in any 24 hours; the rest wait.
+      daily-limit: ${LUMIO_SEND_DAILY_LIMIT:20}
+      # A random gap in this range follows each email, so a queue never goes out at machine speed.
+      min-spacing-seconds: ${LUMIO_SEND_MIN_SPACING_SECONDS:45}
+      max-spacing-seconds: ${LUMIO_SEND_MAX_SPACING_SECONDS:150}
+      # Emails to one address from all candidates together within the window, at most.
+      recipient-limit: ${LUMIO_SEND_RECIPIENT_LIMIT:3}
+      recipient-window-days: ${LUMIO_SEND_RECIPIENT_WINDOW_DAYS:7}
+      # Candidates who must report a bounce before an address is suppressed for everyone.
+      bounce-reports-to-suppress: ${LUMIO_SEND_BOUNCE_REPORTS_TO_SUPPRESS:2}
+      # Restarts queues whose daily limit has lifted.
+      sweep-delay-ms: ${LUMIO_SEND_SWEEP_DELAY_MS:60000}
+  gmail:
+    # Sending from the candidate's own Gmail (gmail.send only). Needs the Google client above, this redirect URI
+    # registered on it, and a token encryption key. See docs/gmail-sending.md.
+    enabled: ${LUMIO_GMAIL_ENABLED:false}
+    redirect-uri: ${LUMIO_GMAIL_REDIRECT_URI:http://localhost:8080/api/v1/gmail/callback}
+    # Base64 of 32 random bytes (openssl rand -base64 32). Seals stored Gmail tokens; required when enabled.
+    token-encryption-key: ${LUMIO_TOKEN_ENCRYPTION_KEY:}
+    # Keys used before, comma-separated, kept until every stored token has been sealed again with the current one.
+    old-token-encryption-keys: ${LUMIO_TOKEN_ENCRYPTION_OLD_KEYS:}
+  # This backend's public address, for links that must reach it directly (the one-click opt-out in email headers).
+  public-api-url: ${LUMIO_PUBLIC_API_URL:http://localhost:8080}
+  tasks:
+    # Background work: match refreshes, contact finding and drafting. 0 workers runs tasks on the poller.
+    workers: ${LUMIO_TASK_WORKERS:4}
+    poll-ms: ${LUMIO_TASK_POLL_MS:2000}
+  credits:
+    # Granted once to every account on the free plan, when its balance is first read.
+    free-plan-grant: ${LUMIO_CREDITS_FREE_GRANT:15}
+    # A credit held for work in progress is handed back if the work has not finished by then.
+    hold-minutes: ${LUMIO_CREDITS_HOLD_MINUTES:30}
+    sweep-delay-ms: ${LUMIO_CREDITS_SWEEP_DELAY_MS:60000}
   admin-emails: ${LUMIO_ADMIN_EMAILS:}
 
 management:

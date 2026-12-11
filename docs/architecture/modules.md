@@ -1,23 +1,26 @@
 # Modules
 
-Each module is a package under `com.lumio`. Product behavior stays in its owning module; identity, profile, resume, job discovery, matching, application tracking, reminders, feedback, and draft-only outreach are implemented.
+Each module is a package under `com.lumio`. Product behavior stays in its owning module; identity, profile, resume, job discovery, matching, application tracking, reminders, feedback, outreach drafting and candidate-approved sending through Gmail are implemented.
 
 | Module | Responsibility |
 | --- | --- |
 | auth | Registration, email/password login, Google OIDC sign-in and account linking, and account security |
-| profile | Candidate preferences |
+| profile | Candidate preferences and the matching profile (years of experience, seniority and achievements derived from confirmed resume facts, plus the candidate's changes) |
+| credits | Credit balance, ledger and reservations (reserve, commit, release) for metered work |
 | resume | Private resume files and extracted fields |
-| company | Canonical companies and verified public hiring contacts with evidence |
-| jobs | Permitted ATS listings, private candidate-submitted links, provenance, freshness, search, saved jobs, and deterministic description analysis |
-| matching | Deterministic eligibility and explainable compatibility estimates |
-| outreach | Gemini generated, editable drafts that the candidate sends manually |
+| company | Canonical companies, their web domain, and operator-checked public hiring contacts with evidence |
+| contacts | Published-only contact search for a listing (the listing, the employer's own site, operator records), mail-domain checks, the shared suppression list and recipient opt-out. See [job-outreach.md](../job-outreach.md) |
+| jobs | Permitted ATS listings, private candidate-submitted links, provenance, freshness, search, saved and hidden jobs, deterministic description analysis stored per listing, and precomputed Apply Jobs matches |
+| matching | Deterministic eligibility, explainable compatibility estimates (`match-v3`) and match labels |
+| outreach | Styled application emails drafted in batches in the background (published contact, grounded template or AI text, credit spent when ready, live progress over server-sent events), plus editable drafts written on request. Sends only the emails the candidate clicks Send for, through their Gmail, one at a time with limits (`EmailSendService`, `GMAIL_SEND` tasks); see [job-outreach.md](../job-outreach.md#drafting-phase-4) |
+| gmail | Connecting a candidate's Gmail with the send-only permission (OAuth with PKCE, sealed tokens, revocation on disconnect and account deletion) and sending one prepared message through the Gmail API. See [gmail-sending.md](../gmail-sending.md) |
 | applications | Candidate-owned stages and history |
 | reminders | Candidate-owned in-app follow-up reminders |
 | feedback | Candidate match ratings and feedback provenance |
 | metrics | Candidate-private product-use totals |
 | ai | Provider abstraction, consent checks, quotas, token and cost tracking |
 | admin | Allowlist-protected source operations and aggregate beta metrics |
-| common | Shared web and infrastructure types |
+| common | Shared web and infrastructure types, matching inputs and outputs (including title aliases), cross-module events, and the background task queue (`common/tasks`: modules implement `TaskHandler`) |
 
 ## Package layout
 

@@ -16,7 +16,7 @@ class JobDescriptionAnalysisServiceTest {
 		var result = service.analyze("Software Engineer Intern", "Remote", "INTERNSHIP",
 				"Requirements: Java and SQL. 0-2 years experience. Must be graduating in 2026 batch.\nNice to have: AWS.");
 
-		assertThat(result.schemaVersion()).isEqualTo("job-analysis-v2");
+		assertThat(result.schemaVersion()).isEqualTo("job-analysis-v3");
 		assertThat(result.experience().minimumYears()).isZero();
 		assertThat(result.experience().maximumYears()).isEqualTo(2);
 		assertThat(result.graduation().years()).containsExactly(2026);

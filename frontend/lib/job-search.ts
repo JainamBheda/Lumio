@@ -13,13 +13,31 @@ const SOURCE_LABELS: Record<string, string> = {
   GREENHOUSE: "Greenhouse",
   LEVER: "Lever",
   ASHBY: "Ashby",
+  SMARTRECRUITERS: "SmartRecruiters",
+  WORKABLE: "Workable",
+  RECRUITEE: "Recruitee",
+  PERSONIO: "Personio",
+  WORKDAY: "Workday",
   JOBICY: "Jobicy",
   REMOTE_OK: "Remote OK",
+  ADZUNA: "Adzuna",
+  JOOBLE: "Jooble",
   CAREERS_PAGE: "Company careers page",
   USER_SUBMITTED: "Added by you",
 };
 
+/** Multi-employer feeds, and how each must be credited next to its listings. */
+const FEED_CREDITS: Record<string, string> = {
+  JOBICY: "via Jobicy",
+  REMOTE_OK: "via Remote OK",
+  ADZUNA: "Jobs by Adzuna",
+  JOOBLE: "via Jooble",
+};
+
 export const sourceLabel = (source: string) => SOURCE_LABELS[source] ?? source.toLowerCase();
+
+/** Whether the listing came from a multi-employer feed rather than the employer's own board. */
+export const isFeed = (source: string) => source in FEED_CREDITS;
 
 /** Search filter choices, in display order. */
 export const sourceOptions: [string, string][] = Object.entries(SOURCE_LABELS);
@@ -29,9 +47,9 @@ export const sourceOptions: [string, string][] = Object.entries(SOURCE_LABELS);
  * linking to its listing (a followed link, so no rel="nofollow").
  */
 export function attribution(job: Pick<Job, "source" | "sourceUrl">) {
-  const feed = job.source === "JOBICY" || job.source === "REMOTE_OK";
+  const feed = isFeed(job.source);
   return {
-    credit: feed ? `via ${sourceLabel(job.source)}` : job.source === "USER_SUBMITTED" ? "your link" : sourceLabel(job.source),
+    credit: feed ? FEED_CREDITS[job.source] : job.source === "USER_SUBMITTED" ? "your link" : sourceLabel(job.source),
     linkLabel: feed ? `View on ${sourceLabel(job.source)}` : "View original listing",
     href: job.sourceUrl,
   };

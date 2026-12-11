@@ -1,0 +1,6 @@
+Data Analyst Intern
+Join the Northwind analytics team for six months.
+Requirements
+- SQL and Python
+How to apply
+To apply, send your CV to careers [at] northwind [dot] example with the role in the subject line.

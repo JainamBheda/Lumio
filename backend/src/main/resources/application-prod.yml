@@ -47,3 +47,6 @@ lumio:
     storage:
       # Production must use the configured private bucket; missing bucket configuration fails startup.
       provider: ${LUMIO_RESUME_STORAGE_PROVIDER:s3}
+  contacts:
+    # Opt-out links must keep working across restarts and instances; a missing secret fails startup.
+    opt-out-secret: ${LUMIO_OPT_OUT_SECRET}
