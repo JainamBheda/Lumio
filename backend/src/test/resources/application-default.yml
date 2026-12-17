@@ -1,0 +1,6 @@
+# Applies to every Spring test that doesn't choose a profile (none does). The main application.yml still loads first.
+lumio:
+  contacts:
+    prefetch:
+      # The background contact search would read employer sites named in test data. ContactDiscoveryIT turns it on.
+      top: 0

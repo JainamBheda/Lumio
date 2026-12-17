@@ -41,9 +41,9 @@ public final class MatchesController {
 			@RequestParam(required = false) String location, @RequestParam(required = false) String workMode,
 			@RequestParam(required = false) Integer posted, @RequestParam(required = false) String level,
 			@RequestParam(required = false) String sort, @RequestParam(required = false) String cursor,
-			@RequestParam(required = false) Integer limit) {
+			@RequestParam(required = false) Integer limit, @RequestParam(required = false) Boolean withEmail) {
 		return service.list(email(user), new MatchListService.Query(tab, role, location, workMode, posted, level, sort,
-				cursor, limit));
+				cursor, limit, withEmail));
 	}
 
 	@PostMapping("/refresh")

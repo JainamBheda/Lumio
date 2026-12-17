@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -79,6 +80,13 @@ public class EmailDraftService {
 		String chosen = profiles.outreachStyle(identity.requireUserId(email));
 		return new OutreachResponses.Styles(EmailStyle.parse(chosen).map(Enum::name).orElse(null), Arrays.stream(EmailStyle.values())
 				.map(s -> new OutreachResponses.Style(s.name(), s.label(), s.minWords(), s.maxWords())).toList());
+	}
+
+	/** The listings that already have a styled email, so Apply Jobs opens that email instead of drafting another. */
+	@Transactional(readOnly = true)
+	public List<OutreachResponses.DraftedJob> draftedJobs(String email) {
+		return store.styledJobs(identity.requireUserId(email)).stream()
+				.map(row -> new OutreachResponses.DraftedJob(row.jobId(), row.draftId(), row.status())).toList();
 	}
 
 	public OutreachResponses.Styles saveStyle(String email, OutreachRequests.StyleRequest request) {

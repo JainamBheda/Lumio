@@ -2,6 +2,7 @@ package com.lumio.jobs;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -217,6 +218,31 @@ class MatchPrecomputeIT {
 	}
 
 	@Test
+	void cardsSayWhereAnEmailCanBeDraftedAndTheFilterKeepsOnlyThose() {
+		UUID reachable = publicJob("Java Developer", "Pune", "Java and SQL required.", "Reachable Labs");
+		UUID silent = publicJob("Backend Developer", "Pune", "Java and SQL required.", "Silent Labs");
+		contact(companyOf(reachable), null, "jobs@reachable.example", "PUBLISHED");
+		// Mail to this one can't be delivered, so it doesn't count.
+		contact(companyOf(silent), null, "old@silent.example", "NO_MX");
+		// An address from another candidate's private listing counts only for them.
+		contact(companyOf(silent), id(other), "hr@silent.example", "PUBLISHED");
+
+		assertThat(list(owner, "MATCHES", "BEST", null, 20).items()).extracting(MatchCard::id, MatchCard::hasContact)
+				.containsExactlyInAnyOrder(tuple(reachable, true), tuple(silent, false));
+		MatchPage withEmail = matches.list(owner, new MatchListService.Query("MATCHES", null, null, null, null, null, null,
+				null, 20, true));
+		assertThat(ids(withEmail)).containsExactly(reachable);
+		assertThat(withEmail.counts().matches()).isEqualTo(1);
+		assertThat(list(other, "MATCHES", "BEST", null, 20).items()).allSatisfy(card -> assertThat(card.hasContact()).isTrue());
+
+		jobs.save(owner, silent);
+		assertThat(list(owner, "SAVED", null, null, 20).items()).singleElement()
+				.satisfies(card -> assertThat(card.hasContact()).isFalse());
+		assertThat(matches.list(owner, new MatchListService.Query("SAVED", null, null, null, null, null, null, null, 20, true))
+				.counts().saved()).isZero();
+	}
+
+	@Test
 	void privateImportsAndMatchesBelongToTheirOwner() {
 		UUID mine = jobs.importJob(owner, new CandidateJobsService.JobImportRequest("https://careers.example/jobs/mine",
 				"Java Developer", "Acme", "Pune", "FULL_TIME", "ONSITE", "Java and SQL required.")).id();
@@ -282,12 +308,28 @@ class MatchPrecomputeIT {
 
 	/** A listing everyone may see: imported by a third account, then made public. */
 	private UUID publicJob(String title, String location, String description) {
+		return publicJob(title, location, description, "Acme");
+	}
+
+	private UUID publicJob(String title, String location, String description, String company) {
 		String importer = candidate("Importer");
 		UUID id = jobs.importJob(importer, new CandidateJobsService.JobImportRequest(
-				"https://careers.example/jobs/" + UUID.randomUUID(), title, "Acme", location, "FULL_TIME", "ONSITE",
+				"https://careers.example/jobs/" + UUID.randomUUID(), title, company, location, "FULL_TIME", "ONSITE",
 				description)).id();
 		jdbc.update("UPDATE jobs SET owner_user_id = NULL WHERE id = ?", id);
 		return id;
+	}
+
+	private UUID companyOf(UUID job) {
+		return jdbc.queryForObject("SELECT company_id FROM jobs WHERE id = ?", UUID.class, job);
+	}
+
+	/** An address the contact search stored, on a made-up domain. */
+	private void contact(UUID company, UUID owner, String email, String verification) {
+		jdbc.update("INSERT INTO company_contacts (company_id, owner_user_id, email, email_hash, contact_type, source, "
+				+ "source_url, confidence, verification_status) VALUES (?, ?, ?, encode(sha256(convert_to(?, 'UTF8')), 'hex'), "
+				+ "'GENERIC_INBOX', 'COMPANY_SITE', 'https://site.example/careers', 0.6, ?)", company, owner, email, email,
+				verification);
 	}
 
 	private Instant analysedAt(UUID job) {

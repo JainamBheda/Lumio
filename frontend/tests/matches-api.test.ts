@@ -4,7 +4,7 @@ import test from "node:test";
 import { clearCsrfTokenCache } from "../lib/auth-api.ts";
 import {
   activeFilters, appendPage, applyChange, checklistSteps, EMPTY_FILTERS, getMatches, hideMatch, labelText, matchesQuery,
-  metaLine, monogram, postedAgo, saveMatches, signalTone, skillChips, tabFromParam, tabParam, topIds,
+  metaLine, monogram, postedAgo, signalTone, skillChips, tabFromParam, tabParam,
   type MatchCard, type MatchCounts,
 } from "../lib/matches-api.ts";
 
@@ -21,7 +21,7 @@ function card(id: string, overrides: Partial<MatchCard> = {}): MatchCard {
     label: "STRONG", eligibility: "ELIGIBLE", signals: structuredClone(signals) as MatchCard["signals"],
     matchedSkills: ["Java"], missingSkills: ["Docker"], explanation: null, source: "GREENHOUSE",
     sourceUrl: "https://boards.example/1", applyUrl: "https://boards.example/1/apply", lastVerifiedAt: "2026-12-05T00:00:00Z",
-    ...overrides,
+    hasContact: false, ...overrides,
   };
 }
 
@@ -33,6 +33,10 @@ test("the query carries the tab, filters and cursor, and sort only for Matches",
   assert.equal(matches.get("posted"), "7");
   assert.equal(matches.get("cursor"), "abc");
   assert.equal(matches.get("location"), null);
+  assert.equal(matches.get("withEmail"), null);
+
+  const withEmail = new URLSearchParams(matchesQuery("MATCHES", { ...EMPTY_FILTERS, email: "WITH_EMAIL" }, "BEST", null));
+  assert.equal(withEmail.get("withEmail"), "true");
 
   const saved = new URLSearchParams(matchesQuery("SAVED", EMPTY_FILTERS, "BEST", null));
   assert.equal(saved.get("sort"), null);
@@ -40,7 +44,7 @@ test("the query carries the tab, filters and cursor, and sort only for Matches",
   assert.equal(saved.get("limit"), "20");
 });
 
-test("lists are read with the session cookie; hiding and bulk saving send the CSRF token", async () => {
+test("lists are read with the session cookie; hiding sends the CSRF token", async () => {
   const originalFetch = globalThis.fetch; const calls: Array<{ url: string; init?: RequestInit }> = [];
   try {
     clearCsrfTokenCache();
@@ -48,22 +52,17 @@ test("lists are read with the session cookie; hiding and bulk saving send the CS
       calls.push({ url: String(input), init });
       if (String(input).endsWith("/auth/csrf")) return Response.json({ token: "csrf" });
       if (init?.method === "PUT") return new Response(null, { status: 204 });
-      if (init?.method === "POST") return Response.json({ saved: 2 });
       return Response.json({ items: [], nextCursor: null, counts: { matches: 0, saved: 0, hidden: 0 }, status: { hasSkills: true, hasTargetTitles: true, scoreVersion: "match-v3" } });
     }) as typeof fetch;
 
     await getMatches("HIDDEN", EMPTY_FILTERS, "BEST", null);
     await hideMatch("job-1");
-    const result = await saveMatches(["a", "b"]);
 
     assert.match(calls[0].url, /\/api\/v1\/matches\?tab=HIDDEN&limit=20$/);
     assert.equal(calls[0].init?.credentials, "include");
     const hide = calls.find((call) => call.init?.method === "PUT");
     assert.match(hide?.url ?? "", /\/api\/v1\/matches\/job-1\/hidden$/);
     assert.equal(new Headers(hide?.init?.headers).get("X-CSRF-TOKEN"), "csrf");
-    const bulk = calls.find((call) => call.init?.method === "POST");
-    assert.deepEqual(JSON.parse(String(bulk?.init?.body)), { jobIds: ["a", "b"] });
-    assert.equal(result.saved, 2);
   } finally { globalThis.fetch = originalFetch; clearCsrfTokenCache(); }
 });
 
@@ -100,12 +99,6 @@ test("matched skills come first and the rest are counted", () => {
   assert.equal(signalTone("CLOSE"), "partial");
   assert.equal(signalTone("OFF_TARGET"), "weak");
   assert.equal(signalTone("SOMETHING"), "unknown");
-});
-
-test("select top N skips listings already saved", () => {
-  const items = [card("1", { saved: true }), card("2"), card("3"), card("4")];
-  assert.deepEqual(topIds(items, 2), ["2", "3"]);
-  assert.deepEqual(topIds(items, 10), ["2", "3", "4"]);
 });
 
 test("a new page never repeats a listing already shown", () => {
@@ -145,6 +138,7 @@ test("saving and hiding update the list and counts the way the server will", () 
 test("filters count only what is set", () => {
   assert.equal(activeFilters(EMPTY_FILTERS), 0);
   assert.equal(activeFilters({ ...EMPTY_FILTERS, role: "  ", level: "MID", workMode: "REMOTE" }), 2);
+  assert.equal(activeFilters({ ...EMPTY_FILTERS, email: "WITH_EMAIL" }), 1);
 });
 
 test("the checklist marks each step from what is known", () => {

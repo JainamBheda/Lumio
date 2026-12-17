@@ -2,6 +2,7 @@ package com.lumio.outreach;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -184,6 +185,11 @@ class OutreachBatchIT {
 
 		assertThat(again.queued()).isEmpty();
 		assertThat(again.skipped()).extracting(OutreachResponses.Skipped::reason).containsExactly("ALREADY_DRAFTED", "UNAVAILABLE");
+		// The listing's existing email is named, so Apply Jobs can open it.
+		UUID firstDraft = batch.queued().getFirst().draftId();
+		assertThat(again.skipped()).extracting(OutreachResponses.Skipped::draftId).containsExactly(firstDraft, null);
+		assertThat(emails.draftedJobs(email)).extracting(OutreachResponses.DraftedJob::jobId, OutreachResponses.DraftedJob::draftId)
+				.containsExactlyInAnyOrder(tuple(first, firstDraft), tuple(second, batch.queued().get(1).draftId()));
 		assertThatThrownBy(() -> batches.batch(email, new BatchRequest(List.of(first), "LONG_LETTER", false, false)))
 				.isInstanceOf(ApiException.class).hasMessageContaining("email styles");
 		assertThatThrownBy(() -> batches.batch(email, new BatchRequest(List.of(first), "FOUR_LINES", true, false)))
@@ -452,6 +458,16 @@ class OutreachBatchIT {
 		mockMvc.perform(post("/api/v1/outreach/batches").with(user(email)).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"jobIds\":[\"" + job + "\"],\"style\":\"FIELD_NOTE\"}")).andExpect(status().isForbidden());
 		mockMvc.perform(get("/api/v1/outreach/stream")).andExpect(status().isUnauthorized());
+
+		// Apply Jobs learns which listings already have an email; nobody else's are listed.
+		mockMvc.perform(get("/api/v1/outreach/drafted-jobs").with(user(email))).andExpect(status().isOk())
+				.andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].jobId").value(job.toString()))
+				.andExpect(jsonPath("$[0].draftId").isNotEmpty()).andExpect(jsonPath("$[0].status").isNotEmpty());
+		String stranger = "stranger-" + UUID.randomUUID() + "@example.com";
+		account(stranger, "{}");
+		mockMvc.perform(get("/api/v1/outreach/drafted-jobs").with(user(stranger))).andExpect(status().isOk())
+				.andExpect(jsonPath("$.length()").value(0));
+		mockMvc.perform(get("/api/v1/outreach/drafted-jobs")).andExpect(status().isUnauthorized());
 	}
 
 	@Test

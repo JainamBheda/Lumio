@@ -225,6 +225,33 @@ public class ContactStore {
 				(int) Math.min(Integer.MAX_VALUE, Math.max(0, durationMs)));
 	}
 
+	/**
+	 * Of these employers, those with an address the search would use that this reader may see (see the
+	 * {@code company_contact_presence} view).
+	 */
+	public Set<UUID> companiesWithContact(Collection<UUID> companyIds, UUID reader) {
+		if (companyIds.isEmpty()) return Set.of();
+		String marks = String.join(",", java.util.Collections.nCopies(companyIds.size(), "?"));
+		Object[] args = new Object[companyIds.size() + 1];
+		int i = 0;
+		for (UUID id : companyIds) args[i++] = id;
+		args[i] = reader;
+		return new HashSet<>(jdbc.queryForList("SELECT DISTINCT company_id FROM company_contact_presence WHERE company_id IN ("
+				+ marks + ") AND (owner_user_id IS NULL OR owner_user_id = ?)", UUID.class, args));
+	}
+
+	/** Of these listings, those searched since a moment, whatever started the search. */
+	public Set<UUID> searchedSince(Collection<UUID> jobIds, Instant since) {
+		if (jobIds.isEmpty()) return Set.of();
+		String marks = String.join(",", java.util.Collections.nCopies(jobIds.size(), "?"));
+		Object[] args = new Object[jobIds.size() + 1];
+		int i = 0;
+		for (UUID id : jobIds) args[i++] = id;
+		args[i] = Timestamp.from(since);
+		return new HashSet<>(jdbc.queryForList("SELECT DISTINCT job_id FROM contact_discovery_runs WHERE job_id IN (" + marks
+				+ ") AND created_at > ?", UUID.class, args));
+	}
+
 	/** Run totals and timing since a moment: runs, found, generic, needs-you, p50 and p95 milliseconds. */
 	public Map<String, Object> runTotals(Instant since) {
 		return jdbc.queryForMap("""

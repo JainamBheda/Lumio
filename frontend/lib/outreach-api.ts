@@ -36,7 +36,13 @@ export type SendSkipReason = "NOT_READY" | "OPTED_OUT" | "BOUNCED" | "RECIPIENT_
 export type Sends = { queued: string[]; skipped: { draftId: string; reason: SendSkipReason }[]; queue: SendQueue };
 
 export type SkipReason = "ALREADY_DRAFTED" | "NO_CREDITS" | "UNAVAILABLE";
-export type Batch = { batchId: string; queued: { jobId: string; draftId: string }[]; skipped: { jobId: string; reason: SkipReason }[] };
+/** A skipped ALREADY_DRAFTED listing names the email it already has in `draftId`. */
+export type Batch = {
+  batchId: string; queued: { jobId: string; draftId: string }[];
+  skipped: { jobId: string; reason: SkipReason; draftId?: string | null }[];
+};
+/** A listing the candidate already has a styled email for. */
+export type DraftedJob = { jobId: string; draftId: string; status: DraftStatus };
 export type StyleInfo = { id: EmailStyleId; label: string; minWords: number; maxWords: number };
 export type Styles = { chosen: EmailStyleId | null; styles: StyleInfo[] };
 
@@ -76,6 +82,7 @@ const json = (body: unknown) => JSON.stringify(body);
 export const listDrafts = () => api<OutreachDraft[]>("/outreach/drafts");
 export const queueDrafts = (jobIds: string[], style: EmailStyleId, useAi: boolean, consent: boolean) =>
   api<Batch>("/outreach/batches", { method: "POST", body: json({ jobIds, style, useAi, consent }) });
+export const getDraftedJobs = () => api<DraftedJob[]>("/outreach/drafted-jobs");
 export const saveDraftText = (id: string, content: string, subject: string | null) =>
   api<OutreachDraft>(`/outreach/drafts/${encodeURIComponent(id)}`, { method: "PUT", body: json({ content, subject }) });
 export const setRecipient = (id: string, email: string, name: string) =>
@@ -166,14 +173,37 @@ export function confidenceText(confidence: number | null): string | null {
   return `${Math.round(Math.max(0, Math.min(1, confidence)) * 100)}% confidence (an estimate, not a check that it works)`;
 }
 
+/** Why one listing's email wasn't queued, in words. */
 export const SKIP_TEXT: Record<SkipReason, string> = {
-  ALREADY_DRAFTED: "already has an email",
-  NO_CREDITS: "not enough credits",
-  UNAVAILABLE: "listing unavailable",
+  ALREADY_DRAFTED: "This job already has an email. Find it in Outreach.",
+  NO_CREDITS: "You don't have a credit left for this email. Each email needs 1 credit.",
+  UNAVAILABLE: "This listing is no longer available.",
 };
 
-/** Most listings drafted in one go (the server's `lumio.outreach.batch-max`). */
-export const BATCH_MAX = 20;
+/** The Outreach page, opened at one email. */
+export const outreachHref = (draftId: string) => `/outreach?draft=${encodeURIComponent(draftId)}`;
+
+/** What a job card offers for email: open the email the job already has, draft one, or nothing. */
+export type EmailOffer = { kind: "OPEN"; draftId: string } | { kind: "DRAFT" } | null;
+
+/**
+ * OPEN when the job already has an email (one that failed can be drafted again while an address is known), DRAFT when
+ * the listing is open and its employer has a hiring address, otherwise nothing.
+ */
+export function emailOffer(card: { status: string; hasContact: boolean }, drafted: DraftedJob | undefined): EmailOffer {
+  if (drafted && drafted.status !== "FAILED") return { kind: "OPEN", draftId: drafted.draftId };
+  if (card.status === "ACTIVE" && card.hasContact) return { kind: "DRAFT" };
+  return drafted ? { kind: "OPEN", draftId: drafted.draftId } : null;
+}
+
+/** The email drafted for one listing: the one just queued, or the one it already had. Throws with the reason otherwise. */
+export function draftedEmail(batch: Pick<Batch, "queued" | "skipped">, jobId: string): string {
+  const queued = batch.queued.find((entry) => entry.jobId === jobId);
+  if (queued) return queued.draftId;
+  const skipped = batch.skipped.find((entry) => entry.jobId === jobId);
+  if (skipped?.reason === "ALREADY_DRAFTED" && skipped.draftId) return skipped.draftId;
+  throw new Error(skipped ? SKIP_TEXT[skipped.reason] ?? "The email couldn't be queued." : "The email couldn't be queued.");
+}
 
 /**
  * The model's text so far, for showing while it writes. Lumio fills in the greeting itself, so the model's
@@ -256,22 +286,6 @@ export function queueText(queue: SendQueue, now: Date = new Date()): string | nu
 export function rewriteLabel(draft: Pick<OutreachDraft, "freeRewritesLeft">): string {
   if (draft.freeRewritesLeft > 0) return `Rewrite (${draft.freeRewritesLeft} free ${draft.freeRewritesLeft === 1 ? "rewrite" : "rewrites"} left)`;
   return "Rewrite (1 credit)";
-}
-
-/** "Drafted 3 emails. 2 skipped: 1 already has an email, 1 not enough credits." */
-export function batchSummary(batch: Pick<Batch, "queued" | "skipped">): string {
-  const queued = batch.queued.length;
-  const head = queued === 0 ? "No emails were queued." : `Queued ${queued} ${queued === 1 ? "email" : "emails"}.`;
-  if (batch.skipped.length === 0) return head;
-  const counts = new Map<SkipReason, number>();
-  for (const skip of batch.skipped) counts.set(skip.reason, (counts.get(skip.reason) ?? 0) + 1);
-  const parts = [...counts].map(([reason, count]) => `${count} ${SKIP_TEXT[reason]}`);
-  return `${head} ${batch.skipped.length} skipped: ${parts.join(", ")}.`;
-}
-
-/** The button text for drafting a selection; each draft holds one credit. */
-export function draftActionLabel(count: number): string {
-  return `Draft outreach for ${count} (${count} ${count === 1 ? "credit" : "credits"})`;
 }
 
 /** Words as Lumio counts them: "B.Tech", "don't" and "40%" are one word each. */

@@ -1,16 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { BookmarkIcon, CheckIcon, EyeIcon, EyeOffIcon, ExternalLinkIcon } from "lucide-react";
+import { BookmarkIcon, CheckIcon, EyeIcon, EyeOffIcon, ExternalLinkIcon, MailIcon } from "lucide-react";
 
 import { CompanyLogo } from "@/components/app/company-logo";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { attribution, freshness } from "@/lib/job-search";
 import { eligibilityLabel } from "@/lib/match-labels";
 import {
   labelText, metaLine, postedAgo, signalTone, skillChips, type MatchCard as Card, type MatchChange, type Tone,
 } from "@/lib/matches-api";
+import { outreachHref, type EmailOffer } from "@/lib/outreach-api";
 import { cn } from "@/lib/utils";
 
 const SCORE_STYLES: Record<string, string> = {
@@ -35,9 +35,8 @@ function Signal({ name, fit, detail }: { name: string; fit: string; detail: stri
   );
 }
 
-export function MatchCard({ card, selectable, selected, onSelect, onChange, pending }: {
-  card: Card; selectable: boolean; selected: boolean; pending: boolean;
-  onSelect: (selected: boolean) => void; onChange: (change: MatchChange) => void;
+export function MatchCard({ card, email, onDraft, onChange, pending }: {
+  card: Card; email: EmailOffer; pending: boolean; onDraft: () => void; onChange: (change: MatchChange) => void;
 }) {
   const chips = skillChips(card.matchedSkills, card.missingSkills);
   const state = freshness(card);
@@ -48,10 +47,6 @@ export function MatchCard({ card, selectable, selected, onSelect, onChange, pend
   return (
     <article className="rounded-xl border bg-card p-4 shadow-xs sm:p-5" aria-labelledby={`match-${card.id}`}>
       <div className="flex gap-3 sm:gap-4">
-        {selectable ? (
-          <Checkbox className="mt-3" checked={selected} onCheckedChange={(value) => onSelect(value === true)}
-            aria-label={`Select ${card.title} at ${card.company}`} />
-        ) : null}
         <CompanyLogo company={card.company} companyId={card.companyId} hasLogo={card.companyLogo} />
         <div className="min-w-0 flex-1 space-y-1">
           <h2 id={`match-${card.id}`} className="font-semibold leading-snug">
@@ -110,6 +105,19 @@ export function MatchCard({ card, selectable, selected, onSelect, onChange, pend
             aria-label={`${card.saved ? "Remove saved" : "Save"} ${card.title}`}>
             <BookmarkIcon aria-hidden="true" className={card.saved ? "fill-current" : undefined} />{card.saved ? "Saved" : "Save"}
           </Button>
+          {email?.kind === "OPEN" ? (
+            <Button size="sm" variant="outline" asChild>
+              <Link href={outreachHref(email.draftId)} aria-label={`Open the email for ${card.title} at ${card.company}`}>
+                <MailIcon aria-hidden="true" />Open email
+              </Link>
+            </Button>
+          ) : null}
+          {email?.kind === "DRAFT" ? (
+            <Button size="sm" variant="outline" disabled={pending} onClick={onDraft}
+              aria-label={`Draft an email for ${card.title} at ${card.company}`}>
+              <MailIcon aria-hidden="true" />Draft email
+            </Button>
+          ) : null}
           {card.status === "ACTIVE" ? (
             <Button size="sm" asChild>
               <a href={card.applyUrl} target="_blank" rel="noreferrer">Apply<ExternalLinkIcon aria-hidden="true" /></a>

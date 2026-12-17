@@ -135,11 +135,11 @@ public class DraftBatchService {
 			}
 			try {
 				UUID draftId = transactions.execute(status -> queue(owner, jobId, style, batchId, consentAt));
-				if (draftId == null) skipped.add(new OutreachResponses.Skipped(jobId, "ALREADY_DRAFTED"));
+				if (draftId == null) skipped.add(alreadyDrafted(owner, jobId));
 				else queued.add(new OutreachResponses.Queued(jobId, draftId));
 			}
 			catch (DuplicateKeyException alreadyQueued) {
-				skipped.add(new OutreachResponses.Skipped(jobId, "ALREADY_DRAFTED"));
+				skipped.add(alreadyDrafted(owner, jobId));
 			}
 			catch (ApiException exception) {
 				if (!ErrorCodes.INSUFFICIENT_CREDITS.equals(exception.code())) throw exception;
@@ -149,6 +149,12 @@ public class DraftBatchService {
 		}
 		log.info("Outreach batch queued (batchId={}, queued={}, skipped={})", batchId, queued.size(), skipped.size());
 		return new OutreachResponses.Batch(batchId, queued, skipped);
+	}
+
+	/** The skip for a listing that already has a styled email, naming that email so the candidate can open it. */
+	private OutreachResponses.Skipped alreadyDrafted(UUID owner, UUID jobId) {
+		return new OutreachResponses.Skipped(jobId, "ALREADY_DRAFTED",
+				store.styledForJob(owner, jobId).map(DraftStore.Row::id).orElse(null));
 	}
 
 	/** Returns the draft queued, or null when the listing already has a styled email that didn't fail. */

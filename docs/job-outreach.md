@@ -156,9 +156,14 @@ request.
 ### API
 
 `GET /api/v1/matches` with `tab` (`MATCHES`, `SAVED`, `HIDDEN`), filters `role`, `location`, `workMode`, `posted`
-(1, 7 or 30 days), `level`, and `sort` (`BEST` or `RECENT`, Matches only). Pages use keyset cursors (`cursor`,
-`limit` up to 50). The response carries tab counts under the current filters and a `status` saying whether the
-candidate has skills and target titles, so the page can explain an empty list.
+(1, 7 or 30 days), `level` and `withEmail`, and `sort` (`BEST` or `RECENT`, Matches only). Pages use keyset cursors
+(`cursor`, `limit` up to 50). The response carries tab counts under the current filters and a `status` saying whether
+the candidate has skills and target titles, so the page can explain an empty list.
+
+Each card's `hasContact` says whether the employer has an address the contact search would use: published in a
+listing or on its own site, or checked by the Lumio team, and not opted out. The rule lives in the contacts module's
+`company_contact_presence` view; an address from another candidate's private listing never counts. `withEmail=true`
+keeps only those listings.
 
 Saved and Hidden are scored when read, so they include closed listings and those below Fair, most recently saved or
 hidden first. Saving a
@@ -172,8 +177,12 @@ Also: `POST /matches/refresh`, `PUT`/`DELETE /matches/{jobId}/hidden`, `POST /ma
 - `/jobs` is **Apply Jobs** (`components/matches/`): Matches, Saved and Hidden tabs (`?tab=saved`), filters, infinite
   scroll, and cards with a match percentage and label, the three signals, skill chips (matched first, then "+N more"),
   source and freshness, Save, Hide (with undo) and Apply on the employer's page.
-- **Select top N** (5, 10 or 20) selects the best unsaved matches; "Save N" saves them together, and "Draft outreach
-  for N (N credits)" drafts an email for each (phase 4).
+- **Draft email** sits beside Apply on cards whose listing is open and whose employer has an address (`hasContact`).
+  It opens the style picker, queues that one email and goes to `/outreach?draft=<id>`, where the email is scrolled to,
+  outlined and written live. A job that already has an email shows **Open email** instead (from
+  `GET /outreach/drafted-jobs`); a failed one can be drafted again. Every match stays listed; the **Hiring email**
+  filter ("Has a hiring email") keeps only those with an address. Lumio looks for addresses for the best matches in
+  the background (see "Searching ahead of time").
 - **Get started** checklist: confirm your CV, connect Gmail (links to Settings; done once connected, and shown as not
   switched on while sending is off) and write your first three outreach drafts. It can be hidden; the choice is kept
   on the account.
@@ -257,6 +266,21 @@ inbox**.
 
 Drafting runs the search as the first step of each draft's `OUTREACH_DRAFT` task (see below); the per-employer site
 cache means listings at the same employer share one site read. Operators run it from Admin.
+
+### Searching ahead of time
+
+Apply Jobs offers Draft email only where an address is known, so the same search also runs before anyone drafts.
+When a candidate's matches are stored or change (`MatchesRefreshed`, published inside the refresh's transaction),
+`ContactPrefetchService` queues one `CONTACT_PREFETCH` task per candidate. That task queues a search
+(`CONTACT_DISCOVERY`, recorded with trigger `PREFETCH`) for each of the candidate's best open, unhidden matches,
+`LUMIO_CONTACTS_PREFETCH_TOP` of them (default 50, at most 200, 0 turns it off), skipping:
+
+- listings whose employer already has a usable address, and
+- listings searched in the last 14 days, whatever started that search.
+
+The rules are the drafting search's: nothing is guessed, sites are read politely and their results cached per
+employer, so most candidates add few site reads. Tests turn it off by default (`application-default.yml` under
+`src/test/resources`).
 
 ### Listings a candidate added privately
 
@@ -351,8 +375,8 @@ the internet, and every name in it is made up. Never enable the profile in produ
 
 ## Drafting (phase 4)
 
-The candidate selects listings on Apply Jobs, picks a style and chooses **Draft outreach for N (N credits)**. Lumio
-writes one email per listing in the background. Each email finds a published address, is written from confirmed
+The candidate chooses **Draft email** on a job in Apply Jobs and picks a style. Lumio writes the email in the
+background (the API takes up to 20 listings in one request). Each email finds a published address, is written from confirmed
 facts only, is checked, and is shown live as it goes. Nothing is sent while drafting: the candidate sends each email
 from their Gmail with a click (see Sending), opens it in their own mail app, or copies it.
 
@@ -457,7 +481,8 @@ would need Postgres `LISTEN/NOTIFY`.
 
 | Method and path | Does |
 | --- | --- |
-| `POST /api/v1/outreach/batches {jobIds, style, useAi, consent}` | Queues up to 20 emails; `202` with queued and skipped (`ALREADY_DRAFTED`, `NO_CREDITS`, `UNAVAILABLE`) |
+| `POST /api/v1/outreach/batches {jobIds, style, useAi, consent}` | Queues up to 20 emails; `202` with queued and skipped (`ALREADY_DRAFTED`, `NO_CREDITS`, `UNAVAILABLE`); an `ALREADY_DRAFTED` skip names the existing email in `draftId` |
+| `GET /api/v1/outreach/drafted-jobs` | Each listing the candidate has a styled email for: `jobId`, `draftId`, `status` |
 | `GET /api/v1/outreach/drafts` | Every draft, styled and older ones |
 | `PUT /api/v1/outreach/drafts/{id}` | Saves edits |
 | `PUT /api/v1/outreach/drafts/{id}/recipient {email, name}` | Adds or changes the address; refuses bad syntax, no-reply addresses, disposable domains, domains that receive no mail, and suppressed addresses |
@@ -473,8 +498,9 @@ requests, LinkedIn notes and follow-ups.
 
 ### UI
 
-- **Apply Jobs:** "Draft outreach for N (N credits)" opens the style picker (a side sheet): the five styles with
-  their word ranges and a sample line, "Write with AI" and its consent when AI is on, and what happens to credits.
+- **Apply Jobs:** "Draft email" on a card opens the style picker (a side sheet): the five styles with their word
+  ranges and a sample line, "Write with AI" and its consent when AI is on, and what happens to credits. A refusal
+  (no credit left, listing gone) is shown in the picker, which stays open; otherwise Outreach opens at the new email.
 - **Outreach** (`/outreach`, `components/outreach/`): filter chips All / Ready / Needs you / In progress / Sent /
   Closed (kept in the address bar), skeletons while loading, live progress and the text as it is written. Each email
   shows its address with where it was published and a confidence estimate (never "verified"), the editable subject and
@@ -704,6 +730,7 @@ included in `GET /api/v1/account/export`. The transaction reasons are short fixe
 | `LUMIO_CONTACTS_SITE_PAGES` | 6 | Most pages of an employer's site read in one search |
 | `LUMIO_CONTACTS_SITE_FRESH_DAYS` | 90 | Days before a site that gave an address is read again |
 | `LUMIO_CONTACTS_SITE_EMPTY_DAYS` | 30 | Days before a site that gave none, or blocked reading, is read again |
+| `LUMIO_CONTACTS_PREFETCH_TOP` | 50 | Best matches per candidate searched for an address ahead of time (at most 200); 0 turns it off |
 | `LUMIO_OUTREACH_BATCH_MAX` | 20 | Most listings drafted in one request |
 | `LUMIO_OUTREACH_FREE_REWRITES` | 3 | Free rewrites per draft |
 | `LUMIO_OUTREACH_HOLD_MINUTES` | 120 | How long a queued draft holds its credit; extended at each step |
@@ -742,16 +769,18 @@ Changing a weight or label threshold triggers a full refresh for each candidate 
   - `MatchProfileApiIT`: derivation, saving only changes, validation, use in matching.
   - `TaskQueueIT`: dedupe, retries and backoff, final failure, lapsed leases, one task per key at a time.
   - `MatchPrecomputeIT`: ranking and off-target exclusion, cursors, full vs incremental vs current, profile change
-    queues a refresh, saved and hidden, filters, owner isolation, fan-out, analysis hash skip, checklist.
+    queues a refresh, saved and hidden, filters, owner isolation, fan-out, analysis hash skip, checklist, and which
+    cards can draft an email (`hasContact`, the `withEmail` filter, another candidate's private address not counted).
   - `ContactDiscoveryIT` (fake site reader and DNS): early stop, one site read reused across listings and concurrent
     runs, the negative cache, mail checks and flags, opt-out with deletion, operator removal suppresses, private
-    listings stay private, the task handler, admin-only access, opt-out link limits.
+    listings stay private, the task handler, admin-only access, opt-out link limits, and the search ahead of time
+    (only the best open, unhidden matches without an address or a recent search; one prefetch per candidate).
   - `OutreachBatchIT` (a stub AI server, fake site reader and DNS): one draft per listing until credits run out;
     one site read per employer and a credit spent only when each draft is ready; Needs you, then an address added
     and paid once, with the greeting following it; removal and stalls hand the credit back; free then paid
     rewrites; only a ready draft can be marked sent; opt-out and erasure take the address off drafts; an AI draft
     streamed live over the event stream, checked and recorded with cached tokens; an AI draft failing the check
-    twice is replaced by the template; the API and styles.
+    twice is replaced by the template; the API and styles; drafted listings and the existing email named on a repeat.
   - `GmailSendIT` (a local stub of Google's token, revocation and Gmail endpoints): connecting with PKCE and sealed
     tokens, single-use state, refusing extra or missing scopes (and revoking), sending only the chosen emails with
     the one-click headers, refresh and one retry on `401`, pause and resume on `429`, an unknown outcome never resent,

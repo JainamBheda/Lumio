@@ -42,6 +42,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
@@ -59,11 +60,13 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.lumio.common.error.ApiException;
+import com.lumio.common.events.MatchesRefreshed;
 import com.lumio.common.privacy.EmailHash;
 import com.lumio.common.tasks.TaskQueue;
 import com.lumio.common.tasks.TaskWorker;
 import com.lumio.company.api.PublicHiringContactService;
 import com.lumio.contacts.api.ContactDiscoveryService;
+import com.lumio.contacts.api.ContactPrefetchService;
 import com.lumio.contacts.api.ContactDiscoveryService.Discovery;
 import com.lumio.contacts.api.ContactDiscoveryService.Outcome;
 import com.lumio.contacts.api.ContactDiscoveryService.Step;
@@ -78,7 +81,8 @@ import com.lumio.contacts.domain.SiteReader;
  * employer, address and site here is made up, on reserved .example domains.
  */
 @SpringBootTest(properties = {"lumio.admin-emails=operator@example.com",
-		"lumio.contacts.opt-out-secret=contact-discovery-it-secret-0123456789abcdef", "lumio.contacts.finder.enabled=true"})
+		"lumio.contacts.opt-out-secret=contact-discovery-it-secret-0123456789abcdef", "lumio.contacts.finder.enabled=true",
+		"lumio.contacts.prefetch.top=3"})
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
 @Testcontainers
 @Import(ContactDiscoveryIT.Fakes.class)
@@ -92,6 +96,8 @@ class ContactDiscoveryIT {
 	private JavaMailSender mailSender;
 
 	@Autowired private ContactDiscoveryService discovery;
+	@Autowired private ContactPrefetchService prefetch;
+	@Autowired private ApplicationEventPublisher events;
 	@Autowired private PublicHiringContactService operatorContacts;
 	@Autowired private OptOutTokens tokens;
 	@Autowired private TaskQueue queue;
@@ -392,6 +398,62 @@ class ContactDiscoveryIT {
 				Integer.class, ContactDiscoveryService.TASK)).isZero();
 		assertThat(jdbc.queryForList("SELECT trigger || ' ' || outcome FROM contact_discovery_runs WHERE job_id = ?",
 				String.class, job)).containsExactly("TASK GENERIC");
+	}
+
+	@Test
+	void theBestMatchesAreSearchedAheadOfTimeOnlyWhereNoAddressIsKnown() {
+		UUID owner = account("prefetch-" + UUID.randomUUID() + "@example.com");
+		UUID known = company("Known Co", "https://known.example");
+		UUID knownJob = job(known, publicSource(known, null), "Analyst", "Apply at careers@known.example", null);
+		assertThat(discovery.discover(knownJob, Trigger.ADMIN).outcome()).isEqualTo(Outcome.GENERIC);
+		UUID fresh = company("Fresh Co", "https://fresh.example");
+		UUID freshJob = job(fresh, publicSource(fresh, null), "Engineer", "Questions? Write to hiring@fresh.example.", null);
+		UUID searched = company("Searched Co", "https://searched.example");
+		UUID searchedJob = job(searched, publicSource(searched, null), "Analyst", "Nothing to write to.", null);
+		jdbc.update("INSERT INTO contact_discovery_runs (company_id, job_id, trigger, outcome, steps, duration_ms) "
+				+ "VALUES (?, ?, 'TASK', 'NEEDS_USER', '[]', 1)", searched, searchedJob);
+		UUID hiddenCompany = company("Hidden Co", "https://hidden.example");
+		UUID hiddenJob = job(hiddenCompany, publicSource(hiddenCompany, null), "Engineer", "Mail jobs@hidden.example", null);
+		UUID lower = company("Lower Co", "https://lower.example");
+		UUID lowerJob = job(lower, publicSource(lower, null), "Engineer", "Mail jobs@lower.example", null);
+		match(owner, knownJob, 90);
+		match(owner, hiddenJob, 85);
+		match(owner, freshJob, 80);
+		match(owner, searchedJob, 70);
+		match(owner, lowerJob, 40);
+		jdbc.update("INSERT INTO hidden_jobs (user_id, job_id) VALUES (?, ?)", owner, hiddenJob);
+
+		// The best three open, unhidden matches: one employer already has an address and one listing was just searched.
+		assertThat(prefetch.prefetch(owner)).isEqualTo(1);
+		worker.drain();
+
+		assertThat(jdbc.queryForList("SELECT trigger || ' ' || outcome FROM contact_discovery_runs WHERE job_id = ?",
+				String.class, freshJob)).containsExactly("PREFETCH GENERIC");
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM contact_discovery_runs WHERE job_id IN (?, ?, ?)", Integer.class,
+				hiddenJob, lowerJob, searchedJob)).isEqualTo(1);
+		assertThat(jdbc.queryForList("SELECT DISTINCT company_id FROM company_contact_presence WHERE company_id IN (?, ?, ?)",
+				UUID.class, known, fresh, searched)).containsExactlyInAnyOrder(known, fresh);
+		// Searched now: nothing is queued again.
+		assertThat(prefetch.prefetch(owner)).isZero();
+
+		// An opted-out address no longer counts.
+		jdbc.update("INSERT INTO suppression_list (email_hash, reason) VALUES (?, 'OPTED_OUT')",
+				EmailHash.of("hiring@fresh.example"));
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM company_contact_presence WHERE company_id = ?", Integer.class,
+				fresh)).isZero();
+
+		// A refresh asks for one prefetch per candidate, however often it happens.
+		events.publishEvent(new MatchesRefreshed(owner));
+		events.publishEvent(new MatchesRefreshed(owner));
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM background_tasks WHERE kind = ? AND dedupe_key = ?",
+				Integer.class, ContactPrefetchService.TASK, owner.toString())).isEqualTo(1);
+		worker.drain();
+		assertThat(queue.outstanding(ContactPrefetchService.TASK)).isZero();
+	}
+
+	private void match(UUID owner, UUID job, int score) {
+		jdbc.update("INSERT INTO job_matches (user_id, job_id, score, label, eligibility, score_version, computed_at) "
+				+ "VALUES (?, ?, ?, 'FAIR', 'ELIGIBLE', 'match-v3', now())", owner, job, score);
 	}
 
 	@Test

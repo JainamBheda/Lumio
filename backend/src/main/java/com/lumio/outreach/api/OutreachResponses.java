@@ -27,8 +27,19 @@ public final class OutreachResponses {
 
 	public record Queued(UUID jobId, UUID draftId) { }
 
-	/** {@code reason} is ALREADY_DRAFTED, NO_CREDITS, UNAVAILABLE or LIMIT_REACHED. */
-	public record Skipped(UUID jobId, String reason) { }
+	/**
+	 * {@code reason} is ALREADY_DRAFTED, NO_CREDITS, UNAVAILABLE or LIMIT_REACHED. {@code draftId} is the email the
+	 * listing already has, for ALREADY_DRAFTED.
+	 */
+	public record Skipped(UUID jobId, String reason, UUID draftId) {
+
+		public Skipped(UUID jobId, String reason) {
+			this(jobId, reason, null);
+		}
+	}
+
+	/** A listing the candidate already has a styled email for. */
+	public record DraftedJob(UUID jobId, UUID draftId, String status) { }
 
 	public record Batch(UUID batchId, List<Queued> queued, List<Skipped> skipped) { }
 

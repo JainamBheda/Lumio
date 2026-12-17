@@ -106,6 +106,15 @@ public class DraftStore {
 		return count == null ? 0 : count;
 	}
 
+	public record StyledJob(UUID jobId, UUID draftId, String status) { }
+
+	/** Each listing the candidate has a styled email for, most recently changed first. */
+	public List<StyledJob> styledJobs(UUID userId) {
+		return jdbc.query("SELECT job_id, id, status FROM outreach_drafts WHERE user_id = ? AND style IS NOT NULL "
+				+ "ORDER BY updated_at DESC, id", (rs, n) -> new StyledJob(rs.getObject(1, UUID.class),
+				rs.getObject(2, UUID.class), rs.getString(3)), userId);
+	}
+
 	public Optional<Row> styledForJob(UUID userId, UUID jobId) {
 		return jdbc.query(SELECT + " WHERE d.user_id = ? AND d.job_id = ? AND d.style IS NOT NULL", DraftStore::row, userId,
 				jobId).stream().findFirst();

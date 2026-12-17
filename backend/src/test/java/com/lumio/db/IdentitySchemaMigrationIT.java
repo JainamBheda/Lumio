@@ -54,7 +54,38 @@ class IdentitySchemaMigrationIT {
 				WHERE success = true
 				ORDER BY installed_rank
 				""")).contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17",
-						"18", "19", "20", "21", "22", "23", "24");
+						"18", "19", "20", "21", "22", "23", "24", "25");
+	}
+
+	@Test
+	void contactPresenceCountsOnlyUsableAddressesThatDidNotOptOut() throws SQLException {
+		assertThat(columns("company_contact_presence").keySet()).containsExactlyInAnyOrder("company_id", "owner_user_id");
+		assertThat(indexNames("contact_discovery_runs")).contains("idx_contact_discovery_runs_job");
+		try (Connection connection = DriverManager.getConnection(jdbcUrl, username, password);
+				Statement statement = connection.createStatement()) {
+			UUID company = UUID.randomUUID();
+			statement.executeUpdate("INSERT INTO companies (id, name, normalized_name) VALUES ('" + company
+					+ "', 'Presence Check', 'presence check " + company + "')");
+			String insert = "INSERT INTO company_contacts (company_id, email, email_hash, contact_type, source, source_url, "
+					+ "confidence, verification_status) VALUES ('" + company + "', '%s', '%s', 'GENERIC_INBOX', 'COMPANY_SITE', "
+					+ "'https://presence.example/careers', 0.6, '%s')";
+			statement.executeUpdate(insert.formatted("old@presence.example", "b".repeat(64), "NO_MX"));
+			assertThat(queryStrings("SELECT company_id::text FROM company_contact_presence WHERE company_id = '" + company + "'"))
+					.isEmpty();
+			statement.executeUpdate(insert.formatted("jobs@presence.example", "c".repeat(64), "PUBLISHED"));
+			assertThat(queryStrings("SELECT company_id::text FROM company_contact_presence WHERE company_id = '" + company + "'"))
+					.containsExactly(company.toString());
+			statement.executeUpdate("INSERT INTO suppression_list (email_hash, reason) VALUES ('" + "c".repeat(64) + "', 'OPTED_OUT')");
+			assertThat(queryStrings("SELECT company_id::text FROM company_contact_presence WHERE company_id = '" + company + "'"))
+					.isEmpty();
+			// Searches run ahead of time are recorded as such; anything else is refused.
+			statement.executeUpdate("INSERT INTO contact_discovery_runs (company_id, trigger, outcome, steps, duration_ms) "
+					+ "VALUES ('" + company + "', 'PREFETCH', 'NEEDS_USER', '[]', 0)");
+			assertThatThrownBy(() -> statement.executeUpdate("INSERT INTO contact_discovery_runs (company_id, trigger, outcome, "
+					+ "steps, duration_ms) VALUES ('" + company + "', 'GUESS', 'NEEDS_USER', '[]', 0)")).isInstanceOf(SQLException.class);
+			statement.executeUpdate("DELETE FROM suppression_list WHERE email_hash = '" + "c".repeat(64) + "'");
+			statement.executeUpdate("DELETE FROM companies WHERE id = '" + company + "'");
+		}
 	}
 
 	@Test

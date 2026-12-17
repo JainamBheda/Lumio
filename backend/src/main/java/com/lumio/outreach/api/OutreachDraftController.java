@@ -72,6 +72,12 @@ public final class OutreachDraftController {
 		service.delete(email(user), id);
 	}
 
+	/** The listings that already have a styled email, with that email's id and status. */
+	@GetMapping("/drafted-jobs")
+	public List<OutreachResponses.DraftedJob> draftedJobs(@AuthenticationPrincipal UserDetails user) {
+		return emails.draftedJobs(email(user));
+	}
+
 	/** Queues styled emails for several listings; one credit is held for each draft queued. */
 	@PostMapping("/batches")
 	@ResponseStatus(HttpStatus.ACCEPTED)

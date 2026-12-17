@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { RefreshCwIcon, SearchIcon, SendIcon } from "lucide-react";
+import { RefreshCwIcon, SearchIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { ErrorState } from "@/components/common/error-state";
@@ -15,10 +15,10 @@ import { StylePicker, type StyleChoice } from "@/components/outreach/style-picke
 import { Button } from "@/components/ui/button";
 import { saveJob, unsaveJob } from "@/lib/career-api";
 import { creditStore } from "@/lib/credits-api";
-import { BATCH_MAX, batchSummary, draftActionLabel, queueDrafts } from "@/lib/outreach-api";
+import { draftedEmail, emailOffer, getDraftedJobs, outreachHref, queueDrafts, type DraftedJob } from "@/lib/outreach-api";
 import {
-  activeFilters, appendPage, applyChange, EMPTY_FILTERS, getMatches, hideMatch, refreshMatches, saveMatches, tabFromParam,
-  tabParam, TOP_CHOICES, topIds, unhideMatch,
+  activeFilters, appendPage, applyChange, EMPTY_FILTERS, getMatches, hideMatch, refreshMatches, tabFromParam, tabParam,
+  unhideMatch,
   type MatchCard as Card, type MatchChange, type MatchCounts, type MatchFilters as Filters, type MatchSort, type MatchStatus,
   type MatchTab,
 } from "@/lib/matches-api";
@@ -58,10 +58,11 @@ export function ApplyJobs() {
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   const [pending, setPending] = useState<Set<string>>(new Set());
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [top, setTop] = useState<number>(TOP_CHOICES[1]);
   const [busy, setBusy] = useState(false);
-  const [picking, setPicking] = useState(false);
+  // The job whose email style is being chosen; the picker is open while it is set.
+  const [drafting, setDrafting] = useState<Card | null>(null);
+  // Jobs that already have an email, so their card opens it instead of drafting another.
+  const [drafted, setDrafted] = useState<Map<string, DraftedJob>>(new Map());
   const credits = useSyncExternalStore(creditStore.subscribe, creditStore.getSnapshot, creditStore.getServerSnapshot);
   const request = useRef(0);
   const sentinel = useRef<HTMLDivElement>(null);
@@ -77,7 +78,6 @@ export function ApplyJobs() {
     const timer = setTimeout(() => {
       setLoading(true);
       setError("");
-      setSelected(new Set());
       getMatches(tab, query, sort, null)
         .then((page) => {
           if (current !== request.current) return;
@@ -93,6 +93,15 @@ export function ApplyJobs() {
     }, 0);
     return () => clearTimeout(timer);
   }, [tab, query, sort, reload]);
+
+  // Without this list a card still drafts: the server answers with the email the job already has.
+  useEffect(() => {
+    let live = true;
+    getDraftedJobs()
+      .then((list) => { if (live) setDrafted(new Map(list.map((entry) => [entry.jobId, entry]))); })
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, []);
 
   const loadMore = useCallback(async () => {
     if (!cursor || loadingMore || loading) return;
@@ -161,33 +170,20 @@ export function ApplyJobs() {
     }
   }
 
-  async function saveSelected() {
-    const ids = [...selected];
-    if (ids.length === 0) return;
-    setBusy(true);
-    try {
-      const result = await saveMatches(ids);
-      setItems((current) => current.map((item) => (selected.has(item.id) ? { ...item, saved: true } : item)));
-      setCounts((current) => ({ ...current, saved: current.saved + result.saved }));
-      setSelected(new Set());
-      toast.success(result.saved === 1 ? "Saved 1 job" : `Saved ${result.saved} jobs`);
-    } catch (problem) {
-      toast.error(problem instanceof Error ? problem.message : "Couldn't save the selected jobs.");
-    } finally {
-      setBusy(false);
-    }
+  function startDraft(card: Card) {
+    setDrafting(card);
+    void creditStore.refresh(30_000);
   }
 
-  /** Queues one email per selected job; the picker shows any error itself and stays open. */
-  async function draftSelected(choice: StyleChoice) {
-    const ids = [...selected];
-    const batch = await queueDrafts(ids, choice.style, choice.useAi, choice.consent);
+  /**
+   * Queues the chosen job's email and opens it in Outreach, where it is written live. An error (no credit left,
+   * listing gone) is shown by the picker, which stays open.
+   */
+  async function draftEmail(choice: StyleChoice) {
+    if (!drafting) return;
+    const batch = await queueDrafts([drafting.id], choice.style, choice.useAi, choice.consent);
     void creditStore.refresh();
-    setSelected(new Set());
-    const message = batchSummary(batch);
-    const view = { label: "View emails", onClick: () => router.push("/outreach?filter=IN_PROGRESS") };
-    if (batch.queued.length > 0) toast.success(message, { action: view });
-    else toast.warning(message);
+    router.push(outreachHref(draftedEmail(batch, drafting.id)));
   }
 
   async function refresh() {
@@ -204,11 +200,8 @@ export function ApplyJobs() {
   }
 
   const filtered = activeFilters(query) > 0;
-  const toggle = (id: string, on: boolean) => setSelected((current) => {
-    const next = new Set(current);
-    if (on) next.add(id); else next.delete(id);
-    return next;
-  });
+  const emailOnly = query.email === "WITH_EMAIL" && activeFilters(query) === 1;
+  const clearFilters = () => { setFilters(EMPTY_FILTERS); setQuery(EMPTY_FILTERS); };
 
   return (
     <div className="space-y-5">
@@ -232,36 +225,16 @@ export function ApplyJobs() {
       </div>
 
       <MatchFilters filters={filters} sort={sort} showSort={tab === "MATCHES"} onChange={setFilters} onSort={setSort}
-        onClear={() => { setFilters(EMPTY_FILTERS); setQuery(EMPTY_FILTERS); }} />
+        onClear={clearFilters} />
 
       {tab === "MATCHES" && items.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/40 px-3 py-2 text-sm">
-          <label className="flex items-center gap-2">
-            <span>Select top</span>
-            <select className="h-8 rounded-md border border-input bg-background px-2 text-sm" value={top}
-              onChange={(event) => setTop(Number(event.target.value))} aria-label="How many top matches to select">
-              {TOP_CHOICES.map((choice) => <option key={choice} value={choice}>{choice}</option>)}
-            </select>
-          </label>
-          <Button size="sm" variant="outline" onClick={() => setSelected(new Set(topIds(items, top)))}>Select</Button>
-          {selected.size > 0 ? (
-            <>
-              <span className="text-muted-foreground" role="status">{selected.size} selected</span>
-              <Button size="sm" variant="outline" onClick={() => void saveSelected()} disabled={busy}>Save {selected.size}</Button>
-              <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear</Button>
-              <Button size="sm" className="ml-auto" onClick={() => { setPicking(true); void creditStore.refresh(30_000); }} disabled={busy || selected.size > BATCH_MAX}>
-                <SendIcon aria-hidden="true" />{draftActionLabel(selected.size)}
-              </Button>
-            </>
-          ) : (
-            <span className="ml-auto text-xs text-muted-foreground">Select jobs to draft an email for each.</span>
-          )}
-          {selected.size > BATCH_MAX ? <span className="w-full text-xs text-muted-foreground">Draft up to {BATCH_MAX} at a time.</span> : null}
-        </div>
+        <p className="text-xs text-muted-foreground">
+          Draft email appears on jobs whose employer published a hiring address. Lumio looks for one for your best matches in the background.
+        </p>
       ) : null}
 
-      <StylePicker open={picking} onOpenChange={setPicking} count={selected.size}
-        available={credits.summary ? credits.summary.available : null} onConfirm={draftSelected} />
+      <StylePicker open={drafting !== null} onOpenChange={(open) => { if (!open) setDrafting(null); }} count={1}
+        available={credits.summary ? credits.summary.available : null} onConfirm={draftEmail} />
 
       {error ? <ErrorState title="Your matches could not be loaded" description={error}
         retry={<Button variant="outline" onClick={() => setReload((value) => value + 1)}>Try again</Button>} /> : null}
@@ -271,12 +244,12 @@ export function ApplyJobs() {
           <MatchCardSkeleton /><MatchCardSkeleton /><MatchCardSkeleton />
         </div>
       ) : !error && items.length === 0 ? (
-        <Empty tab={tab} status={status} filtered={filtered} onClear={() => { setFilters(EMPTY_FILTERS); setQuery(EMPTY_FILTERS); }} />
+        <Empty tab={tab} status={status} filtered={filtered} emailOnly={emailOnly} onClear={clearFilters} />
       ) : (
         <div className="space-y-3">
           {items.map((card) => (
-            <MatchCard key={card.id} card={card} selectable={tab === "MATCHES"} selected={selected.has(card.id)}
-              pending={pending.has(card.id)} onSelect={(on) => toggle(card.id, on)} onChange={(kind) => void change(card, kind)} />
+            <MatchCard key={card.id} card={card} email={emailOffer(card, drafted.get(card.id))} pending={pending.has(card.id)}
+              onDraft={() => startDraft(card)} onChange={(kind) => void change(card, kind)} />
           ))}
         </div>
       )}
@@ -291,7 +264,14 @@ export function ApplyJobs() {
   );
 }
 
-function Empty({ tab, status, filtered, onClear }: { tab: MatchTab; status: MatchStatus | null; filtered: boolean; onClear: () => void }) {
+function Empty({ tab, status, filtered, emailOnly, onClear }: {
+  tab: MatchTab; status: MatchStatus | null; filtered: boolean; emailOnly: boolean; onClear: () => void;
+}) {
+  if (emailOnly) {
+    return <EmptyState title="No jobs with a hiring email yet"
+      description="Lumio looks for hiring addresses employers publish, for your best matches, in the background. Check back soon, or clear the filter to see every job."
+      action={<Button variant="outline" onClick={onClear}>Clear filter</Button>} />;
+  }
   if (filtered) {
     return <EmptyState title="Nothing matches these filters" description="Remove a filter or try a broader role or place."
       action={<Button variant="outline" onClick={onClear}>Clear filters</Button>} />;
