@@ -4,88 +4,110 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { ErrorState } from "@/components/common/error-state";
-import { LoadingPanel } from "@/components/common/loading-panel";
 import { PageHeader } from "@/components/common/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { applications, getReadiness, myMetrics, searchJobs, type Application, type JobPage, type Readiness, type UserMetrics } from "@/lib/career-api";
+import { Skeleton } from "@/components/ui/skeleton";
+import { getReadiness, myMetrics } from "@/lib/career-api";
+import { applicationCount, bestMatches, DASHBOARD_MATCHES, nextStep } from "@/lib/dashboard";
 import { freshness } from "@/lib/job-search";
 import { eligibilityLabel, scoreLabel } from "@/lib/match-labels";
 
-type Summary = { best: JobPage; apps: Application[]; readiness: Readiness; metrics: UserMetrics };
+type Loaded<T> = { data: T | null; error: string };
 
-/** The single most useful thing to do next. */
-function nextStep({ readiness, apps }: Summary) {
-  if (!readiness.confirmed) {
-    return { title: "Add your resume", text: "Confirm your resume details so jobs can be compared with your real skills.", href: "/resume", label: "Go to resume" };
-  }
-  if (apps.length === 0) {
-    return { title: "Track your first application", text: "Open a role that fits and choose Track application.", href: "/jobs", label: "Browse jobs" };
-  }
-  return { title: "Keep your tracker current", text: "Update stages and set follow-up reminders.", href: "/applications", label: "Open applications" };
+const pending = (section: Loaded<unknown>) => section.data === null && !section.error;
+
+/** Loads one part of the dashboard on its own, so each section appears as soon as its data does. */
+function useSection<T>(load: () => Promise<T>, unavailable: string): Loaded<T> {
+  const [state, setState] = useState<Loaded<T>>({ data: null, error: "" });
+  useEffect(() => {
+    let active = true;
+    load()
+      .then((data) => { if (active) setState({ data, error: "" }); })
+      .catch((problem: unknown) => { if (active) setState({ data: null, error: problem instanceof Error ? problem.message : unavailable }); });
+    return () => { active = false; };
+  }, [load, unavailable]);
+  return state;
 }
 
 export default function DashboardPage() {
-  const [summary, setSummary] = useState<Summary | null>(null);
-  const [error, setError] = useState("");
+  const matches = useSection(bestMatches, "Your matches are unavailable.");
+  const readiness = useSection(getReadiness, "Your resume check is unavailable.");
+  const metrics = useSection(myMetrics, "Your summary is unavailable.");
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      Promise.all([searchJobs({ sort: "BEST_MATCH", size: 5 }), applications(), getReadiness(), myMetrics()])
-        .then(([best, apps, readiness, metrics]) => setSummary({ best, apps, readiness, metrics }))
-        .catch((problem) => setError(problem instanceof Error ? problem.message : "Your summary is unavailable."));
-    }, 0);
-    return () => clearTimeout(timer);
-  }, []);
+  const applications = metrics.data ? applicationCount(metrics.data) : null;
+  const step = readiness.data && applications !== null ? nextStep(readiness.data, applications) : null;
+  const failed = [readiness, metrics].find((section) => section.error);
+  const stats: { label: string; section: Loaded<unknown>; value: number | string | undefined }[] = [
+    { label: "Applications", section: metrics, value: applications ?? undefined },
+    { label: "Saved jobs", section: metrics, value: metrics.data?.savedJobs },
+    { label: "Open reminders", section: metrics, value: metrics.data?.remindersOpen },
+    { label: "Resume readiness", section: readiness, value: readiness.data?.report?.total ?? "Not checked" },
+  ];
 
-  const step = summary ? nextStep(summary) : null;
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Your workspace" title="Dashboard" description="What to do next, and the roles that fit you best." />
-      {error ? <ErrorState title="Summary unavailable" description={error} /> : null}
-      {!summary || !step ? (error ? null : <LoadingPanel />) : (
-        <>
-          <Card>
-            <CardHeader><CardTitle>{step.title}</CardTitle><CardDescription>{step.text}</CardDescription></CardHeader>
-            <CardContent><Button asChild><Link href={step.href}>{step.label}</Link></Button></CardContent>
-          </Card>
+      {failed ? <ErrorState title="Summary unavailable" description={failed.error} /> : null}
 
-          <section aria-labelledby="best-heading" className="space-y-3">
-            <div className="flex items-center justify-between gap-3">
-              <h2 id="best-heading" className="font-semibold">Best matches</h2>
-              <Button asChild variant="link" className="px-0"><Link href="/jobs">All {summary.best.total} jobs</Link></Button>
-            </div>
-            {summary.best.items.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No jobs yet.</p>
-            ) : (
-              <ul className="divide-y rounded-xl border bg-card">
-                {summary.best.items.map((job) => (
-                  <li key={job.id} className="space-y-1 p-4">
-                    <Link className="font-medium hover:underline" href={`/jobs/${job.id}`}>{job.title}</Link>
-                    <p className="text-sm text-muted-foreground">{job.company}{job.location ? ` · ${job.location}` : ""}</p>
-                    <p className="text-sm">{eligibilityLabel(job.eligibility)} · {scoreLabel(job.compatibilityScore)}</p>
-                    <p className="text-xs text-muted-foreground">{freshness(job).label}</p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <dl className="grid gap-4 sm:grid-cols-4">
-            {[
-              ["Applications", summary.apps.length],
-              ["Saved jobs", summary.metrics.savedJobs],
-              ["Open reminders", summary.metrics.remindersOpen],
-              ["Resume readiness", summary.readiness.report?.total ?? "Not checked"],
-            ].map(([label, value]) => (
-              <div key={String(label)} className="rounded-xl border bg-card p-4">
-                <dt className="text-xs text-muted-foreground">{label}</dt>
-                <dd className="mt-1 text-2xl font-semibold">{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </>
+      {step ? (
+        <Card>
+          <CardHeader><CardTitle>{step.title}</CardTitle><CardDescription>{step.text}</CardDescription></CardHeader>
+          <CardContent><Button asChild><Link href={step.href}>{step.label}</Link></Button></CardContent>
+        </Card>
+      ) : failed ? null : (
+        <Card aria-busy="true">
+          <CardHeader className="space-y-2"><Skeleton className="h-5 w-48" /><Skeleton className="h-4 w-full max-w-md" /></CardHeader>
+          <CardContent><Skeleton className="h-8 w-32" /></CardContent>
+        </Card>
       )}
+
+      <section aria-labelledby="best-heading" aria-busy={!matches.data && !matches.error} className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="best-heading" className="font-semibold">Best matches</h2>
+          {matches.data ? (
+            <Button asChild variant="link" className="px-0"><Link href="/jobs">All {matches.data.counts.matches} matches</Link></Button>
+          ) : null}
+        </div>
+        {matches.error ? (
+          <p className="text-sm text-destructive">{matches.error}</p>
+        ) : !matches.data ? (
+          <ul className="divide-y rounded-xl border bg-card" aria-hidden="true">
+            {Array.from({ length: DASHBOARD_MATCHES }, (_, index) => (
+              <li key={index} className="space-y-2 p-4">
+                <Skeleton className="h-4 w-2/3 max-w-sm" />
+                <Skeleton className="h-3 w-1/2 max-w-xs" />
+              </li>
+            ))}
+          </ul>
+        ) : matches.data.items.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            No matches yet. Add your target roles and skills on the <Link className="underline" href="/resume">Resume</Link> page.
+          </p>
+        ) : (
+          <ul className="divide-y rounded-xl border bg-card">
+            {matches.data.items.map((job) => (
+              <li key={job.id} className="space-y-1 p-4">
+                <Link className="font-medium hover:underline" href={`/jobs/${job.id}`}>{job.title}</Link>
+                <p className="text-sm text-muted-foreground">{job.company}{job.location ? ` · ${job.location}` : ""}</p>
+                <p className="text-sm">{eligibilityLabel(job.eligibility)} · {scoreLabel(job.score)}</p>
+                <p className="text-xs text-muted-foreground">{freshness(job).label}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <dl className="grid gap-4 sm:grid-cols-4" aria-busy={pending(metrics) || pending(readiness)}>
+        {stats.map(({ label, section, value }) => (
+          <div key={label} className="rounded-xl border bg-card p-4">
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className="mt-1 text-2xl font-semibold">
+              {pending(section) ? <Skeleton className="h-8 w-12" /> : section.error ? "—" : value}
+            </dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }

@@ -45,6 +45,19 @@ success states, and the topbar offers logout for an authenticated session.
 
 `lib/resume-api.ts` uses the current session and CSRF token for private file operations. The manager validates filename, MIME type, and size in the browser, then the backend parses the actual document structure. Download streams through the authenticated API rather than an object-store URL. The page reports when malware scanning is not configured.
 
+## Loading
+
+- The workspace shell (sidebar, top bar) renders at once. `ProfileOnboardingGate` wraps only the page: the page
+  mounts hidden while the profile is checked, so its own requests run alongside the check rather than after it.
+  A page that writes on mount (resume review starts an extraction) waits for `useProfileChecked()` first.
+- `useAdminAccess` reads `sharedSession()` from `lib/auth-api.ts`: components that mount together share one
+  `/auth/me` request. Nothing is kept once it settles, so a later sign-in never sees an earlier account's answer.
+- The sign-in and sign-up forms fetch the CSRF token and prefetch their destination while the form is filled in.
+  A successful sign-in or sign-up calls `creditStore.reset()`, since another account may have used the tab.
+  Sign-up goes straight to `/onboarding`.
+- The dashboard loads its sections independently and shows each as soon as it arrives. Its best matches are the
+  first five of the precomputed Apply Jobs list (`lib/dashboard.ts`).
+
 ## Design system
 
 - Typography: Geist Sans for body/headings, Geist Mono for code. Fonts are

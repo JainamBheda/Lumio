@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { AlertCircle, Check, LoaderCircle, Plus, Save, Trash2 } from "lucide-react";
+import { useProfileChecked } from "@/components/app/profile-onboarding-gate";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -57,7 +58,10 @@ export function ResumeExtractionReview() {
   const [busy, setBusy] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const checked = useProfileChecked();
   useEffect(() => {
+    // Starting an extraction is a write: wait until the profile check lets this page through.
+    if (!checked) return;
     let active = true;
     startResumeExtraction().catch((problem: unknown) => {
       if (problem instanceof ResumeApiError && problem.status === 404) return getResumeExtraction();
@@ -68,7 +72,7 @@ export function ResumeExtractionReview() {
         if (active) setError(problem instanceof ResumeApiError ? problem.message : "We couldn't load resume review.");
       }).finally(() => { if (active) setBusy(false); });
     return () => { active = false; };
-  }, [router]);
+  }, [checked, router]);
 
   function updateEntry(section: SectionKey, index: number, field: string, value: string | string[]) {
     if (!review) return;

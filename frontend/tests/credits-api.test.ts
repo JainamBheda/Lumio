@@ -84,3 +84,20 @@ test("a failed reload keeps the last known balance", async () => {
   await empty.refresh();
   assert.equal(empty.getSnapshot().status, "error");
 });
+
+test("resetting the balance forgets it, including a load still under way", async () => {
+  let release: (value: CreditSummary) => void = () => undefined;
+  const store = createCreditStore(() => new Promise<CreditSummary>((resolve) => { release = resolve; }));
+
+  const earlier = store.refresh();
+  store.reset();
+  release(summary);
+  await earlier;
+  assert.equal(store.getSnapshot().summary, null, "an earlier account's balance never appears");
+  assert.equal(store.getSnapshot().status, "idle");
+
+  const next = store.refresh();
+  release({ ...summary, available: 3 });
+  await next;
+  assert.equal(store.getSnapshot().summary?.available, 3);
+});

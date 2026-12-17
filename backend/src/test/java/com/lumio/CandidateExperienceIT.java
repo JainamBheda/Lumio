@@ -109,6 +109,27 @@ class CandidateExperienceIT {
 	}
 
 	@Test
+	void searchScoresStoredAnalysesAndAnalysesAgainWhenTheVersionChanged() {
+		jdbc.update("INSERT INTO candidate_profiles(user_id, graduation_year, degree, experience_band, target_roles) "
+				+ "SELECT id, 2026, 'B.Tech', 'ENTRY', '{Java Developer}' FROM users WHERE email = ?", owner);
+		add("Principal Architect", "Acme", "Pune", "FULL_TIME", "At least 12 years of experience.");
+		add("Java Developer", "Acme", "Pune", "FULL_TIME", "Freshers welcome.");
+		// What is stored is what gets scored: the junior listing is given the senior listing's requirements.
+		jdbc.update("UPDATE jobs SET analysis = (SELECT analysis FROM jobs WHERE title = 'Principal Architect') "
+				+ "WHERE title = 'Java Developer'");
+
+		assertThat(titles(page(0, 10, "TITLE", "NOT_ELIGIBLE"))).containsExactly("Java Developer", "Principal Architect");
+		assertThat(jobs.search(owner, page(0, 10, "TITLE", null)).items())
+				.extracting(JobResponses.JobCard::eligibility).containsOnly("NOT_ELIGIBLE");
+
+		// An analysis written by another analyser version is not trusted; the listing is read again from its text.
+		jdbc.update("UPDATE jobs SET requirements_version = 'job-analysis-old' WHERE title = 'Java Developer'");
+
+		assertThat(titles(page(0, 10, "TITLE", "NOT_ELIGIBLE"))).containsExactly("Principal Architect");
+		assertThat(titles(page(0, 10, "BEST_MATCH", null))).containsExactly("Java Developer", "Principal Architect");
+	}
+
+	@Test
 	void backfillIndexesListingsStoredBeforeTheColumnsExisted() {
 		add("Java Developer", "Acme", "Pune", "FULL_TIME", "At least 3 years of experience.");
 		jdbc.update("UPDATE jobs SET min_experience_years = NULL, requirements_version = NULL");

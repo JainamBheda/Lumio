@@ -39,6 +39,8 @@ const INITIAL: CreditState = { status: "idle", summary: null, error: null, loade
 export function createCreditStore(load: () => Promise<CreditSummary> = getCredits, now: () => number = Date.now) {
   let state = INITIAL;
   let inflight: Promise<void> | null = null;
+  // Bumped by reset(), so a load that started for an earlier account is never shown.
+  let generation = 0;
   const listeners = new Set<() => void>();
   const set = (next: CreditState) => {
     state = next;
@@ -55,13 +57,21 @@ export function createCreditStore(load: () => Promise<CreditSummary> = getCredit
     refresh(maxAgeMs = 0): Promise<void> {
       if (inflight) return inflight;
       if (state.status === "ready" && now() - state.loadedAt < maxAgeMs) return Promise.resolve();
+      const started = generation;
       set({ ...state, status: state.summary ? state.status : "loading" });
-      inflight = load()
-        .then((summary) => set({ status: "ready", summary, error: null, loadedAt: now() }))
-        .catch((problem: unknown) => set({ ...state, status: state.summary ? "ready" : "error",
-          error: problem instanceof Error ? problem.message : "Your credit balance is unavailable." }))
-        .finally(() => { inflight = null; });
-      return inflight;
+      const pending: Promise<void> = load()
+        .then((summary) => { if (started === generation) set({ status: "ready", summary, error: null, loadedAt: now() }); })
+        .catch((problem: unknown) => { if (started === generation) set({ ...state, status: state.summary ? "ready" : "error",
+          error: problem instanceof Error ? problem.message : "Your credit balance is unavailable." }); })
+        .finally(() => { if (inflight === pending) inflight = null; });
+      inflight = pending;
+      return pending;
+    },
+    /** Forgets the balance when a different account may sign in, so it is never shown to them. */
+    reset() {
+      generation += 1;
+      inflight = null;
+      set(INITIAL);
     },
   };
 }
