@@ -80,7 +80,7 @@ export function CandidateProfileOnboarding() {
     try {
       const saved = await saveCandidateProfile({ ...profile, savedStep: nextStep });
       window.dispatchEvent(new CustomEvent("lumio:profile-updated", { detail: { complete: saved.complete } }));
-      if (finish && saved.complete) router.push("/dashboard");
+      if (finish && saved.complete) router.push("/jobs");
       else setStep(nextStep);
       setProfile((current) => ({ ...current, savedStep: nextStep }));
     } catch (reason: unknown) {

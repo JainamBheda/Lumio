@@ -2,25 +2,30 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { CheckCircle2Icon, CircleIcon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, ChevronUpIcon, SendIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { drafts } from "@/lib/career-api";
 import { getGmail } from "@/lib/gmail-api";
-import { checklistSteps, getChecklist, setChecklistDismissed, type Checklist, type ChecklistGmail } from "@/lib/matches-api";
+import {
+  checklistSteps, getChecklist, setChecklistDismissed, TOP_MATCHES, type Checklist, type ChecklistGmail, type ChecklistStep,
+} from "@/lib/matches-api";
 import { cn } from "@/lib/utils";
 
-/** Three steps to the first outreach. Hidden once dismissed; the choice is kept on the account. */
-export function OnboardingChecklist() {
+/**
+ * The three steps to the first applications, at the top of Apply Jobs: add a CV, connect Gmail, apply to the best
+ * matches with the free credits. It can be folded to one line (kept on the account) and leaves once every step is done.
+ * `applied` counts the jobs that already have an application email; `onApply` drafts the best matches' emails.
+ */
+export function OnboardingChecklist({ applied, appliedLoaded, applying, credits, onApply }: {
+  applied: number; appliedLoaded: boolean; applying: boolean; credits: number | null; onApply: () => void;
+}) {
   const [state, setState] = useState<Checklist | null>(null);
-  const [draftCount, setDraftCount] = useState(0);
   const [gmail, setGmail] = useState<ChecklistGmail>("OFF");
 
   useEffect(() => {
     let live = true;
     getChecklist().then((value) => { if (live) setState(value); }).catch(() => { /* The checklist is optional. */ });
-    drafts().then((items) => { if (live) setDraftCount(items.length); }).catch(() => { /* Counted as none. */ });
     getGmail().then((status) => {
       if (!live) return;
       setGmail(!status.available ? "OFF" : status.connected ? "CONNECTED" : status.reconnect ? "RECONNECT" : "NOT_CONNECTED");
@@ -28,57 +33,112 @@ export function OnboardingChecklist() {
     return () => { live = false; };
   }, []);
 
-  if (!state || state.dismissed) return null;
-  const steps = checklistSteps({ resumeConfirmed: state.resumeConfirmed, drafts: draftCount, gmail });
+  if (!state || !appliedLoaded) return null;
+  const steps = checklistSteps({ resumeConfirmed: state.resumeConfirmed, applied, gmail });
   const done = steps.filter((step) => step.done).length;
+  if (done === steps.length) return null;
 
-  async function dismiss() {
+  async function fold(folded: boolean) {
     const previous = state;
-    setState((current) => current && { ...current, dismissed: true });
+    setState((current) => current && { ...current, dismissed: folded });
     try {
-      await setChecklistDismissed(true);
+      await setChecklistDismissed(folded);
     } catch {
       setState(previous);
-      toast.error("Couldn't hide the checklist. Try again.");
+      toast.error(folded ? "Couldn't fold the steps. Try again." : "Couldn't show the steps. Try again.");
     }
+  }
+
+  const progress = (
+    <div className="flex items-center gap-3">
+      <div className="h-1.5 w-24 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+        <div className="h-full rounded-full bg-brand transition-[width]" style={{ width: `${(done / steps.length) * 100}%` }} />
+      </div>
+      <span className="text-sm text-muted-foreground">{done} of {steps.length} done</span>
+    </div>
+  );
+
+  if (state.dismissed) {
+    return (
+      <section aria-label="Get started" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="font-semibold">Get started</h2>
+          {progress}
+        </div>
+        <Button size="sm" variant="ghost" onClick={() => void fold(false)} aria-expanded={false}>
+          Show steps<ChevronDownIcon aria-hidden="true" />
+        </Button>
+      </section>
+    );
   }
 
   return (
     <section aria-labelledby="checklist-title" className="rounded-xl border bg-card p-4 sm:p-5">
-      <div className="flex items-start justify-between gap-3">
-        <div>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
           <h2 id="checklist-title" className="font-semibold">Get started</h2>
-          <p className="text-sm text-muted-foreground">{done} of {steps.length} done</p>
+          {progress}
         </div>
-        <Button size="icon-sm" variant="ghost" onClick={() => void dismiss()} aria-label="Hide the getting started checklist">
-          <XIcon aria-hidden="true" />
+        <Button size="sm" variant="ghost" onClick={() => void fold(true)} aria-expanded={true}>
+          Fold<ChevronUpIcon aria-hidden="true" />
         </Button>
       </div>
-      <ol className="mt-3 grid gap-2 sm:grid-cols-3">
-        {steps.map((step) => {
-          const body = (
-            <>
-              {step.done
-                ? <CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden="true" />
-                : <CircleIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
-              <span className="min-w-0">
-                <span className={cn("block text-sm font-medium", step.done && "text-muted-foreground line-through")}>{step.title}</span>
-                <span className="block text-xs text-muted-foreground">{step.detail}</span>
-              </span>
-              <span className="sr-only">{step.done ? "Done" : "Not done"}</span>
-            </>
-          );
-          return (
-            <li key={step.key}>
-              {step.href && !step.done ? (
-                <Link href={step.href} className="flex gap-2 rounded-lg border p-3 hover:bg-muted/50">{body}</Link>
-              ) : (
-                <div className="flex gap-2 rounded-lg border p-3">{body}</div>
-              )}
-            </li>
-          );
-        })}
+      <ol className="mt-4 grid gap-3 md:grid-cols-3">
+        {steps.map((step) => (
+          <li key={step.key} className={cn("flex gap-3 rounded-lg border p-3", step.done && "bg-muted/30")}>
+            <StepMark step={step} />
+            <div className="min-w-0 flex-1 space-y-2">
+              <div>
+                <p className={cn("text-sm font-medium", step.done && "text-muted-foreground")}>
+                  {step.number}. {step.title}
+                  {step.key === "apply" ? (
+                    <span className="ml-1.5 inline-block rounded-full border border-brand/30 bg-brand/10 px-1.5 py-0.5 align-middle text-[11px] leading-none font-medium text-brand">
+                      Free credits
+                    </span>
+                  ) : null}
+                </p>
+                <p className="text-xs text-muted-foreground">{step.detail}</p>
+              </div>
+              <StepAction step={step} cvReady={steps[0].done} applying={applying} credits={credits} onApply={onApply} />
+            </div>
+          </li>
+        ))}
       </ol>
     </section>
+  );
+}
+
+/** A ticked box once the step is done, its number until then. */
+function StepMark({ step }: { step: ChecklistStep }) {
+  return (
+    <span aria-hidden="true" className={cn("flex size-6 shrink-0 items-center justify-center rounded-md border text-xs font-semibold",
+      step.done ? "border-emerald-600 bg-emerald-600 text-white" : "border-border text-muted-foreground")}>
+      {step.done ? <CheckIcon className="size-4" strokeWidth={3} /> : step.number}
+      <span className="sr-only">{step.done ? "Done" : "Not done"}</span>
+    </span>
+  );
+}
+
+function StepAction({ step, cvReady, applying, credits, onApply }: {
+  step: ChecklistStep; cvReady: boolean; applying: boolean; credits: number | null; onApply: () => void;
+}) {
+  if (step.done) return null;
+  if (step.key === "apply") {
+    const noCredits = credits !== null && credits <= 0;
+    return (
+      <div className="space-y-1">
+        <Button size="sm" onClick={onApply} disabled={!cvReady || applying || noCredits}>
+          <SendIcon aria-hidden="true" />{applying ? "Choosing matches…" : `Apply to top ${TOP_MATCHES}`}
+        </Button>
+        {!cvReady ? <p className="text-xs text-muted-foreground">Add your CV first.</p> : null}
+        {cvReady && noCredits ? <p className="text-xs text-muted-foreground">No credits left.</p> : null}
+      </div>
+    );
+  }
+  if (!step.href) return null;
+  return (
+    <Button size="sm" variant="outline" asChild>
+      <Link href={step.href}>{step.key === "cv" ? "Add your CV" : step.title}</Link>
+    </Button>
   );
 }

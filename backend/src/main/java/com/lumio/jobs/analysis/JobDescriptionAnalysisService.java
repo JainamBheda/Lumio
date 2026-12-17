@@ -30,7 +30,7 @@ import com.lumio.common.skills.SkillCatalog;
 @Service
 public class JobDescriptionAnalysisService {
 
-	public static final String VERSION = "job-analysis-v3";
+	public static final String VERSION = "job-analysis-v4";
 
 	private static final int MAX_CHARACTERS = 100_000;
 	private static final int CACHE_ENTRIES = 5_000;

@@ -19,14 +19,14 @@ export const site = {
   },
   appNav: [
     {
-      href: "/dashboard",
-      label: "Dashboard",
-      description: "Workspace overview",
-    },
-    {
       href: "/jobs",
       label: "Apply Jobs",
       description: "Matches, saved and search",
+    },
+    {
+      href: "/dashboard",
+      label: "Dashboard",
+      description: "Workspace overview",
     },
     {
       href: "/resume",

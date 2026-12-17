@@ -17,7 +17,7 @@ test("development notice explains permitted and user-submitted job sources", () 
 test("workspace navigation covers candidate and admin sections", () => {
   assert.deepEqual(
     site.appNav.map((item) => item.label),
-    ["Dashboard", "Apply Jobs", "Resume", "Applications", "Outreach", "Settings", "Admin"],
+    ["Apply Jobs", "Dashboard", "Resume", "Applications", "Outreach", "Settings", "Admin"],
   );
 
   const paths = site.appNav.map((item) => item.href);

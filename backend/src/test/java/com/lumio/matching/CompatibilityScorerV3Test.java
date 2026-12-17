@@ -16,7 +16,7 @@ import com.lumio.common.matching.MatchLabels;
 import com.lumio.common.matching.MatchWeights;
 import com.lumio.matching.api.MatchService;
 
-/** Title, experience and skills signals, labels and the off-target cap of match-v3. */
+/** Title, experience and skills signals, labels and the off-target cap of match-v3 and match-v4. */
 class CompatibilityScorerV3Test {
 
 	private final MatchService matching = new MatchService(MatchWeights.defaults());
@@ -39,6 +39,34 @@ class CompatibilityScorerV3Test {
 		assertThat(result.label()).isNull();
 		assertThat(result.signals().title().fit()).isEqualTo("OFF_TARGET");
 		assertThat(result.explanation()).contains("outside the job titles");
+	}
+
+	@Test
+	void aSalesRoleNamingSoftwareGetsNoLabelEvenWithMatchingSkills() {
+		var result = matching.evaluate(job("Business Development Executive - Software Sales", null, skills("Java")),
+				candidate(List.of("Software Engineer"), 24, "Java"));
+
+		assertThat(result.label()).isNull();
+		assertThat(result.signals().title().fit()).isEqualTo("OFF_TARGET");
+		assertThat(component(result, "Job title")).isZero();
+	}
+
+	@Test
+	void aLooselyRelatedTitleIsLeftOutOfMatches() {
+		var result = matching.evaluate(job("Graduate Trainee", null, skills("Java")),
+				candidate(List.of("Software Engineer"), 24, "Java"));
+
+		assertThat(result.score()).isNotNull();
+		assertThat(result.label()).isNull();
+		assertThat(result.signals().title().fit()).isEqualTo("WEAK");
+		assertThat(result.explanation()).contains("doesn't clearly match");
+	}
+
+	@Test
+	void withoutTargetTitlesSkillsAloneStillEarnALabel() {
+		var result = matching.evaluate(job("Graduate Trainee", null, skills("Java")), candidate(List.of(), 24, "Java"));
+
+		assertThat(result.label()).isNotNull();
 	}
 
 	@Test

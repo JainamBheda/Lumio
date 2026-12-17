@@ -21,6 +21,11 @@ import com.lumio.jobs.domain.JobSourceType;
  * so robots.txt, crawl delays and address checks always apply. When the render
  * worker is configured, a page whose plain HTML has neither postings nor job links
  * is rendered with its JavaScript, at most {@link #MAX_RENDERS} times per read.
+ *
+ * <p>When the worker's Scrapy site crawl is on, a page with more job links than that,
+ * or one where nothing above found a posting, is crawled instead: the worker follows
+ * the site's job and listing pages and returns their JobPosting data, and
+ * {@link WebPageFetcher#crawl} keeps only same-site pages robots.txt allows.
  */
 @Component
 public class CareersPageAdapter implements JobSourceAdapter {
@@ -61,7 +66,10 @@ public class CareersPageAdapter implements JobSourceAdapter {
 		if (listings.isEmpty()) {
 			Map<String, JobListing> found = new LinkedHashMap<>();
 			List<URI> links = parser.jobLinks(index.html(), index.uri());
-			if (links.size() > MAX_JOB_PAGES) throw new ProviderException("TOO_MANY_JOB_PAGES", 0);
+			if (links.size() > MAX_JOB_PAGES) {
+				if (!fetcher.canCrawl()) throw new ProviderException("TOO_MANY_JOB_PAGES", 0);
+				return done(crawl(index.uri(), now));
+			}
 			for (URI link : links) {
 				// A page robots.txt closes to us is not read, and nothing from it is kept.
 				if (!fetcher.allowed(link)) continue;
@@ -83,7 +91,23 @@ public class CareersPageAdapter implements JobSourceAdapter {
 			}
 			listings = new ArrayList<>(found.values());
 		}
+		if (listings.isEmpty() && fetcher.canCrawl()) listings = crawl(index.uri(), now);
+		return done(listings);
+	}
+
+	private static Fetched done(List<JobListing> listings) {
 		if (listings.isEmpty()) throw new ProviderException("NO_STRUCTURED_JOBS", 0);
 		return new Fetched(listings, 0);
+	}
+
+	/** Postings on the pages the site crawl returned, each listing once. */
+	private List<JobListing> crawl(URI start, Instant now) {
+		Map<String, JobListing> found = new LinkedHashMap<>();
+		for (var page : fetcher.crawl(start)) {
+			for (JobListing listing : parser.parseBlocks(page.jsonLd(), page.uri(), now)) {
+				found.putIfAbsent(listing.externalId(), listing);
+			}
+		}
+		return new ArrayList<>(found.values());
 	}
 }

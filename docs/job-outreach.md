@@ -94,10 +94,18 @@ Engineer" meet:
 - Related families score partly, for example backend ↔ full stack, data science ↔ data engineering, marketing ↔ sales.
 
 Fit is the better of word coverage and family: 0.8 for the same family, 0.6 for a related one. A listing whose family
-is known and unrelated to every target title is **off target**: it gets no label and stays out of Matches. Changing
-these rules needs a new `JobDescriptionAnalysisService.VERSION` so stored families are rebuilt.
+is known and unrelated to every target title is **off target**: it gets no label and stays out of Matches. Since
+`match-v4` (2026-12-17), an unrelated family is off target even when it shares a word with the target, unless it also
+names the target's role (its last word): "Business Development Executive – Software Sales" is off target for
+"Software Engineer", "Marketing Analyst" stays in range for "Data Analyst". It earns nothing for the shared word.
+Changing these rules needs a new `JobDescriptionAnalysisService.VERSION` so stored families are rebuilt.
 
-### Scoring `match-v3`
+### Scoring `match-v4`
+
+`match-v4` is `match-v3` with one change: when the candidate has target titles, only a **strong or partial** title
+fit earns a label. A weak one (a title whose kind of work the rules can't tell, sharing too little with every target,
+such as "Graduate Trainee" or "Sales Engineer" for "Software Engineer") stays out of Matches, so skills alone never
+bring an unrelated role in. Without target titles, titles aren't compared and skills decide as before.
 
 `matching/domain/CompatibilityScorer` keeps the explainable breakdown and the rule that missing information is left
 out (its weight is spread over what is known), not counted against the candidate.
@@ -118,8 +126,8 @@ The score is shown only when skills or title can be compared. Each card also car
   years."
 - **Skills:** "X of Y skills the listing names", with matched and missing skills.
 
-Labels (`lumio.matching.labels.*`): **Strong** ≥ 75, **Good** ≥ 55, **Fair** ≥ 35. Below Fair, or off target, a
-listing has no label and appears only in Search, Saved or Hidden.
+Labels (`lumio.matching.labels.*`): **Strong** ≥ 75, **Good** ≥ 55, **Fair** ≥ 35. Below Fair, off target or a weak
+title fit, a listing has no label and appears only in Search, Saved or Hidden.
 
 Eligibility stays separate. With a known number of years, the experience rule now passes when they meet the minimum,
 is unknown within a year of it, and fails otherwise. A failed rule shows as a note on the card and never changes the

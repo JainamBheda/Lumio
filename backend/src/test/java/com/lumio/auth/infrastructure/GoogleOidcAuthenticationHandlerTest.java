@@ -78,7 +78,7 @@ class GoogleOidcAuthenticationHandlerTest {
 
 		handler.onAuthenticationSuccess(request, response, authentication);
 
-		assertThat(response.getRedirectedUrl()).isEqualTo("http://localhost:3000/dashboard");
+		assertThat(response.getRedirectedUrl()).isEqualTo("http://localhost:3000/jobs");
 		ArgumentCaptor<Authentication> established = ArgumentCaptor.forClass(Authentication.class);
 		verify(sessions).establish(eq(request), eq(response), established.capture());
 		assertThat(established.getValue()).isInstanceOf(UsernamePasswordAuthenticationToken.class);

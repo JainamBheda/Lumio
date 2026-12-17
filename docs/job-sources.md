@@ -86,6 +86,7 @@ A **Company careers page** source (`CAREERS_PAGE`) has the page address as its b
 - Only stated fields are kept: title, description, `datePosted`, `employmentType`, `jobLocation` (country codes `IN`/`IND` become "India"), `jobLocationType: TELECOMMUTE` for remote work, `applicantLocationRequirements`, `baseSalary` as stated, and `url`. A posting past `validThrough` is left out. The posting's `identifier` identifies it, else its own URL, else a hash of its title and location.
 - A page with no postings fails the run (`NO_STRUCTURED_JOBS`) instead of closing every listing. A linked job page that returns 404 or 410 is skipped; any other failure stops the run.
 - JavaScript is not run, so pages that build their job list in the browser cannot be read.
+- With the worker's **site crawl** on (below), a page with more than 25 job links, or one where none of the above finds a posting, is crawled with Scrapy instead of failing.
 
 Rules for every page request (careers pages and discovery, not the provider APIs):
 
@@ -96,6 +97,10 @@ Rules for every page request (careers pages and discovery, not the provider APIs
 ### Pages built with JavaScript
 
 When `LUMIO_CRAWLER_URL` points at the render worker in `crawler/` (see its README), a careers page whose plain HTML has neither postings nor job links is opened in headless Chromium and parsed again; so is a linked job page without postings, at most 10 renders per sync. Discovery renders a page when its HTML names no board, and also searches the addresses the page requested while loading. robots.txt is checked for the requested page and again for the page the browser ended on. Without the worker these pages fail with `NO_STRUCTURED_JOBS` as before.
+
+### Crawling careers sites (Scrapy, added 2026-12-17)
+
+When `LUMIO_CRAWLER_URL` is set and `LUMIO_CRAWLER_SITE_CRAWL` is on (the default), a careers page source that links more than 25 openings, or yields no postings from the steps above, is handed to the worker's Scrapy crawl. It follows the site's job and listing pages (pagination included) three levels deep, up to `LUMIO_CRAWLER_CRAWL_MAX_PAGES` pages (100) and `LUMIO_CRAWLER_CRAWL_TIMEOUT_MS` (five minutes), and returns the `JobPosting` JSON-LD it found. The rules are the ones above: robots.txt for `LumioJobDiscovery` (a robots.txt the site can't serve allows nothing), the site's crawl delay and at least a second between requests, public addresses only, the same site only, no cookies or logins. The backend checks the start page before the crawl and keeps only same-site pages its own robots.txt check allows. A crawl that finds nothing fails the run with `NO_STRUCTURED_JOBS`; a worker error fails it with `CRAWL_<code>`. Only approved sources are synced, so nothing is crawled without a person's review. See `crawler/README.md`.
 
 ## More applicant tracking systems (added 2026-12-08)
 

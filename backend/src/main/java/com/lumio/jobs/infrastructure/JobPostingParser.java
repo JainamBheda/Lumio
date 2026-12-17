@@ -50,13 +50,20 @@ public class JobPostingParser {
 
 	/** Postings on a page, in page order, without duplicates. */
 	public List<JobListing> parse(String html, URI page, Instant now) {
+		List<String> blocks = new ArrayList<>();
+		Matcher matcher = JSON_LD.matcher(html == null ? "" : html);
+		while (matcher.find()) blocks.add(matcher.group(1));
+		return parseBlocks(blocks, page, now);
+	}
+
+	/** Postings in {@code application/ld+json} blocks already taken from a page (by the site crawl), in order. */
+	public List<JobListing> parseBlocks(List<String> blocks, URI page, Instant now) {
 		List<JobListing> result = new ArrayList<>();
 		Set<String> ids = new LinkedHashSet<>();
-		Matcher matcher = JSON_LD.matcher(html == null ? "" : html);
-		while (matcher.find()) {
+		for (String block : blocks) {
 			JsonNode root;
 			try {
-				root = mapper.readTree(matcher.group(1).strip());
+				root = mapper.readTree(block == null ? "" : block.strip());
 			}
 			catch (RuntimeException exception) {
 				// A broken block elsewhere on the page does not hide valid ones.

@@ -79,7 +79,7 @@ public final class GoogleOidcAuthenticationHandler implements AuthenticationSucc
 			Authentication established = UsernamePasswordAuthenticationToken.authenticated(
 					principal, null, principal.getAuthorities());
 			sessions.establish(request, response, established);
-			redirect(response, linking ? "/settings?oidc=linked" : "/dashboard");
+			redirect(response, linking ? "/settings?oidc=linked" : "/jobs");
 		}
 		catch (ApiException exception) {
 			// Only the fixed code is logged. Never log claims, tokens, or email addresses.

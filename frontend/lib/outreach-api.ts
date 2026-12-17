@@ -183,17 +183,42 @@ export const SKIP_TEXT: Record<SkipReason, string> = {
 /** The Outreach page, opened at one email. */
 export const outreachHref = (draftId: string) => `/outreach?draft=${encodeURIComponent(draftId)}`;
 
-/** What a job card offers for email: open the email the job already has, draft one, or nothing. */
-export type EmailOffer = { kind: "OPEN"; draftId: string } | { kind: "DRAFT" } | null;
+/**
+ * What a job card offers for email: open the email the job already has, Auto Apply (draft one and open it in
+ * Outreach), or nothing. `contact` says whether the employer's hiring address is already known.
+ */
+export type EmailOffer = { kind: "OPEN"; draftId: string } | { kind: "APPLY"; contact: boolean } | null;
 
 /**
- * OPEN when the job already has an email (one that failed can be drafted again while an address is known), DRAFT when
- * the listing is open and its employer has a hiring address, otherwise nothing.
+ * OPEN when the job already has an email (one that failed can be drafted again while the listing is open), APPLY when
+ * the listing is open, otherwise nothing.
  */
 export function emailOffer(card: { status: string; hasContact: boolean }, drafted: DraftedJob | undefined): EmailOffer {
   if (drafted && drafted.status !== "FAILED") return { kind: "OPEN", draftId: drafted.draftId };
-  if (card.status === "ACTIVE" && card.hasContact) return { kind: "DRAFT" };
+  if (card.status === "ACTIVE") return { kind: "APPLY", contact: card.hasContact };
   return drafted ? { kind: "OPEN", draftId: drafted.draftId } : null;
+}
+
+/** Jobs that already have an application email in progress, ready or sent; a failed one can be drafted again. */
+export function appliedJobs(drafted: Iterable<DraftedJob>): Set<string> {
+  const jobs = new Set<string>();
+  for (const entry of drafted) if (entry.status !== "FAILED") jobs.add(entry.jobId);
+  return jobs;
+}
+
+const SKIP_REASON: Record<SkipReason, string> = {
+  ALREADY_DRAFTED: "already have an email",
+  NO_CREDITS: "no credits left",
+  UNAVAILABLE: "no longer available",
+};
+
+/** "Drafting 12 emails. 3 skipped: no credits left." for a batch queued from Apply Jobs. */
+export function batchSummary(batch: Pick<Batch, "queued" | "skipped">): string {
+  const queued = batch.queued.length;
+  const head = queued === 0 ? "No emails were queued." : `Drafting ${queued} ${queued === 1 ? "email" : "emails"}.`;
+  if (batch.skipped.length === 0) return head;
+  const reasons = [...new Set(batch.skipped.map((entry) => entry.reason))].map((reason) => SKIP_REASON[reason]).join("; ");
+  return `${head} ${batch.skipped.length} skipped: ${reasons}.`;
 }
 
 /** The email drafted for one listing: the one just queued, or the one it already had. Throws with the reason otherwise. */

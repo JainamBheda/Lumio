@@ -3,8 +3,8 @@ import test from "node:test";
 
 import { clearCsrfTokenCache } from "../lib/auth-api.ts";
 import {
-  activeFilters, appendPage, applyChange, checklistSteps, EMPTY_FILTERS, getMatches, hideMatch, labelText, matchesQuery,
-  metaLine, monogram, postedAgo, signalTone, skillChips, tabFromParam, tabParam,
+  activeFilters, appendPage, applyChange, checklistSteps, EMPTY_FILTERS, getMatches, getTopMatches, hideMatch, labelText,
+  matchesQuery, metaLine, monogram, postedAgo, signalTone, skillChips, tabFromParam, tabParam, TOP_MATCHES, topMatchesToApply,
   type MatchCard, type MatchCounts,
 } from "../lib/matches-api.ts";
 
@@ -52,7 +52,7 @@ test("lists are read with the session cookie; hiding sends the CSRF token", asyn
       calls.push({ url: String(input), init });
       if (String(input).endsWith("/auth/csrf")) return Response.json({ token: "csrf" });
       if (init?.method === "PUT") return new Response(null, { status: 204 });
-      return Response.json({ items: [], nextCursor: null, counts: { matches: 0, saved: 0, hidden: 0 }, status: { hasSkills: true, hasTargetTitles: true, scoreVersion: "match-v3" } });
+      return Response.json({ items: [], nextCursor: null, counts: { matches: 0, saved: 0, hidden: 0 }, status: { hasSkills: true, hasTargetTitles: true, scoreVersion: "match-v4" } });
     }) as typeof fetch;
 
     await getMatches("HIDDEN", EMPTY_FILTERS, "BEST", null);
@@ -141,22 +141,56 @@ test("filters count only what is set", () => {
   assert.equal(activeFilters({ ...EMPTY_FILTERS, email: "WITH_EMAIL" }), 1);
 });
 
-test("the checklist marks each step from what is known", () => {
-  const fresh = checklistSteps({ resumeConfirmed: false, drafts: 0 });
+test("the checklist numbers its three steps and marks each from what is known", () => {
+  const fresh = checklistSteps({ resumeConfirmed: false, applied: 0 });
+  assert.deepEqual(fresh.map((step) => `${step.number}. ${step.title}`),
+    ["1. Add your CV", "2. Connect your Gmail", `3. Apply to your top ${TOP_MATCHES} matches`]);
   assert.deepEqual(fresh.map((step) => step.done), [false, false, false]);
-  assert.equal(fresh[2].detail, "0 of 3 drafts written");
+  assert.match(fresh[2].detail, /free credits/);
   assert.equal(fresh[1].href, null);
-  const later = checklistSteps({ resumeConfirmed: true, drafts: 7 });
+  const halfway = checklistSteps({ resumeConfirmed: true, applied: 4 });
+  assert.deepEqual(halfway.map((step) => step.done), [true, false, false]);
+  assert.match(halfway[2].detail, /^4 of 15 emails drafted/);
+  const later = checklistSteps({ resumeConfirmed: true, applied: 20 });
   assert.deepEqual(later.map((step) => step.done), [true, false, true]);
-  assert.equal(later[2].detail, "3 of 3 drafts written");
+  assert.match(later[2].detail, /^15 of 15 emails drafted/);
 });
 
 test("the Gmail step links to Settings unless sending is switched off, and is done once connected", () => {
-  const off = checklistSteps({ resumeConfirmed: true, drafts: 0, gmail: "OFF" })[1];
+  const off = checklistSteps({ resumeConfirmed: true, applied: 0, gmail: "OFF" })[1];
   assert.equal(off.href, null);
   assert.match(off.detail, /isn't switched on/);
-  const waiting = checklistSteps({ resumeConfirmed: true, drafts: 0, gmail: "NOT_CONNECTED" })[1];
-  assert.deepEqual([waiting.done, waiting.href, waiting.title], [false, "/settings#inbox", "Connect Gmail"]);
-  assert.equal(checklistSteps({ resumeConfirmed: true, drafts: 0, gmail: "RECONNECT" })[1].title, "Reconnect Gmail");
-  assert.equal(checklistSteps({ resumeConfirmed: true, drafts: 0, gmail: "CONNECTED" })[1].done, true);
+  const waiting = checklistSteps({ resumeConfirmed: true, applied: 0, gmail: "NOT_CONNECTED" })[1];
+  assert.deepEqual([waiting.done, waiting.href, waiting.title], [false, "/settings#inbox", "Connect your Gmail"]);
+  assert.equal(checklistSteps({ resumeConfirmed: true, applied: 0, gmail: "RECONNECT" })[1].title, "Reconnect your Gmail");
+  assert.equal(checklistSteps({ resumeConfirmed: true, applied: 0, gmail: "CONNECTED" })[1].done, true);
+});
+
+test("the top matches to apply to skip closed, hidden, unlabelled and already applied jobs, known addresses first", () => {
+  const cards = [
+    card("a", { hasContact: false }),
+    card("b", { hasContact: true }),
+    card("c", { hasContact: false, status: "CLOSED" }),
+    card("d", { hasContact: true, hidden: true }),
+    card("e", { hasContact: false, label: null }),
+    card("f", { hasContact: true }),
+    card("g", { hasContact: false }),
+  ];
+  assert.deepEqual(topMatchesToApply(cards, new Set(), 15), ["b", "f", "a", "g"]);
+  assert.deepEqual(topMatchesToApply(cards, new Set(["f"]), 2), ["b", "a"]);
+  assert.deepEqual(topMatchesToApply(cards, new Set(), 0), []);
+  assert.deepEqual(topMatchesToApply(cards, new Set(), -3), []);
+});
+
+test("the top matches are read as one page of the best", async () => {
+  const originalFetch = globalThis.fetch; let requested = "";
+  try {
+    globalThis.fetch = (async (input: URL | RequestInfo) => {
+      requested = String(input);
+      return Response.json({ items: [], nextCursor: null, counts: { matches: 0, saved: 0, hidden: 0 }, status: { hasSkills: true, hasTargetTitles: true, scoreVersion: "match-v4" } });
+    }) as typeof fetch;
+    await getTopMatches();
+    const query = new URL(requested).searchParams;
+    assert.deepEqual([query.get("tab"), query.get("sort"), query.get("limit")], ["MATCHES", "BEST", "50"]);
+  } finally { globalThis.fetch = originalFetch; }
 });

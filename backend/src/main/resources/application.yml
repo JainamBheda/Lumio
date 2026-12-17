@@ -148,6 +148,11 @@ lumio:
     url: ${LUMIO_CRAWLER_URL:}
     token: ${LUMIO_CRAWLER_TOKEN:}
     timeout-ms: ${LUMIO_CRAWLER_TIMEOUT_MS:30000}
+    # The same worker's Scrapy site crawl, for careers pages with more than 25 job links or none Lumio can read
+    # directly. Pages read per crawl and the time one crawl may take.
+    site-crawl: ${LUMIO_CRAWLER_SITE_CRAWL:true}
+    crawl-max-pages: ${LUMIO_CRAWLER_CRAWL_MAX_PAGES:100}
+    crawl-timeout-ms: ${LUMIO_CRAWLER_CRAWL_TIMEOUT_MS:300000}
   ai:
     # AI stays off until the switch, a key and both review flags for the chosen provider are set.
     enabled: ${LUMIO_AI_ENABLED:false}

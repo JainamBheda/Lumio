@@ -40,3 +40,4 @@ Exact frontend versions are pinned in `frontend/package-lock.json`.
 | --- | --- | --- |
 | PostgreSQL image | `postgres:18` | Current stable major. The official image stores data under `/var/lib/postgresql`, and Compose mounts the volume there. |
 | GitHub Actions | `actions/checkout@v4`, `actions/setup-java@v4`, `actions/setup-node@v4` | Current major versions for CI. |
+| Scrapy (crawler worker) | 2.20.0 | Added 17 December 2026 for the careers-site crawl in `crawler/lumio_crawler/site_crawl.py`. Pinned exactly: `StrictRobotsTxt` overrides two private methods of Scrapy's robots.txt middleware, so re-check them before upgrading. |

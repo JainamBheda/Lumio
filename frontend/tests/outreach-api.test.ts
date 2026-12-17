@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { clearCsrfTokenCache } from "../lib/auth-api.ts";
 import {
-  applyDelta, cancelSend, closeDraft, confidenceText, draftedEmail, emailOffer, failureText, filterCounts, filterFromParam,
+  applyDelta, appliedJobs, batchSummary, cancelSend, closeDraft, confidenceText, draftedEmail, emailOffer, failureText, filterCounts, filterFromParam,
   fullText, getDraftedJobs, getSendQueue, getStyles, inFilter, listDrafts, livePreview, mailtoLink, markBounced, markDraftSent,
   openDraftStream, outreachHref, progressText, queueDrafts, queueText, removeDraft, resumeSending, retryDraft, rewriteDraft,
   rewriteLabel, saveDraftText, saveStyle, sendable, sendDrafts, sendSummary, SEND_SKIP_TEXT, setRecipient, SKIP_TEXT, SOURCE_TEXT,
@@ -180,19 +180,37 @@ test("the style catalogue is complete and in order", () => {
   assert.equal(STYLE_COPY.FOUR_LINES.label, "Four lines");
 });
 
-test("a job card drafts only where an address is known and opens an email the job already has", () => {
+test("an open job offers Auto Apply, saying whether its address is known, and a job with an email opens it", () => {
   const open = { status: "ACTIVE", hasContact: true };
   const drafted = (status: DraftedJob["status"]): DraftedJob => ({ jobId: "j1", draftId: "d1", status });
-  assert.deepEqual(emailOffer(open, undefined), { kind: "DRAFT" });
-  assert.equal(emailOffer({ status: "ACTIVE", hasContact: false }, undefined), null);
+  assert.deepEqual(emailOffer(open, undefined), { kind: "APPLY", contact: true });
+  assert.deepEqual(emailOffer({ status: "ACTIVE", hasContact: false }, undefined), { kind: "APPLY", contact: false });
   assert.equal(emailOffer({ status: "CLOSED", hasContact: true }, undefined), null);
   for (const status of ["QUEUED", "READY", "NEEDS_USER", "SENT", "CLOSED"] as const) {
-    assert.deepEqual(emailOffer({ status: "CLOSED", hasContact: false }, drafted(status)), { kind: "OPEN", draftId: "d1" });
+    assert.deepEqual(emailOffer({ status: "ACTIVE", hasContact: true }, drafted(status)), { kind: "OPEN", draftId: "d1" });
   }
-  // A failed email can be drafted again while the listing is open and an address is known; otherwise it opens.
-  assert.deepEqual(emailOffer(open, drafted("FAILED")), { kind: "DRAFT" });
-  assert.deepEqual(emailOffer({ status: "ACTIVE", hasContact: false }, drafted("FAILED")), { kind: "OPEN", draftId: "d1" });
+  // A failed email can be drafted again while the listing is open; once it closes, the failed email opens.
+  assert.deepEqual(emailOffer(open, drafted("FAILED")), { kind: "APPLY", contact: true });
+  assert.deepEqual(emailOffer({ status: "CLOSED", hasContact: false }, drafted("FAILED")), { kind: "OPEN", draftId: "d1" });
   assert.equal(outreachHref("d 1/2"), "/outreach?draft=d%201%2F2");
+});
+
+test("jobs with an email in progress, ready or sent count as applied; failed ones don't", () => {
+  const entries: DraftedJob[] = [
+    { jobId: "j1", draftId: "d1", status: "READY" }, { jobId: "j2", draftId: "d2", status: "FAILED" },
+    { jobId: "j3", draftId: "d3", status: "QUEUED" }, { jobId: "j4", draftId: "d4", status: "SENT" },
+  ];
+  assert.deepEqual([...appliedJobs(entries)], ["j1", "j3", "j4"]);
+});
+
+test("a batch from Apply Jobs is summed up with the reasons any were skipped", () => {
+  assert.equal(batchSummary({ queued: [{ jobId: "j1", draftId: "d1" }], skipped: [] }), "Drafting 1 email.");
+  assert.equal(batchSummary({
+    queued: [{ jobId: "j1", draftId: "d1" }, { jobId: "j2", draftId: "d2" }],
+    skipped: [{ jobId: "j3", reason: "NO_CREDITS" }, { jobId: "j4", reason: "NO_CREDITS" }, { jobId: "j5", reason: "UNAVAILABLE" }],
+  }), "Drafting 2 emails. 3 skipped: no credits left; no longer available.");
+  assert.equal(batchSummary({ queued: [], skipped: [{ jobId: "j1", reason: "ALREADY_DRAFTED" }] }),
+    "No emails were queued. 1 skipped: already have an email.");
 });
 
 test("drafting one job leads to its email, new or existing, and says why when there is none", () => {
