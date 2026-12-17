@@ -65,11 +65,11 @@ export function AiChoice({ options, useAi, consent, onUseAi, onConsent }: {
 
 /**
  * Chooses how emails are written before drafting. Each email holds a credit while it is written and
- * spends it only when it is ready.
+ * spends it only when it is ready. `title`, `confirmLabel` and `note` let Auto Apply say what it does.
  */
-export function StylePicker({ open, onOpenChange, count, available, onConfirm }: {
+export function StylePicker({ open, onOpenChange, count, available, onConfirm, title, confirmLabel, note }: {
   open: boolean; onOpenChange: (open: boolean) => void; count: number; available: number | null;
-  onConfirm: (choice: StyleChoice) => Promise<void>;
+  onConfirm: (choice: StyleChoice) => Promise<void>; title?: string; confirmLabel?: string; note?: React.ReactNode;
 }) {
   const [styles, setStyles] = useState<StyleInfo[] | null>(null);
   const [options, setOptions] = useState<OutreachOptions | null>(null);
@@ -113,10 +113,11 @@ export function StylePicker({ open, onOpenChange, count, available, onConfirm }:
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="overflow-y-auto data-[side=right]:sm:max-w-md">
         <SheetHeader>
-          <SheetTitle>{count === 1 ? "How should your email read?" : "How should your emails read?"}</SheetTitle>
+          <SheetTitle>{title ?? (count === 1 ? "How should your email read?" : "How should your emails read?")}</SheetTitle>
           <SheetDescription>Every style uses only what you confirmed from your CV. You can rewrite any email in another style later.</SheetDescription>
         </SheetHeader>
         <div className="space-y-4 px-4">
+          {note ? <div className="rounded-lg border bg-muted/40 p-3 text-sm">{note}</div> : null}
           {styles ? <StyleOptions value={style} onChange={setStyle} styles={styles} name="batch-style" /> : (
             <div className="space-y-2" aria-busy="true" aria-label="Loading styles">
               {STYLE_ORDER.map((id) => <Skeleton key={id} className="h-24 w-full" />)}
@@ -125,7 +126,7 @@ export function StylePicker({ open, onOpenChange, count, available, onConfirm }:
           <AiChoice options={options} useAi={useAi} consent={consent} onUseAi={setUseAi} onConsent={setConsent} />
           <p className="text-xs text-muted-foreground">
             Each email holds 1 credit while Lumio finds a published hiring address and writes it, and spends it only when the email is ready.
-            If it can&apos;t be finished, the credit comes back.
+            If it can&apos;t be finished, the credit comes back. Nothing is sent until you review the email and click Send in Outreach.
             {short ? ` You have ${available} available, so ${count - (available ?? 0)} of these won't be queued.` : ""}
           </p>
           {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
@@ -133,7 +134,7 @@ export function StylePicker({ open, onOpenChange, count, available, onConfirm }:
         <SheetFooter className="flex-row justify-end">
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
           <Button onClick={() => void confirm()} disabled={busy || !style || !styles || (useAi && !consent)}>
-            {busy ? "Queuing…" : count === 1 ? "Draft email" : `Draft ${count} emails`}
+            {busy ? "Queuing…" : confirmLabel ?? (count === 1 ? "Draft email" : `Draft ${count} emails`)}
           </Button>
         </SheetFooter>
       </SheetContent>

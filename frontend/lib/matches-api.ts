@@ -58,6 +58,8 @@ export function matchesQuery(tab: MatchTab, filters: MatchFilters, sort: MatchSo
 
 export const getMatches = (tab: MatchTab, filters: MatchFilters, sort: MatchSort, cursor: string | null) =>
   api<MatchPage>(`/matches?${matchesQuery(tab, filters, sort, cursor)}`);
+/** The best matches in one page (the most the server returns at once), for choosing which to apply to. */
+export const getTopMatches = () => api<MatchPage>(`/matches?${matchesQuery("MATCHES", EMPTY_FILTERS, "BEST", null, 50)}`);
 export const refreshMatches = () => api<{ outcome: string; matches: number }>("/matches/refresh", { method: "POST" });
 export const hideMatch = (id: string) => api<void>(`/matches/${id}/hidden`, { method: "PUT" });
 export const unhideMatch = (id: string) => api<void>(`/matches/${id}/hidden`, { method: "DELETE" });
@@ -171,14 +173,22 @@ export function applyChange(tab: MatchTab, items: MatchCard[], counts: MatchCoun
   };
 }
 
-export type ChecklistStep = { key: "cv" | "gmail" | "outreach"; title: string; detail: string; done: boolean; href: string | null };
+/** How many of the best matches the getting-started step applies to: the free plan's credits. */
+export const TOP_MATCHES = 15;
+
+export type ChecklistStep = {
+  key: "cv" | "gmail" | "apply"; number: number; title: string; detail: string; done: boolean; href: string | null;
+};
 
 /** Gmail as the checklist sees it: switched off, not connected, needing a reconnect, or connected. */
 export type ChecklistGmail = "OFF" | "NOT_CONNECTED" | "RECONNECT" | "CONNECTED";
 
-/** Getting started: a confirmed CV, a connected inbox, then the first outreach drafts. */
-export function checklistSteps(state: { resumeConfirmed: boolean; drafts: number; gmail?: ChecklistGmail }, target = 3): ChecklistStep[] {
-  const drafted = Math.min(state.drafts, target);
+/**
+ * Getting started: add a CV, connect Gmail, then apply to the best matches with the free credits. `applied` counts
+ * the jobs that have an application email (any that didn't fail).
+ */
+export function checklistSteps(state: { resumeConfirmed: boolean; applied: number; gmail?: ChecklistGmail }, target = TOP_MATCHES): ChecklistStep[] {
+  const applied = Math.min(state.applied, target);
   const gmail = state.gmail ?? "OFF";
   const gmailDetail = {
     OFF: "Sending from Gmail isn't switched on yet.",
@@ -186,9 +196,24 @@ export function checklistSteps(state: { resumeConfirmed: boolean; drafts: number
     RECONNECT: "Google asked to connect again.",
     CONNECTED: "Emails you approve go out from your inbox.",
   }[gmail];
+  const applyDetail = applied >= target ? `${target} of ${target} emails drafted. Review and send them in Outreach.`
+    : applied > 0 ? `${applied} of ${target} emails drafted. You review each one before it's sent.`
+    : "Lumio drafts an email for each with your free credits. You review each one before it's sent.";
   return [
-    { key: "cv", title: "Confirm your CV", detail: state.resumeConfirmed ? "Matches use your confirmed details." : "Upload your CV and check what Lumio read.", done: state.resumeConfirmed, href: "/resume" },
-    { key: "gmail", title: gmail === "RECONNECT" ? "Reconnect Gmail" : "Connect Gmail", detail: gmailDetail, done: gmail === "CONNECTED", href: gmail === "OFF" ? null : "/settings#inbox" },
-    { key: "outreach", title: "Write your first outreach", detail: `${drafted} of ${target} drafts written`, done: drafted >= target, href: "/outreach" },
+    { key: "cv", number: 1, title: "Add your CV", detail: state.resumeConfirmed ? "Matches use the details you confirmed." : "Upload your CV and confirm what Lumio read.", done: state.resumeConfirmed, href: "/resume" },
+    { key: "gmail", number: 2, title: gmail === "RECONNECT" ? "Reconnect your Gmail" : "Connect your Gmail", detail: gmailDetail, done: gmail === "CONNECTED", href: gmail === "OFF" ? null : "/settings#inbox" },
+    { key: "apply", number: 3, title: `Apply to your top ${target} matches`, detail: applyDetail, done: applied >= target, href: "/outreach" },
   ];
+}
+
+/**
+ * The matches to apply to, best first: open listings in Matches without an application email yet, those whose
+ * employer has a known hiring address before the rest, so the credits go where an email can be sent.
+ */
+export function topMatchesToApply(
+  cards: Pick<MatchCard, "id" | "status" | "hidden" | "label" | "hasContact">[], applied: ReadonlySet<string>, limit: number,
+): string[] {
+  const open = cards.filter((card) => card.status === "ACTIVE" && !card.hidden && card.label !== null && !applied.has(card.id));
+  return [...open.filter((card) => card.hasContact), ...open.filter((card) => !card.hasContact)]
+    .slice(0, Math.max(0, limit)).map((card) => card.id);
 }

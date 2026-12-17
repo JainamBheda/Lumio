@@ -42,8 +42,8 @@ test("a candidate can go from sign-up to a tracked application and a draft", asy
   await page.getByText("On-site", { exact: true }).click();
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: "Finish profile" }).click();
-  await expect(page).toHaveURL(/dashboard/);
-  await shot(page, "03-dashboard-new");
+  await expect(page).toHaveURL(/\/jobs$/);
+  await shot(page, "03-apply-jobs-new");
 
   // Resume
   await page.goto("/resume");

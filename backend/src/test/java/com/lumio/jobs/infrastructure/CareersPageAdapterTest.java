@@ -193,6 +193,85 @@ class CareersPageAdapterTest {
 				.hasMessage("RENDER_NAVIGATION_FAILED");
 	}
 
+	@Test
+	void withoutTheSiteCrawlASiteWithTooManyJobLinksFails() {
+		site.put("/careers", "200 " + jobLinks(30));
+
+		assertThatThrownBy(() -> adapter(true).fetch(base + "/careers")).hasMessage("TOO_MANY_JOB_PAGES");
+	}
+
+	@Test
+	void aSiteWithTooManyJobLinksIsCrawledAndOnlySameSitePagesRobotsAllowsAreKept() {
+		site.put("/robots.txt", "200 User-agent: *\nDisallow: /private");
+		site.put("/careers", "200 " + jobLinks(30));
+		site.put("/crawl", "200 " + crawled(
+				Map.of(base + "/jobs/1", posting("Backend Engineer", "C-1"),
+						base + "/jobs/2", posting("Frontend Engineer", "C-2") + posting("Backend Engineer", "C-1"),
+						"http://elsewhere.example/jobs/3", posting("Elsewhere", "X-3"),
+						base + "/private/4", posting("Private", "X-4"))));
+
+		var listings = crawlingAdapter().fetch(base + "/careers").listings();
+
+		assertThat(listings).extracting(JobListing::externalId).containsExactlyInAnyOrder("id:C-1", "id:C-2");
+		assertThat(requests).contains("/careers", "/crawl").noneMatch(path -> path.startsWith("/jobs/"));
+	}
+
+	@Test
+	void aCareersPageWithNothingReadableIsCrawled() {
+		site.put("/careers", "200 <div>Openings coming soon</div>");
+		site.put("/crawl", "200 " + crawled(Map.of(base + "/careers/platform", posting("Platform Engineer", "P-9"))));
+
+		assertThat(crawlingAdapter().fetch(base + "/careers").listings()).extracting(JobListing::externalId)
+				.containsExactly("id:P-9");
+	}
+
+	@Test
+	void aCrawlThatFindsNothingOrFailsIsReported() {
+		site.put("/careers", "200 <div>Openings coming soon</div>");
+		site.put("/crawl", "200 " + crawled(Map.of()));
+		assertThatThrownBy(() -> crawlingAdapter().fetch(base + "/careers")).hasMessage("NO_STRUCTURED_JOBS");
+
+		site.put("/crawl", "400 {\"detail\":\"UNSAFE_ADDRESS\"}");
+		assertThatThrownBy(() -> crawlingAdapter().fetch(base + "/careers")).hasMessage("CRAWL_UNSAFE_ADDRESS");
+	}
+
+	@Test
+	void aStartPageRobotsCloseIsNeverCrawled() {
+		site.put("/robots.txt", "200 User-agent: *\nDisallow: /");
+		var fetcher = crawlingFetcher();
+
+		assertThatThrownBy(() -> fetcher.crawl(java.net.URI.create(base + "/careers"))).hasMessage("ROBOTS_DISALLOWED");
+		assertThat(requests).doesNotContain("/crawl");
+	}
+
+	private WebPageFetcher crawlingFetcher() {
+		var crawler = new SiteCrawler(mapper, base, "token-0123456789abcdef", true, 50, 10_000);
+		return new WebPageFetcher(client, new PageRenderer(mapper, "", "", 5000), crawler, true);
+	}
+
+	private CareersPageAdapter crawlingAdapter() {
+		return new CareersPageAdapter(crawlingFetcher(), new JobPostingParser(mapper), NOW);
+	}
+
+	private static String jobLinks(int count) {
+		var html = new StringBuilder("<ul>");
+		for (int i = 1; i <= count; i++) html.append("<li><a href=\"/jobs/").append(i).append("\">Role ").append(i).append("</a></li>");
+		return html.append("</ul>").toString();
+	}
+
+	/** The worker's answer: each page with the JSON-LD blocks in its HTML. */
+	private String crawled(Map<String, String> pages) {
+		var body = mapper.createObjectNode().put("pagesCrawled", pages.size()).put("finishReason", "finished");
+		var list = body.putArray("pages");
+		pages.forEach((url, html) -> {
+			var page = list.addObject().put("url", url);
+			var blocks = page.putArray("jsonLd");
+			var matcher = java.util.regex.Pattern.compile("<script type=\"application/ld\\+json\">(.*?)</script>").matcher(html);
+			while (matcher.find()) blocks.add(matcher.group(1));
+		});
+		return body.toString();
+	}
+
 	private String rendered(String finalUrl, String html, List<String> requestUrls) {
 		var body = mapper.createObjectNode().put("finalUrl", finalUrl).put("status", 200).put("html", html);
 		requestUrls.forEach(body.putArray("requestUrls")::add);

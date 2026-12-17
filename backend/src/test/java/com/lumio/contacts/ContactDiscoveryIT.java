@@ -453,7 +453,7 @@ class ContactDiscoveryIT {
 
 	private void match(UUID owner, UUID job, int score) {
 		jdbc.update("INSERT INTO job_matches (user_id, job_id, score, label, eligibility, score_version, computed_at) "
-				+ "VALUES (?, ?, ?, 'FAIR', 'ELIGIBLE', 'match-v3', now())", owner, job, score);
+				+ "VALUES (?, ?, ?, 'FAIR', 'ELIGIBLE', 'match-v4', now())", owner, job, score);
 	}
 
 	@Test

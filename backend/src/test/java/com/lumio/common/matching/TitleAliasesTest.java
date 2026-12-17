@@ -65,6 +65,42 @@ class TitleAliasesTest {
 	}
 
 	@Test
+	void aBusinessRoleThatNamesSoftwareIsStillOffTargetForASoftwareEngineer() {
+		List<String> target = List.of("Software Engineer");
+
+		assertThat(TitleAliases.fit("Software Sales Executive", target).level()).isEqualTo("OFF_TARGET");
+		assertThat(TitleAliases.fit("Business Development Executive - Software Solutions", target).level())
+				.isEqualTo("OFF_TARGET");
+		assertThat(TitleAliases.fit("Business Development Executive - Software Solutions", target).value()).isZero();
+		assertThat(TitleAliases.fit("BD Associate (IT Services)", target).level()).isEqualTo("OFF_TARGET");
+		assertThat(TitleAliases.fit("Partnerships Manager", target).level()).isEqualTo("OFF_TARGET");
+		assertThat(TitleAliases.fit("Inside Sales Associate", target).level()).isEqualTo("OFF_TARGET");
+	}
+
+	@Test
+	void onlyStrongAndPartialTitlesAreInRange() {
+		List<String> target = List.of("Software Engineer");
+
+		assertThat(TitleAliases.inRange(TitleAliases.fit("SDE-1", target))).isTrue();
+		assertThat(TitleAliases.inRange(TitleAliases.fit("Backend Developer", target))).isTrue();
+		assertThat(TitleAliases.inRange(TitleAliases.fit("Systems Engineer", target))).isTrue();
+		assertThat(TitleAliases.inRange(TitleAliases.fit("Programmer Analyst Trainee", target))).isTrue();
+		assertThat(TitleAliases.inRange(TitleAliases.fit("Graduate Trainee", target))).isFalse();
+		assertThat(TitleAliases.inRange(TitleAliases.fit("Business Development Engineer", target))).isFalse();
+		assertThat(TitleAliases.inRange(TitleAliases.fit("Digital Marketing Executive", target))).isFalse();
+		assertThat(TitleAliases.inRange(null)).isFalse();
+	}
+
+	@Test
+	void salesTitlesAreRecognised() {
+		assertThat(TitleAliases.family("BDE - Edtech")).isEqualTo(Family.SALES);
+		assertThat(TitleAliases.family("Admissions Counsellor")).isEqualTo(Family.SALES);
+		assertThat(TitleAliases.family("Relationship Manager")).isEqualTo(Family.SALES);
+		assertThat(TitleAliases.family("Pre-Sales Consultant")).isEqualTo(Family.SALES);
+		assertThat(TitleAliases.family("Salesforce Developer")).isNotEqualTo(Family.SALES);
+	}
+
+	@Test
 	void theBestOfSeveralTargetsCounts() {
 		var fit = TitleAliases.fit("Data Analyst", List.of("Frontend Developer", "Data Analyst"));
 

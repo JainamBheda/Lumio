@@ -31,10 +31,12 @@ import com.lumio.common.skills.SkillCatalog;
  *
  * <p>v3 compares the title with the candidate's target titles through {@link TitleAliases}, years of experience
  * with the years a listing asks for, and skills weighted by importance (required 1, preferred or mentioned 0.5).
+ * v4 labels only listings whose title is in range of a target title (a strong or partial fit), and no longer counts
+ * a word an unrelated role shares with a target ("Software Sales Executive" for a Software Engineer).
  */
 public final class CompatibilityScorer {
 
-	public static final String VERSION = "match-v3";
+	public static final String VERSION = "match-v4";
 
 	/** City names commonly written two ways. */
 	private static final Map<String, String> PLACES = Map.of("bengaluru", "bangalore", "gurugram", "gurgaon",
@@ -125,13 +127,15 @@ public final class CompatibilityScorer {
 		if ((skillsComparable || title != null) && totalWeight > 0) {
 			score = (int) Math.round(breakdown.stream().mapToDouble(c -> (double) c.weight() * c.percent()).sum() / totalWeight);
 		}
-		boolean offTarget = title != null && title.level().equals("OFF_TARGET");
+		// With target titles, Matches holds only the kind of work they name; skills alone don't bring a role in.
+		boolean offTarget = title != null && !TitleAliases.inRange(title);
 
 		String failures = checks.stream().filter(check -> check.result().equals("FAIL")).map(Check::reason)
 				.collect(Collectors.joining(" "));
 		String explanation = !failures.isEmpty() ? failures
 				: score == null ? "There is not enough information to estimate compatibility."
-						: offTarget ? "This role is outside the job titles you're targeting."
+						: offTarget && title.level().equals("OFF_TARGET") ? "This role is outside the job titles you're targeting."
+						: offTarget ? "This title doesn't clearly match the job titles you're targeting."
 								: "An estimate from the information available. It is not a prediction of selection.";
 		Signals signals = new Signals(titleSignal(title), experience.signal(),
 				skillsSignal(skillShare, keyMatched, keyTotal, held.isEmpty()));

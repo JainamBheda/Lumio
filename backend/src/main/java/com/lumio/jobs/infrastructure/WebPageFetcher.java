@@ -21,7 +21,8 @@ import com.lumio.jobs.domain.RobotsRules;
  * where robots.txt allows this crawler, at the site's crawl delay, following at
  * most five redirects and checking each hop. It never sends cookies or
  * credentials. {@link #render} runs a page's JavaScript through the optional
- * {@link PageRenderer} worker under the same rules.
+ * {@link PageRenderer} worker under the same rules, and {@link #crawl} asks the
+ * worker's Scrapy crawler to follow a careers site, checking what comes back.
  */
 @Component
 public class WebPageFetcher {
@@ -33,15 +34,22 @@ public class WebPageFetcher {
 
 	private final ProviderClient client;
 	private final PageRenderer renderer;
+	private final SiteCrawler crawler;
 	private final boolean allowPrivateHosts;
 	private final Map<String, CachedRobots> robots = new ConcurrentHashMap<>();
 
 	@Autowired
-	public WebPageFetcher(ProviderClient client, PageRenderer renderer,
+	public WebPageFetcher(ProviderClient client, PageRenderer renderer, SiteCrawler crawler,
 			@Value("${lumio.jobs.allow-private-hosts:false}") boolean allowPrivateHosts) {
 		this.client = client;
 		this.renderer = renderer;
+		this.crawler = crawler;
 		this.allowPrivateHosts = allowPrivateHosts;
+	}
+
+	/** With a render worker but no site crawl. */
+	public WebPageFetcher(ProviderClient client, PageRenderer renderer, boolean allowPrivateHosts) {
+		this(client, renderer, SiteCrawler.disabled(), allowPrivateHosts);
 	}
 
 	/** Without a render worker. */
@@ -51,6 +59,40 @@ public class WebPageFetcher {
 
 	public boolean canRender() {
 		return renderer.enabled();
+	}
+
+	public boolean canCrawl() {
+		return crawler.enabled();
+	}
+
+	/**
+	 * Has the worker crawl a careers site from {@code start} (an approved source's page) at the site's crawl delay.
+	 * The start page must be safe and allowed by robots.txt; of the pages returned, only those on the same site
+	 * (the start host or its subdomains, ignoring "www."), on public addresses and allowed by robots.txt are kept.
+	 *
+	 * @throws ProviderException {@code ROBOTS_DISALLOWED}, {@code UNSAFE_ADDRESS} or a {@link SiteCrawler} failure
+	 */
+	public List<SiteCrawler.CrawledPage> crawl(URI start) {
+		requireSafe(start);
+		RobotsRules rules = rules(start);
+		if (!rules.allows(pathAndQuery(start))) throw new ProviderException("ROBOTS_DISALLOWED", 0);
+		// The crawl's first request comes from the worker; this keeps it apart from the last one sent from here.
+		client.waitForSlot(start.getAuthority(), rules.crawlDelayMillis());
+		String site = siteHost(start);
+		return crawler.crawl(start, rules.crawlDelayMillis()).pages().stream()
+				.filter(page -> page.uri().getHost() != null && onSite(page.uri().getHost(), site))
+				.filter(page -> allowed(page.uri()))
+				.toList();
+	}
+
+	private static String siteHost(URI uri) {
+		String host = uri.getHost().toLowerCase(Locale.ROOT);
+		return host.startsWith("www.") ? host.substring(4) : host;
+	}
+
+	private static boolean onSite(String host, String site) {
+		String lower = host.toLowerCase(Locale.ROOT);
+		return lower.equals(site) || lower.endsWith("." + site);
 	}
 
 	/** A rendered page and the addresses it requested while loading, such as job board APIs. */

@@ -2,3 +2,6 @@
 playwright==1.65.3
 fastapi==0.165.2
 uvicorn==0.55.0
+# The careers-site crawl (site_crawl.py). Pinned: StrictRobotsTxt overrides two methods of Scrapy's robots.txt
+# middleware, so check them before upgrading.
+scrapy==2.20.0

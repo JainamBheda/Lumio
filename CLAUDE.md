@@ -126,7 +126,7 @@ Spring imports the root `.env` when run from `backend/`. New settings go in `app
 
 ## Page renderer
 
-`crawler/` is an optional Python 3.12 worker (Playwright, FastAPI) that renders JavaScript careers pages for `jobs/infrastructure/PageRenderer`. It renders only; robots.txt, address checks and spacing stay in `WebPageFetcher`. Never add stealth, fingerprinting or CAPTCHA handling to it. Tests: `cd crawler && pytest` (needs `python -m playwright install chromium` for the browser tests). Start it with `docker compose --profile crawler up -d crawler`.
+`crawler/` is an optional Python 3.12 worker (Playwright, FastAPI, Scrapy). It renders JavaScript careers pages for `jobs/infrastructure/PageRenderer`; rendering only renders, and robots.txt, address checks and spacing for it stay in `WebPageFetcher`. It also crawls one careers site per request with Scrapy (`lumio_crawler/site_crawl.py`) for `jobs/infrastructure/SiteCrawler`, which `CareersPageAdapter` uses when a careers page links more than 25 openings or yields none directly. The crawl enforces robots.txt itself (`StrictRobotsTxt`: a robots.txt the site can't serve allows nothing), stays on the site, refuses non-public addresses and waits at least the crawl delay the backend passes; `WebPageFetcher.crawl` checks the start page before and every returned page after. Never add stealth, fingerprinting or CAPTCHA handling to it. Tests: `cd crawler && pytest` (needs `python -m playwright install chromium` for the browser tests). Start it with `docker compose --profile crawler up -d crawler`.
 
 ## Further docs
 

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { BookmarkIcon, CheckIcon, EyeIcon, EyeOffIcon, ExternalLinkIcon, MailIcon } from "lucide-react";
+import { BookmarkIcon, CheckIcon, EyeIcon, EyeOffIcon, ExternalLinkIcon, MailIcon, SendIcon } from "lucide-react";
 
 import { CompanyLogo } from "@/components/app/company-logo";
 import { Button } from "@/components/ui/button";
@@ -35,8 +35,8 @@ function Signal({ name, fit, detail }: { name: string; fit: string; detail: stri
   );
 }
 
-export function MatchCard({ card, email, onDraft, onChange, pending }: {
-  card: Card; email: EmailOffer; pending: boolean; onDraft: () => void; onChange: (change: MatchChange) => void;
+export function MatchCard({ card, email, onAutoApply, onChange, pending }: {
+  card: Card; email: EmailOffer; pending: boolean; onAutoApply: () => void; onChange: (change: MatchChange) => void;
 }) {
   const chips = skillChips(card.matchedSkills, card.missingSkills);
   const state = freshness(card);
@@ -112,15 +112,15 @@ export function MatchCard({ card, email, onDraft, onChange, pending }: {
               </Link>
             </Button>
           ) : null}
-          {email?.kind === "DRAFT" ? (
-            <Button size="sm" variant="outline" disabled={pending} onClick={onDraft}
-              aria-label={`Draft an email for ${card.title} at ${card.company}`}>
-              <MailIcon aria-hidden="true" />Draft email
+          {card.status === "ACTIVE" ? (
+            <Button size="sm" variant="outline" asChild>
+              <a href={card.applyUrl} target="_blank" rel="noreferrer">Apply on site<ExternalLinkIcon aria-hidden="true" /></a>
             </Button>
           ) : null}
-          {card.status === "ACTIVE" ? (
-            <Button size="sm" asChild>
-              <a href={card.applyUrl} target="_blank" rel="noreferrer">Apply<ExternalLinkIcon aria-hidden="true" /></a>
+          {email?.kind === "APPLY" ? (
+            <Button size="sm" disabled={pending} onClick={onAutoApply}
+              aria-label={`Auto Apply to ${card.title} at ${card.company}: draft the email and open it in Outreach`}>
+              <SendIcon aria-hidden="true" />Auto Apply
             </Button>
           ) : null}
         </div>

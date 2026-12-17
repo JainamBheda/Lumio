@@ -83,7 +83,8 @@ const variants: Record<AuthFormVariant, VariantConfig> = {
     fields: ["email", "password"],
     submitLabel: "Sign in",
     links: [],
-    redirectTo: "/dashboard",
+    // Apply Jobs is the home of the workspace: matches and the getting-started steps.
+    redirectTo: "/jobs",
     submit: ({ email, password }) => login(email, password),
   },
   "request-reset": {

@@ -93,7 +93,7 @@ class MatchPrecomputeIT {
 		assertThat(page.counts().matches()).isEqualTo(3);
 		assertThat(page.status().hasSkills()).isTrue();
 		assertThat(page.status().hasTargetTitles()).isTrue();
-		assertThat(jdbc.queryForObject("SELECT score_version FROM job_match_state", String.class)).isEqualTo("match-v3");
+		assertThat(jdbc.queryForObject("SELECT score_version FROM job_match_state", String.class)).isEqualTo("match-v4");
 	}
 
 	@Test

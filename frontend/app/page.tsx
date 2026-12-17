@@ -104,7 +104,7 @@ export default function Home() {
           </nav>
 
           <Button asChild size="sm">
-            <Link href="/dashboard">Open workspace</Link>
+            <Link href="/jobs">Open workspace</Link>
           </Button>
         </div>
       </header>
@@ -123,7 +123,7 @@ export default function Home() {
             </p>
             <div className="flex flex-wrap gap-3">
               <Button asChild size="lg">
-                <Link href="/dashboard">
+                <Link href="/jobs">
                   {site.marketing.primaryCta}
                   <ArrowRightIcon aria-hidden="true" />
                 </Link>
@@ -240,7 +240,7 @@ export default function Home() {
             <Link href="/opt-out" className="transition-colors hover:text-foreground">
               Stop emails from Lumio users
             </Link>
-            <Link href="/dashboard" className="transition-colors hover:text-foreground">
+            <Link href="/jobs" className="transition-colors hover:text-foreground">
               Open workspace
             </Link>
           </div>

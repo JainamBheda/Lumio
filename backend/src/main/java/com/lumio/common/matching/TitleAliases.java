@@ -37,6 +37,8 @@ public final class TitleAliases {
 			rule("\\bui\\s*/\\s*ux\\b|\\bux\\s*/\\s*ui\\b", " design "),
 			rule("\\bui\\s+(developer|engineer|dev)\\b", " frontend engineer "),
 			rule("\\bsdet\\b", " qa engineer "),
+			rule("\\bprogrammer analyst\\b", " software engineer "),
+			rule("\\bpre[\\s-]*sales\\b", " presales "),
 			rule("\\b(sde|swe)\\s*[-–]?\\s*(i{1,3}|iv|[1-4])?\\b", " software engineer "),
 			rule("\\bmember of technical staff\\b|\\bmts\\b", " software engineer "),
 			rule("\\bsite reliability\\b|\\bsre\\b", " devops "),
@@ -107,12 +109,16 @@ public final class TitleAliases {
 		if (any(w, "embedded", "firmware", "vlsi", "fpga")) return Family.EMBEDDED;
 		if (any(w, "ml", "scientist", "nlp", "vision", "deep")) return Family.DATA_SCIENCE;
 		if (w.contains("dataengineering") || w.contains("etl")) return Family.DATA_ENGINEERING;
+		// "Systems Engineer" is the usual graduate software title at Indian IT services firms.
+		if (w.contains("engineer") && any(w, "system", "systems")) return Family.SOFTWARE;
 		if (!w.contains("engineer")) {
 			// Business roles; a title naming an engineer is technical whatever else it says.
 			if (any(w, "finance", "financial", "accountant", "accounting", "audit", "auditor", "tax")) return Family.FINANCE;
 			if (any(w, "hr", "recruiter", "recruiting", "recruitment", "talent", "human")) return Family.HR;
-			if (any(w, "sales", "bde", "bdr", "sdr") || w.contains("business") && w.contains("development")
-					|| w.contains("account") && any(w, "executive", "manager")) {
+			if (any(w, "sales", "presales", "telesales", "telecaller", "bd", "bde", "bda", "bdm", "bdr", "sdr",
+					"partnerships", "partnership", "counsellor", "counselor")
+					|| w.contains("business") && w.contains("development")
+					|| any(w, "account", "relationship") && any(w, "executive", "manager")) {
 				return Family.SALES;
 			}
 			if (any(w, "marketing", "seo", "sem", "content", "growth", "brand", "social")) return Family.MARKETING;
@@ -133,6 +139,10 @@ public final class TitleAliases {
 	/**
 	 * How well a listing's title fits the titles a candidate is targeting: the share of the target's words the
 	 * title contains, raised when both name the same or a related family. Null when there are no targets.
+	 *
+	 * <p>When both titles name unrelated families, the listing stays in range only if it also names the target's
+	 * role (its last word, such as "engineer" or "analyst"): "Software Sales Executive" shares "software" with
+	 * "Software Engineer" but is a sales role, while "Marketing Analyst" is still an analyst role.
 	 */
 	public static Fit fit(String jobTitle, List<String> targets) {
 		if (targets == null || targets.isEmpty()) return null;
@@ -144,6 +154,7 @@ public final class TitleAliases {
 		for (String target : targets) {
 			Set<String> wanted = new LinkedHashSet<>(words(target));
 			if (wanted.isEmpty()) continue;
+			String role = role(wanted);
 			if (!GENERIC.containsAll(wanted)) wanted.removeAll(GENERIC);
 			anyComparable = true;
 			double coverage = (double) wanted.stream().filter(titleWords::contains).count() / wanted.size();
@@ -153,14 +164,31 @@ public final class TitleAliases {
 				if (titleFamily == targetFamily) familyScore = 0.8;
 				else if (related(titleFamily, targetFamily)) familyScore = 0.6;
 			}
-			boolean unrelated = titleFamily != null && targetFamily != null && familyScore == 0 && coverage < 0.5;
+			boolean unrelated = titleFamily != null && targetFamily != null && familyScore == 0
+					&& (coverage < 0.5 || !titleWords.contains(role));
 			if (!unrelated) allUnrelated = false;
-			double value = Math.max(coverage, familyScore);
+			// An unrelated role earns nothing for the words it happens to share.
+			double value = unrelated ? 0 : Math.max(coverage, familyScore);
 			if (best == null || value > best.value()) best = new Fit(value, null, target.strip());
 		}
 		if (!anyComparable) return null;
 		String level = allUnrelated ? "OFF_TARGET" : best.value() >= 0.8 ? "STRONG" : best.value() >= 0.5 ? "PARTIAL" : "WEAK";
 		return new Fit(best.value(), level, best.target());
+	}
+
+	/**
+	 * At least PARTIAL: the same role, a related family or most of the target's words. Matches keeps only these;
+	 * a WEAK title shares too little with every target to say it is the kind of work wanted.
+	 */
+	public static boolean inRange(Fit fit) {
+		return fit != null && (fit.level().equals("STRONG") || fit.level().equals("PARTIAL"));
+	}
+
+	/** The role a title names: its last word once aliases are applied, such as "engineer" in "Software Engineer". */
+	private static String role(Set<String> words) {
+		String last = null;
+		for (String word : words) last = word;
+		return last;
 	}
 
 	public static boolean related(Family a, Family b) {

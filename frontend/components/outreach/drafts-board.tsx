@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
 const EMPTY: Record<DraftFilter, { title: string; description: string }> = {
   ALL: {
     title: "No emails yet",
-    description: "Choose Draft email on a job in Apply Jobs. Lumio writes it from your confirmed CV to the hiring address the employer published.",
+    description: "Choose Auto Apply on a job in Apply Jobs. Lumio writes the email from your confirmed CV to the hiring address the employer published, and you send it from here.",
   },
   READY: { title: "Nothing ready yet", description: "Emails appear here once they have an address and their text is checked." },
   NEEDS_YOU: { title: "Nothing needs you", description: "When Lumio can't find a published address, the email waits here for you to add one." },

@@ -15,10 +15,12 @@ import { StylePicker, type StyleChoice } from "@/components/outreach/style-picke
 import { Button } from "@/components/ui/button";
 import { saveJob, unsaveJob } from "@/lib/career-api";
 import { creditStore } from "@/lib/credits-api";
-import { draftedEmail, emailOffer, getDraftedJobs, outreachHref, queueDrafts, type DraftedJob } from "@/lib/outreach-api";
 import {
-  activeFilters, appendPage, applyChange, EMPTY_FILTERS, getMatches, hideMatch, refreshMatches, tabFromParam, tabParam,
-  unhideMatch,
+  appliedJobs, batchSummary, draftedEmail, emailOffer, getDraftedJobs, outreachHref, queueDrafts, type DraftedJob,
+} from "@/lib/outreach-api";
+import {
+  activeFilters, appendPage, applyChange, EMPTY_FILTERS, getMatches, getTopMatches, hideMatch, refreshMatches, tabFromParam,
+  tabParam, TOP_MATCHES, topMatchesToApply, unhideMatch,
   type MatchCard as Card, type MatchChange, type MatchCounts, type MatchFilters as Filters, type MatchSort, type MatchStatus,
   type MatchTab,
 } from "@/lib/matches-api";
@@ -30,6 +32,9 @@ const TABS: { tab: MatchTab; label: string; count: keyof MatchCounts }[] = [
   { tab: "HIDDEN", label: "Hidden", count: "hidden" },
 ];
 const NO_COUNTS: MatchCounts = { matches: 0, saved: 0, hidden: 0 };
+
+/** What the email style sheet is open for: Auto Apply on one job, or the best matches from Get started. */
+type Picking = { mode: "single"; card: Card } | { mode: "top"; ids: string[] };
 
 function EmptyState({ title, description, action }: { title: string; description: string; action?: React.ReactNode }) {
   return (
@@ -59,10 +64,12 @@ export function ApplyJobs() {
   const [reload, setReload] = useState(0);
   const [pending, setPending] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
-  // The job whose email style is being chosen; the picker is open while it is set.
-  const [drafting, setDrafting] = useState<Card | null>(null);
+  // What the email style is being chosen for; the picker is open while it is set.
+  const [picking, setPicking] = useState<Picking | null>(null);
+  const [choosingTop, setChoosingTop] = useState(false);
   // Jobs that already have an email, so their card opens it instead of drafting another.
   const [drafted, setDrafted] = useState<Map<string, DraftedJob>>(new Map());
+  const [draftedLoaded, setDraftedLoaded] = useState(false);
   const credits = useSyncExternalStore(creditStore.subscribe, creditStore.getSnapshot, creditStore.getServerSnapshot);
   const request = useRef(0);
   const sentinel = useRef<HTMLDivElement>(null);
@@ -99,7 +106,8 @@ export function ApplyJobs() {
     let live = true;
     getDraftedJobs()
       .then((list) => { if (live) setDrafted(new Map(list.map((entry) => [entry.jobId, entry]))); })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => { if (live) setDraftedLoaded(true); });
     return () => { live = false; };
   }, []);
 
@@ -170,20 +178,53 @@ export function ApplyJobs() {
     }
   }
 
-  function startDraft(card: Card) {
-    setDrafting(card);
+  const applied = appliedJobs(drafted.values());
+
+  /** Auto Apply: choose how the email reads, then Lumio drafts it and opens it in Outreach. Nothing is sent yet. */
+  function autoApply(card: Card) {
+    setPicking({ mode: "single", card });
     void creditStore.refresh(30_000);
   }
 
+  /** Picks the best matches without an email yet, as many as the step and the credits allow, then asks for a style. */
+  async function applyToTop() {
+    setChoosingTop(true);
+    try {
+      await creditStore.refresh(30_000).catch(() => undefined);
+      const available = creditStore.getSnapshot().summary?.available ?? null;
+      const room = Math.max(0, TOP_MATCHES - applied.size);
+      const page = await getTopMatches();
+      const ids = topMatchesToApply(page.items, applied, available === null ? room : Math.min(room, available));
+      if (ids.length === 0) {
+        toast.info(available === 0 ? "You have no credits left for new emails."
+          : "No new matches to apply to right now. Lumio checks new listings after every sync.");
+        return;
+      }
+      setPicking({ mode: "top", ids });
+    } catch (problem) {
+      toast.error(problem instanceof Error ? problem.message : "Couldn't load your best matches.");
+    } finally {
+      setChoosingTop(false);
+    }
+  }
+
   /**
-   * Queues the chosen job's email and opens it in Outreach, where it is written live. An error (no credit left,
-   * listing gone) is shown by the picker, which stays open.
+   * Queues the emails and opens Outreach, where they are written live and wait for the candidate to send them. An
+   * error (no credit left, listing gone) is shown by the picker, which stays open.
    */
-  async function draftEmail(choice: StyleChoice) {
-    if (!drafting) return;
-    const batch = await queueDrafts([drafting.id], choice.style, choice.useAi, choice.consent);
+  async function draftEmails(choice: StyleChoice) {
+    if (!picking) return;
+    if (picking.mode === "single") {
+      const batch = await queueDrafts([picking.card.id], choice.style, choice.useAi, choice.consent);
+      void creditStore.refresh();
+      router.push(outreachHref(draftedEmail(batch, picking.card.id)));
+      return;
+    }
+    const batch = await queueDrafts(picking.ids, choice.style, choice.useAi, choice.consent);
     void creditStore.refresh();
-    router.push(outreachHref(draftedEmail(batch, drafting.id)));
+    if (batch.queued.length === 0) throw new Error(batchSummary(batch));
+    toast.success(batchSummary(batch), { description: "Review each email in Outreach. Nothing is sent until you click Send." });
+    router.push("/outreach");
   }
 
   async function refresh() {
@@ -212,7 +253,8 @@ export function ApplyJobs() {
           <Button asChild variant="outline"><Link href="/jobs/search"><SearchIcon aria-hidden="true" />Search all jobs</Link></Button>
         </>} />
 
-      <OnboardingChecklist />
+      <OnboardingChecklist applied={applied.size} appliedLoaded={draftedLoaded} applying={choosingTop}
+        credits={credits.summary ? credits.summary.available : null} onApply={() => void applyToTop()} />
 
       <div role="tablist" aria-label="Job lists" className="flex gap-1 border-b">
         {TABS.map((entry) => (
@@ -229,12 +271,16 @@ export function ApplyJobs() {
 
       {tab === "MATCHES" && items.length > 0 ? (
         <p className="text-xs text-muted-foreground">
-          Draft email appears on jobs whose employer published a hiring address. Lumio looks for one for your best matches in the background.
+          Auto Apply drafts an email to the employer&apos;s published hiring address and opens it in Outreach. Nothing is sent until you click Send.
         </p>
       ) : null}
 
-      <StylePicker open={drafting !== null} onOpenChange={(open) => { if (!open) setDrafting(null); }} count={1}
-        available={credits.summary ? credits.summary.available : null} onConfirm={draftEmail} />
+      <StylePicker open={picking !== null} onOpenChange={(open) => { if (!open) setPicking(null); }}
+        count={picking?.mode === "top" ? picking.ids.length : 1}
+        available={credits.summary ? credits.summary.available : null} onConfirm={draftEmails}
+        title={picking?.mode === "top" ? `Apply to your top ${plural(picking.ids.length, "match", "matches")}` : "Auto Apply"}
+        confirmLabel={picking?.mode === "top" ? `Draft ${plural(picking.ids.length, "email", "emails")}` : "Auto Apply"}
+        note={picking ? <PickerNote picking={picking} /> : null} />
 
       {error ? <ErrorState title="Your matches could not be loaded" description={error}
         retry={<Button variant="outline" onClick={() => setReload((value) => value + 1)}>Try again</Button>} /> : null}
@@ -249,7 +295,7 @@ export function ApplyJobs() {
         <div className="space-y-3">
           {items.map((card) => (
             <MatchCard key={card.id} card={card} email={emailOffer(card, drafted.get(card.id))} pending={pending.has(card.id)}
-              onDraft={() => startDraft(card)} onChange={(kind) => void change(card, kind)} />
+              onAutoApply={() => autoApply(card)} onChange={(kind) => void change(card, kind)} />
           ))}
         </div>
       )}
@@ -261,6 +307,26 @@ export function ApplyJobs() {
         </div>
       ) : null}
     </div>
+  );
+}
+
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+/** What Auto Apply or the top-matches step is about to do, shown above the styles. */
+function PickerNote({ picking }: { picking: Picking }) {
+  if (picking.mode === "top") {
+    return (
+      <p>Lumio drafts an application email for each of your {plural(picking.ids.length, "best match", "best matches")} without
+        one yet, starting with employers that publish a hiring address, and opens them in Outreach for you to review and send.</p>
+    );
+  }
+  const { card } = picking;
+  return (
+    <p>
+      <span className="font-medium">{card.title}</span> at {card.company}.{" "}
+      {card.hasContact ? "Lumio drafts your email to the hiring address the employer published and opens it in Outreach."
+        : "No hiring address is known for this employer yet. Lumio looks for a published one while drafting; if there is none, the email waits in Outreach for an address you add, and the credit comes back."}
+    </p>
   );
 }
 
