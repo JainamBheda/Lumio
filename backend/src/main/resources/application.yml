@@ -187,6 +187,11 @@ lumio:
     # A site where an address was found is read again after this many days; one with nothing, after the second.
     site-fresh-days: ${LUMIO_CONTACTS_SITE_FRESH_DAYS:90}
     site-empty-days: ${LUMIO_CONTACTS_SITE_EMPTY_DAYS:30}
+    # After a candidate's matches change, the same published-only search runs in the background for their best
+    # matches whose employer has no address yet, so Apply Jobs knows where Draft email can go. 0 turns it off.
+    # A listing searched in the last 14 days is not searched again.
+    prefetch:
+      top: ${LUMIO_CONTACTS_PREFETCH_TOP:50}
     # Outside address finder services. None is built; each needs the founder's approval of its terms. Only addresses
     # Lumio itself finds on the employer's own page that the provider names are kept.
     finder:

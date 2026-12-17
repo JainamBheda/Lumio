@@ -22,18 +22,26 @@ export type MatchCard = {
   source: string; sourceUrl: string; applyUrl: string; lastVerifiedAt: string;
   /** The employer, and whether its logo (read from its own site) is available. */
   companyId?: string; companyLogo?: boolean;
+  /**
+   * The employer has a hiring address Lumio found published (in a listing or on its own site) or the Lumio team
+   * checked, so an email can be drafted. Never shown as "verified".
+   */
+  hasContact: boolean;
 };
 export type MatchCounts = { matches: number; saved: number; hidden: number };
 export type MatchStatus = { hasSkills: boolean; hasTargetTitles: boolean; scoreVersion: string };
 export type MatchPage = { items: MatchCard[]; nextCursor: string | null; counts: MatchCounts; status: MatchStatus };
 
-export type MatchFilters = { role: string; location: string; workMode: "" | "ONSITE" | "HYBRID" | "REMOTE"; posted: "" | "1" | "7" | "30"; level: "" | JobLevel };
-export const EMPTY_FILTERS: MatchFilters = { role: "", location: "", workMode: "", posted: "", level: "" };
+/** `email` WITH_EMAIL keeps only listings whose employer has a hiring address Lumio can draft to. */
+export type MatchFilters = {
+  role: string; location: string; workMode: "" | "ONSITE" | "HYBRID" | "REMOTE"; posted: "" | "1" | "7" | "30"; level: "" | JobLevel;
+  email: "" | "WITH_EMAIL";
+};
+export const EMPTY_FILTERS: MatchFilters = { role: "", location: "", workMode: "", posted: "", level: "", email: "" };
 
 export type Checklist = { resumeConfirmed: boolean; dismissed: boolean };
 
 export const PAGE_SIZE = 20;
-export const TOP_CHOICES = [5, 10, 20] as const;
 
 export function matchesQuery(tab: MatchTab, filters: MatchFilters, sort: MatchSort, cursor: string | null, limit = PAGE_SIZE): string {
   const params = new URLSearchParams({ tab, limit: String(limit) });
@@ -43,6 +51,7 @@ export function matchesQuery(tab: MatchTab, filters: MatchFilters, sort: MatchSo
   if (filters.workMode) params.set("workMode", filters.workMode);
   if (filters.posted) params.set("posted", filters.posted);
   if (filters.level) params.set("level", filters.level);
+  if (filters.email === "WITH_EMAIL") params.set("withEmail", "true");
   if (cursor) params.set("cursor", cursor);
   return params.toString();
 }
@@ -52,8 +61,6 @@ export const getMatches = (tab: MatchTab, filters: MatchFilters, sort: MatchSort
 export const refreshMatches = () => api<{ outcome: string; matches: number }>("/matches/refresh", { method: "POST" });
 export const hideMatch = (id: string) => api<void>(`/matches/${id}/hidden`, { method: "PUT" });
 export const unhideMatch = (id: string) => api<void>(`/matches/${id}/hidden`, { method: "DELETE" });
-export const saveMatches = (jobIds: string[]) =>
-  api<{ saved: number }>("/matches/saved", { method: "POST", body: JSON.stringify({ jobIds }) });
 export const getChecklist = () => api<Checklist>("/profile/me/checklist");
 export const setChecklistDismissed = (dismissed: boolean) =>
   api<Checklist>("/profile/me/checklist", { method: "PUT", body: JSON.stringify({ dismissed }) });
@@ -115,9 +122,6 @@ const TONES: Record<string, Tone> = {
   WEAK: "weak", BELOW: "weak", OFF_TARGET: "weak", UNKNOWN: "unknown",
 };
 export const signalTone = (fit: string): Tone => TONES[fit] ?? "unknown";
-
-/** The first `n` listings shown, skipping those already saved. */
-export const topIds = (items: MatchCard[], n: number) => items.filter((item) => !item.saved).slice(0, n).map((item) => item.id);
 
 /** Appends a page, skipping anything already listed. */
 export function appendPage(current: MatchCard[], next: MatchCard[]): MatchCard[] {

@@ -33,13 +33,15 @@ export function MatchFilters({ filters, sort, showSort, onChange, onSort, onClea
         <Input aria-label="Location" placeholder="City or location" value={filters.location} maxLength={120}
           onChange={(event) => set("location", event.target.value)} />
       </div>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <Select label="Work mode" value={filters.workMode} onChange={(value) => set("workMode", value)}
           options={[["", "Any"], ["REMOTE", "Remote"], ["HYBRID", "Hybrid"], ["ONSITE", "On-site"]]} />
         <Select label="Posted" value={filters.posted} onChange={(value) => set("posted", value)}
           options={[["", "Any time"], ["1", "Past day"], ["7", "Past week"], ["30", "Past month"]]} />
         <Select label="Level" value={filters.level} onChange={(value) => set("level", value)}
           options={[["", "Any"], ...LEVEL_OPTIONS]} />
+        <Select label="Hiring email" value={filters.email} onChange={(value) => set("email", value)}
+          options={[["", "Any"], ["WITH_EMAIL", "Has a hiring email"]]} />
         {showSort ? (
           <Select label="Sort by" value={sort} onChange={onSort} options={[["BEST", "Best match"], ["RECENT", "Most recent"]]} />
         ) : null}

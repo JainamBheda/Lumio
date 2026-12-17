@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
 const EMPTY: Record<DraftFilter, { title: string; description: string }> = {
   ALL: {
     title: "No emails yet",
-    description: "Select jobs on Apply Jobs and choose Draft outreach. Lumio looks for a hiring address the employer published and writes each email from your confirmed CV.",
+    description: "Choose Draft email on a job in Apply Jobs. Lumio writes it from your confirmed CV to the hiring address the employer published.",
   },
   READY: { title: "Nothing ready yet", description: "Emails appear here once they have an address and their text is checked." },
   NEEDS_YOU: { title: "Nothing needs you", description: "When Lumio can't find a published address, the email waits here for you to add one." },
@@ -55,7 +55,11 @@ function CardSkeleton() {
 export function DraftsBoard() {
   const router = useRouter();
   const pathname = usePathname();
-  const filter = filterFromParam(useSearchParams().get("filter"));
+  const params = useSearchParams();
+  const filter = filterFromParam(params.get("filter"));
+  // The email just drafted on Apply Jobs (`?draft=`): scrolled to once and outlined.
+  const focus = params.get("draft");
+  const focused = useRef<string | null>(null);
 
   const [drafts, setDrafts] = useState<OutreachDraft[]>([]);
   const [live, setLive] = useState<Record<string, string>>({});
@@ -98,6 +102,15 @@ export function DraftsBoard() {
     const timer = setTimeout(() => void load(), 0);
     return () => clearTimeout(timer);
   }, [load]);
+
+  useEffect(() => {
+    if (loading || !focus || focused.current === focus) return;
+    const node = document.getElementById(`email-${focus}`);
+    if (!node) return;
+    focused.current = focus;
+    node.scrollIntoView({ block: "center", behavior: "smooth" });
+    node.focus({ preventScroll: true });
+  }, [loading, focus, drafts]);
 
   // Progress and finished emails arrive as they happen; the credit balance is reloaded when one settles.
   useEffect(() => openDraftStream({
@@ -238,8 +251,11 @@ export function DraftsBoard() {
       ) : (
         <div className="space-y-3">
           {shown.map((draft) => (
-            <EmailDraftCard key={draft.id} draft={draft} live={live[draft.id]} styles={styles} options={options}
-              pending={busy.has(draft.id)} run={runFor(draft.id)} sender={sender} />
+            <div key={draft.id} id={`email-${draft.id}`} tabIndex={-1} className={cn("scroll-mt-24 rounded-xl outline-none",
+              focus === draft.id && "ring-2 ring-brand ring-offset-2 ring-offset-background")}>
+              <EmailDraftCard draft={draft} live={live[draft.id]} styles={styles} options={options}
+                pending={busy.has(draft.id)} run={runFor(draft.id)} sender={sender} />
+            </div>
           ))}
         </div>
       )}

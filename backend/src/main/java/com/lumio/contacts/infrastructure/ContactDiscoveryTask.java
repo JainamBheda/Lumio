@@ -28,7 +28,9 @@ public class ContactDiscoveryTask implements TaskHandler {
 	@Override
 	public void handle(Map<String, String> payload) {
 		try {
-			discovery.discover(UUID.fromString(payload.get("job")), ContactDiscoveryService.Trigger.TASK);
+			var trigger = "PREFETCH".equals(payload.get("trigger")) ? ContactDiscoveryService.Trigger.PREFETCH
+					: ContactDiscoveryService.Trigger.TASK;
+			discovery.discover(UUID.fromString(payload.get("job")), trigger);
 		}
 		catch (ApiException exception) {
 			// The listing is gone: nothing to retry.

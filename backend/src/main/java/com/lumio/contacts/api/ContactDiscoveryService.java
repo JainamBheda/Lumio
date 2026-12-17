@@ -77,8 +77,9 @@ public class ContactDiscoveryService {
 	private static final List<String> STEP_ORDER = List.of("DOMAIN", "CACHE", "JOB_POST", "COMPANY_SITE", "FINDER", "CHECKS",
 			"CHOICE");
 
+	/** ADMIN: the operator's trace; TASK: a draft or a queued search; PREFETCH: ahead of time for a candidate's best matches. */
 	public enum Trigger {
-		ADMIN, TASK
+		ADMIN, TASK, PREFETCH
 	}
 
 	public enum Outcome {

@@ -64,7 +64,7 @@ export function AiChoice({ options, useAi, consent, onUseAi, onConsent }: {
 }
 
 /**
- * Chooses how emails are written before drafting a selection. Each email holds a credit while it is written and
+ * Chooses how emails are written before drafting. Each email holds a credit while it is written and
  * spends it only when it is ready.
  */
 export function StylePicker({ open, onOpenChange, count, available, onConfirm }: {
@@ -113,7 +113,7 @@ export function StylePicker({ open, onOpenChange, count, available, onConfirm }:
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="overflow-y-auto data-[side=right]:sm:max-w-md">
         <SheetHeader>
-          <SheetTitle>How should your emails read?</SheetTitle>
+          <SheetTitle>{count === 1 ? "How should your email read?" : "How should your emails read?"}</SheetTitle>
           <SheetDescription>Every style uses only what you confirmed from your CV. You can rewrite any email in another style later.</SheetDescription>
         </SheetHeader>
         <div className="space-y-4 px-4">
@@ -133,7 +133,7 @@ export function StylePicker({ open, onOpenChange, count, available, onConfirm }:
         <SheetFooter className="flex-row justify-end">
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
           <Button onClick={() => void confirm()} disabled={busy || !style || !styles || (useAi && !consent)}>
-            {busy ? "Queuing…" : `Draft ${count} ${count === 1 ? "email" : "emails"}`}
+            {busy ? "Queuing…" : count === 1 ? "Draft email" : `Draft ${count} emails`}
           </Button>
         </SheetFooter>
       </SheetContent>

@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -20,6 +21,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.lumio.common.events.CandidateFactsChanged;
+import com.lumio.common.events.MatchesRefreshed;
 import com.lumio.common.matching.CandidateFacts;
 import com.lumio.common.matching.MatchAssessment;
 import com.lumio.common.skills.SkillCatalog;
@@ -64,14 +66,16 @@ public class MatchRefreshService {
 	private final ObjectMapper mapper;
 	private final JdbcTemplate jdbc;
 	private final TransactionTemplate transaction;
+	private final ApplicationEventPublisher events;
 	private final int maxStored;
 	private final int activeDays;
 
 	public MatchRefreshService(JobMatchRepository matches, MatchProfileService profiles, MatchService matching,
 			JobRequirementsIndexer indexer, TaskQueue tasks, ObjectMapper mapper, JdbcTemplate jdbc,
-			PlatformTransactionManager transactions,
+			PlatformTransactionManager transactions, ApplicationEventPublisher events,
 			@Value("${lumio.matching.max-stored:2000}") int maxStored,
 			@Value("${lumio.matching.active-days:30}") int activeDays) {
+		this.events = events;
 		this.matches = matches;
 		this.profiles = profiles;
 		this.matching = matching;
@@ -103,6 +107,7 @@ public class MatchRefreshService {
 				List<Row> rows = best(score(matches.scorable(user, null, needsText(facts)), facts));
 				matches.replaceAll(user, rows, now);
 				matches.saveState(user, hash, matching.scoreVersion(), now, now);
+				events.publishEvent(new MatchesRefreshed(user));
 				return Outcome.FULL;
 			}
 			if (!afterSync && !matches.hasAnalysesAfter(user, state.refreshedAt())) return Outcome.CURRENT;
@@ -113,6 +118,7 @@ public class MatchRefreshService {
 			matches.remove(user, changed.stream().map(Scorable::id).filter(id -> !kept.contains(id)).toList());
 			matches.prune(user, maxStored);
 			matches.saveState(user, hash, matching.scoreVersion(), state.computedAt(), now);
+			if (!rows.isEmpty()) events.publishEvent(new MatchesRefreshed(user));
 			return Outcome.INCREMENTAL;
 		});
 	}

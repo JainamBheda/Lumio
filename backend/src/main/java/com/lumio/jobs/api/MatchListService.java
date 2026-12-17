@@ -64,15 +64,26 @@ public class MatchListService {
 		this.sources = sources;
 	}
 
+	/** {@code withEmail} keeps only listings whose employer has an address Lumio can write to. */
 	public record Query(String tab, String role, String location, String workMode, Integer posted, String level,
-			String sort, String cursor, Integer limit) { }
+			String sort, String cursor, Integer limit, Boolean withEmail) {
 
-	/** {@code label} is STRONG, GOOD or FAIR, or null below Fair or outside the candidate's target titles. */
+		public Query(String tab, String role, String location, String workMode, Integer posted, String level,
+				String sort, String cursor, Integer limit) {
+			this(tab, role, location, workMode, posted, level, sort, cursor, limit, null);
+		}
+	}
+
+	/**
+	 * {@code label} is STRONG, GOOD or FAIR, or null below Fair or outside the candidate's target titles.
+	 * {@code hasContact}: the employer has an address the contact search found (published by the employer or checked
+	 * by the Lumio team), so an email can be drafted. It is never called verified.
+	 */
 	public record MatchCard(UUID id, String title, String company, String location, String workMode,
 			String employmentType, String level, Instant postedAt, String status, boolean saved, boolean hidden,
 			Integer score, String label, String eligibility, MatchAssessment.Signals signals, List<String> matchedSkills,
 			List<String> missingSkills, String explanation, String source, String sourceUrl, String applyUrl,
-			Instant lastVerifiedAt, UUID companyId, boolean companyLogo) { }
+			Instant lastVerifiedAt, UUID companyId, boolean companyLogo, boolean hasContact) { }
 
 	/** Listings in each tab with the current filters. */
 	public record Counts(long matches, long saved, long hidden) { }
@@ -119,8 +130,7 @@ public class MatchListService {
 	public RefreshResult refresh(String email) {
 		UUID user = identity.requireUserId(email);
 		var outcome = refresh.ensureFresh(user, true);
-		return new RefreshResult(outcome.name(),
-				matches.count(user, Tab.MATCHES, new Filter(null, null, null, null, null, null)));
+		return new RefreshResult(outcome.name(), matches.count(user, Tab.MATCHES, Filter.NONE));
 	}
 
 	public void hide(String email, UUID jobId) {
@@ -172,7 +182,7 @@ public class MatchListService {
 				row.saved(), tab == Tab.HIDDEN, score, label, eligibility,
 				signals == null ? MatchAssessment.Signals.unknown() : signals, matched, missing, explanation,
 				providers.getOrDefault(row.sourceId(), "Unknown source"), row.sourceUrl(), row.applyUrl(),
-				row.lastVerifiedAt(), row.companyId(), logos.contains(row.companyId()));
+				row.lastVerifiedAt(), row.companyId(), logos.contains(row.companyId()), row.hasContact());
 	}
 
 	private static Filter filter(Query query) {
@@ -188,7 +198,7 @@ public class MatchListService {
 			postedAfter = Instant.now().minus(Duration.ofDays(query.posted()));
 		}
 		return new Filter(role, family == null ? null : family.name(), text(query.location(), 120), workMode,
-				postedAfter, level);
+				postedAfter, level, Boolean.TRUE.equals(query.withEmail()));
 	}
 
 	/** Opaque to clients: the sort key and id of the last row of the previous page. */

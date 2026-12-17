@@ -10,13 +10,13 @@ email/password identity forms, candidate onboarding, private resume management, 
 | --- | --- |
 | `/` | Responsive marketing page |
 | `/dashboard` | Workspace overview placeholder |
-| `/jobs` | Apply Jobs: precomputed matches with Matches, Saved and Hidden tabs (`?tab=saved`), filters, select top N, "Draft outreach for N" with the style picker, and the getting-started checklist |
+| `/jobs` | Apply Jobs: precomputed matches with Matches, Saved and Hidden tabs (`?tab=saved`), filters (including "Has a hiring email"), Draft email (or Open email) on each card where the employer has an address, with the style picker, and the getting-started checklist |
 | `/jobs/search` | Search every listing, with filters, source provenance, freshness and match details; add a job found elsewhere |
 | `/jobs/saved` | Redirects to `/jobs?tab=saved` |
 | `/jobs/[id]` | One listing with its fit overview |
 | `/resume` | Private resume upload, replacement, download, and delete; the matching profile editor once the resume is confirmed |
 | `/applications` | Candidate-owned application stages and history |
-| `/outreach` | Styled emails with filter chips (`?filter=READY`, `NEEDS_YOU`, `IN_PROGRESS`, `SENT`, `CLOSED`), live progress and the send queue from `GET /api/v1/outreach/stream` (`EventSource` with credentials, `lib/outreach-api.ts`), the address and where it was published, edit, rewrite, copy, open in the mail app, mark as sent; with Gmail connected, "Send from Gmail" (confirmation naming both addresses), "Send all ready (N)" (a sheet listing every recipient and the daily limit), cancel while waiting, resume a paused queue, and mark a sent email as bounced; older draft types under "Write something else" |
+| `/outreach` | Styled emails with filter chips (`?filter=READY`, `NEEDS_YOU`, `IN_PROGRESS`, `SENT`, `CLOSED`; `?draft=<id>` scrolls to and outlines one email), live progress and the send queue from `GET /api/v1/outreach/stream` (`EventSource` with credentials, `lib/outreach-api.ts`), the address and where it was published, edit, rewrite, copy, open in the mail app, mark as sent; with Gmail connected, "Send from Gmail" (confirmation naming both addresses), "Send all ready (N)" (a sheet listing every recipient and the daily limit), cancel while waiting, resume a paused queue, and mark a sent email as bounced; older draft types under "Write something else" |
 | `/settings` | Profile link, plan and credits (`#plan`), email style, connected inbox (`#inbox`: connect, reconnect or disconnect Gmail; the result of Google's consent page arrives as `?gmail=`), Google linking, reminders, account data |
 | `/register` | Create an account and sign in |
 | `/login` | Start a server-side session |

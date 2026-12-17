@@ -3,12 +3,12 @@ import test from "node:test";
 
 import { clearCsrfTokenCache } from "../lib/auth-api.ts";
 import {
-  applyDelta, batchSummary, cancelSend, closeDraft, confidenceText, draftActionLabel, failureText, filterCounts, filterFromParam,
-  fullText, getSendQueue, getStyles, inFilter, listDrafts, livePreview, mailtoLink, markBounced, markDraftSent, openDraftStream,
-  progressText, queueDrafts, queueText, removeDraft, resumeSending, retryDraft, rewriteDraft, rewriteLabel, saveDraftText, saveStyle,
-  sendable, sendDrafts, sendSummary, SEND_SKIP_TEXT, setRecipient, SOURCE_TEXT, statusLabel, STYLE_COPY, STYLE_ORDER, upsertDraft,
-  wordCount,
-  type OutreachDraft, type SendQueue,
+  applyDelta, cancelSend, closeDraft, confidenceText, draftedEmail, emailOffer, failureText, filterCounts, filterFromParam,
+  fullText, getDraftedJobs, getSendQueue, getStyles, inFilter, listDrafts, livePreview, mailtoLink, markBounced, markDraftSent,
+  openDraftStream, outreachHref, progressText, queueDrafts, queueText, removeDraft, resumeSending, retryDraft, rewriteDraft,
+  rewriteLabel, saveDraftText, saveStyle, sendable, sendDrafts, sendSummary, SEND_SKIP_TEXT, setRecipient, SKIP_TEXT, SOURCE_TEXT,
+  statusLabel, STYLE_COPY, STYLE_ORDER, upsertDraft, wordCount,
+  type DraftedJob, type OutreachDraft, type SendQueue,
 } from "../lib/outreach-api.ts";
 
 function draft(overrides: Partial<OutreachDraft> = {}): OutreachDraft {
@@ -62,6 +62,7 @@ test("every call that changes a draft sends the session and the CSRF token", asy
     await closeDraft("d1");
     await removeDraft("d1");
     await saveStyle("FOUR_LINES");
+    await getDraftedJobs();
   });
 
   assert.match(calls[0].url, /\/api\/v1\/outreach\/drafts$/);
@@ -79,7 +80,10 @@ test("every call that changes a draft sends the session and the CSRF token", asy
   assert.match(calls[8].url, /\/close$/);
   assert.equal(calls[9].init?.method, "DELETE");
   assert.equal(calls[10].init?.body, JSON.stringify({ style: "FOUR_LINES" }));
-  for (const call of calls.slice(2)) {
+  assert.match(calls[11].url, /\/api\/v1\/outreach\/drafted-jobs$/);
+  assert.equal(new Headers(calls[11].init?.headers).get("X-CSRF-TOKEN"), null);
+  assert.equal(calls[11].init?.credentials, "include");
+  for (const call of calls.slice(2, 11)) {
     assert.equal(new Headers(call.init?.headers).get("X-CSRF-TOKEN"), "csrf");
     assert.equal(call.init?.credentials, "include");
   }
@@ -176,14 +180,32 @@ test("the style catalogue is complete and in order", () => {
   assert.equal(STYLE_COPY.FOUR_LINES.label, "Four lines");
 });
 
-test("batch results and the draft button say what happens to credits", () => {
-  assert.equal(draftActionLabel(1), "Draft outreach for 1 (1 credit)");
-  assert.equal(draftActionLabel(5), "Draft outreach for 5 (5 credits)");
-  assert.equal(batchSummary({ queued: [{ jobId: "a", draftId: "1" }, { jobId: "b", draftId: "2" }], skipped: [] }),
-    "Queued 2 emails.");
-  assert.equal(batchSummary({ queued: [], skipped: [{ jobId: "a", reason: "ALREADY_DRAFTED" },
-    { jobId: "b", reason: "NO_CREDITS" }, { jobId: "c", reason: "NO_CREDITS" }] }),
-  "No emails were queued. 3 skipped: 1 already has an email, 2 not enough credits.");
+test("a job card drafts only where an address is known and opens an email the job already has", () => {
+  const open = { status: "ACTIVE", hasContact: true };
+  const drafted = (status: DraftedJob["status"]): DraftedJob => ({ jobId: "j1", draftId: "d1", status });
+  assert.deepEqual(emailOffer(open, undefined), { kind: "DRAFT" });
+  assert.equal(emailOffer({ status: "ACTIVE", hasContact: false }, undefined), null);
+  assert.equal(emailOffer({ status: "CLOSED", hasContact: true }, undefined), null);
+  for (const status of ["QUEUED", "READY", "NEEDS_USER", "SENT", "CLOSED"] as const) {
+    assert.deepEqual(emailOffer({ status: "CLOSED", hasContact: false }, drafted(status)), { kind: "OPEN", draftId: "d1" });
+  }
+  // A failed email can be drafted again while the listing is open and an address is known; otherwise it opens.
+  assert.deepEqual(emailOffer(open, drafted("FAILED")), { kind: "DRAFT" });
+  assert.deepEqual(emailOffer({ status: "ACTIVE", hasContact: false }, drafted("FAILED")), { kind: "OPEN", draftId: "d1" });
+  assert.equal(outreachHref("d 1/2"), "/outreach?draft=d%201%2F2");
+});
+
+test("drafting one job leads to its email, new or existing, and says why when there is none", () => {
+  assert.equal(draftedEmail({ queued: [{ jobId: "j1", draftId: "d1" }], skipped: [] }, "j1"), "d1");
+  assert.equal(draftedEmail({ queued: [], skipped: [{ jobId: "j1", reason: "ALREADY_DRAFTED", draftId: "d0" }] }, "j1"), "d0");
+  assert.throws(() => draftedEmail({ queued: [], skipped: [{ jobId: "j1", reason: "NO_CREDITS" }] }, "j1"),
+    { message: SKIP_TEXT.NO_CREDITS });
+  assert.throws(() => draftedEmail({ queued: [], skipped: [{ jobId: "j1", reason: "UNAVAILABLE" }] }, "j1"),
+    { message: "This listing is no longer available." });
+  assert.throws(() => draftedEmail({ queued: [], skipped: [{ jobId: "j1", reason: "ALREADY_DRAFTED", draftId: null }] }, "j1"),
+    { message: SKIP_TEXT.ALREADY_DRAFTED });
+  assert.throws(() => draftedEmail({ queued: [{ jobId: "other", draftId: "d2" }], skipped: [] }, "j1"),
+    { message: "The email couldn't be queued." });
 });
 
 test("words are counted the way the server counts them", () => {

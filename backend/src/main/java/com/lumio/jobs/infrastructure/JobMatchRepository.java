@@ -39,9 +39,19 @@ public class JobMatchRepository {
 
 	public record Row(UUID jobId, int score, String label, String eligibility, String summary, String scoreVersion) { }
 
-	/** Null members do not filter. */
+	/** Null members do not filter; {@code withEmail} keeps only listings whose employer has an address to write to. */
 	public record Filter(String role, String roleFamily, String location, String workMode, Instant postedAfter,
-			String level) { }
+			String level, boolean withEmail) {
+
+		public static final Filter NONE = new Filter(null, null, null, null, null, null, false);
+	}
+
+	/**
+	 * Whether the listing's employer has an address the contact search would use and this reader may see. The
+	 * contacts module owns the rule, through the {@code company_contact_presence} view.
+	 */
+	private static final String HAS_CONTACT = "EXISTS (SELECT 1 FROM company_contact_presence p WHERE p.company_id = "
+			+ "j.company_id AND (p.owner_user_id IS NULL OR p.owner_user_id = ?))";
 
 	public enum Tab { MATCHES, SAVED, HIDDEN }
 
@@ -53,7 +63,7 @@ public class JobMatchRepository {
 	public record Listed(UUID id, String title, UUID companyId, String location, String workMode, String employmentType,
 			String level, Instant postedAt, String status, UUID sourceId, String applyUrl, String sourceUrl,
 			Instant lastVerifiedAt, Integer score, String label, String eligibility, String summary, String analysis,
-			String description, boolean saved, Instant listedAt) { }
+			String description, boolean saved, Instant listedAt, boolean hasContact) { }
 
 	/** Holds the candidate's refresh lock until the transaction ends, so refreshes of one candidate never overlap. */
 	public void lock(UUID user) {
@@ -156,16 +166,19 @@ public class JobMatchRepository {
 		switch (tab) {
 			case MATCHES -> {
 				sql.append(", m.score, m.label, m.eligibility, m.summary::text, NULL, '', "
-						+ "EXISTS (SELECT 1 FROM saved_jobs s WHERE s.user_id = m.user_id AND s.job_id = j.id), NULL ");
+						+ "EXISTS (SELECT 1 FROM saved_jobs s WHERE s.user_id = m.user_id AND s.job_id = j.id), NULL, ")
+						.append(HAS_CONTACT).append(' ');
+				arguments.add(user);
 				sql.append(matchesFrom(user, arguments));
 			}
 			case SAVED, HIDDEN -> {
 				sql.append(", NULL, NULL, NULL, NULL, j.analysis::text, ").append(text).append(", ")
-						.append(tab == Tab.SAVED ? "true" : "false").append(", l.created_at ");
+						.append(tab == Tab.SAVED ? "true" : "false").append(", l.created_at, ").append(HAS_CONTACT).append(' ');
+				arguments.add(user);
 				sql.append(listFrom(user, tab, arguments));
 			}
 		}
-		where(sql, arguments, filter);
+		where(sql, arguments, filter, user);
 		if (tab == Tab.MATCHES && order == Order.BEST) {
 			if (after != null) {
 				sql.append(" AND (m.score < ? OR (m.score = ? AND j.id > ?))");
@@ -194,14 +207,14 @@ public class JobMatchRepository {
 				rs.getObject(3, UUID.class), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7),
 				instant(rs, 8), rs.getString(9), rs.getObject(10, UUID.class), rs.getString(11), rs.getString(12),
 				instant(rs, 13), (Integer) rs.getObject(14), rs.getString(15), rs.getString(16), rs.getString(17),
-				rs.getString(18), rs.getString(19), rs.getBoolean(20), instant(rs, 21)), arguments.toArray());
+				rs.getString(18), rs.getString(19), rs.getBoolean(20), instant(rs, 21), rs.getBoolean(22)), arguments.toArray());
 	}
 
 	public long count(UUID user, Tab tab, Filter filter) {
 		List<Object> arguments = new ArrayList<>();
 		StringBuilder sql = new StringBuilder("SELECT count(*) ");
 		sql.append(tab == Tab.MATCHES ? matchesFrom(user, arguments) : listFrom(user, tab, arguments));
-		where(sql, arguments, filter);
+		where(sql, arguments, filter, user);
 		Long count = jdbc.queryForObject(sql.toString(), Long.class, arguments.toArray());
 		return count == null ? 0 : count;
 	}
@@ -252,7 +265,11 @@ public class JobMatchRepository {
 				+ "WHERE l.user_id = ? AND (j.owner_user_id IS NULL OR j.owner_user_id = ?)";
 	}
 
-	private static void where(StringBuilder sql, List<Object> arguments, Filter filter) {
+	private static void where(StringBuilder sql, List<Object> arguments, Filter filter, UUID user) {
+		if (filter.withEmail()) {
+			sql.append(" AND ").append(HAS_CONTACT);
+			arguments.add(user);
+		}
 		if (filter.role() != null) {
 			sql.append(" AND (j.title ILIKE ?");
 			arguments.add(JobSearchRepository.contains(filter.role()));
