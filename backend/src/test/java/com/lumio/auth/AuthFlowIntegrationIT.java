@@ -30,6 +30,8 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -42,6 +44,7 @@ import com.lumio.auth.domain.AuthNotificationPort;
 import com.lumio.auth.domain.AuthTokenHasher;
 import com.lumio.auth.domain.EmailAddress;
 import com.lumio.auth.domain.TokenType;
+import com.lumio.auth.infrastructure.AuthUserDetailsService;
 import com.lumio.auth.infrastructure.InMemoryAuthRateLimiter;
 import com.lumio.common.error.ErrorCodes;
 
@@ -80,6 +83,9 @@ class AuthFlowIntegrationIT {
 
 	@Autowired
 	private RecordingAuthNotificationPort notifications;
+
+	@Autowired
+	private AuthUserDetailsService userDetails;
 
 	@BeforeEach
 	void resetState() {
@@ -306,6 +312,44 @@ class AuthFlowIntegrationIT {
 
 		assertThat(unknown).isEqualTo(wrongPassword);
 		assertThat(unknown).doesNotContain(email).doesNotContain(PASSWORD);
+	}
+
+	@Test
+	void signingInRemakesAPasswordHashStoredAtAnotherCost() throws Exception {
+		String email = "older-hash@example.com";
+		register(email);
+		assertThat(storedHash(email)).startsWith("$2a$11$");
+		String older = new BCryptPasswordEncoder(12).encode(PASSWORD);
+		jdbc.update("UPDATE users SET password_hash = ? WHERE email = ?", older, email);
+
+		mockMvc.perform(postWithCsrf("/api/v1/auth/login", credentials(email, PASSWORD), csrf()))
+				.andExpect(status().isOk());
+		String remade = storedHash(email);
+		assertThat(remade).startsWith("$2a$11$").isNotEqualTo(older);
+
+		// The remade hash signs in and is kept; a wrong password changes nothing.
+		mockMvc.perform(postWithCsrf("/api/v1/auth/login", credentials(email, PASSWORD), csrf()))
+				.andExpect(status().isOk());
+		mockMvc.perform(postWithCsrf("/api/v1/auth/login", credentials(email, "WrongPass12345"), csrf()))
+				.andExpect(status().isUnauthorized());
+		assertThat(storedHash(email)).isEqualTo(remade);
+	}
+
+	@Test
+	void aRemadeHashNeverReplacesAPasswordChangedMeanwhile() {
+		String email = "changed-meanwhile@example.com";
+		String checked = new BCryptPasswordEncoder(12).encode(PASSWORD);
+		String changed = new BCryptPasswordEncoder(11).encode(NEW_PASSWORD);
+		jdbc.update("INSERT INTO users (id, email, password_hash) VALUES (gen_random_uuid(), ?, ?)", email, changed);
+
+		userDetails.updatePassword(User.withUsername(email).password(checked).roles("USER").build(),
+				new BCryptPasswordEncoder(11).encode(PASSWORD));
+
+		assertThat(storedHash(email)).isEqualTo(changed);
+	}
+
+	private String storedHash(String email) {
+		return jdbc.queryForObject("SELECT password_hash FROM users WHERE email = ?", String.class, email);
 	}
 
 	private void register(String email) throws Exception {

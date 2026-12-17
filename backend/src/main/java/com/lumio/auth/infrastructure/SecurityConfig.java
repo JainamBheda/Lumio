@@ -19,7 +19,6 @@ import org.springframework.security.config.annotation.authentication.configurati
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 import org.springframework.security.web.SecurityFilterChain;
@@ -52,8 +51,8 @@ public class SecurityConfig {
 
 	@Bean
 	public PasswordEncoder passwordEncoder() {
-		// BCrypt cost 12 is a supported, deliberately expensive adaptive hash.
-		return new BCryptPasswordEncoder(12);
+		// BCrypt at cost 11, a deliberately expensive adaptive hash; older hashes are remade at that cost on sign-in.
+		return new PasswordHashing();
 	}
 
 	@Bean
