@@ -125,27 +125,28 @@ public class CandidateJobsService {
 			return new JobPage(cards(load(ids), viewer), search.count(filter), request.page(), request.size(), false);
 		}
 
-		// Eligibility and score depend on the candidate, so they are computed here.
+		// Eligibility and score depend on the candidate, so they are computed here, from each listing's stored
+		// analysis. Only the columns scoring reads are loaded; whole rows are loaded for the returned page alone.
 		var order = sort.equals("BEST_MATCH") ? JobSearchRepository.Sort.NEWEST : JobSearchRepository.Sort.valueOf(sort);
-		List<UUID> ids = search.ids(filter, order, MATCH_LIMIT + 1, 0);
-		boolean truncated = ids.size() > MATCH_LIMIT;
-		List<JobEntity> candidates = load(truncated ? ids.subList(0, MATCH_LIMIT) : ids);
+		List<JobSearchRepository.Scorable> rows = search.scorable(filter, order, MATCH_LIMIT + 1,
+				JobDescriptionAnalysisService.VERSION, MatchRefreshService.needsText(viewer.facts()));
+		boolean truncated = rows.size() > MATCH_LIMIT;
 		Map<UUID, MatchAssessment> fits = new LinkedHashMap<>();
-		List<JobEntity> kept = new ArrayList<>();
-		for (JobEntity job : candidates) {
-			MatchAssessment fit = assess(job, viewer);
+		List<UUID> kept = new ArrayList<>();
+		for (var row : truncated ? rows.subList(0, MATCH_LIMIT) : rows) {
+			MatchAssessment fit = assess(row, viewer);
 			if (eligibility != null && !eligibility.equals(fit.eligibility())) continue;
-			fits.put(job.id(), fit);
-			kept.add(job);
+			fits.put(row.id(), fit);
+			kept.add(row.id());
 		}
 		if (sort.equals("BEST_MATCH")) {
 			// Listings the candidate cannot apply to go last; unscored ones follow scored ones.
 			kept.sort(Comparator
-					.comparing((JobEntity job) -> fits.get(job.id()).eligibility().equals("NOT_ELIGIBLE"))
-					.thenComparing(job -> fits.get(job.id()).score(), Comparator.nullsLast(Comparator.reverseOrder())));
+					.comparing((UUID id) -> fits.get(id).eligibility().equals("NOT_ELIGIBLE"))
+					.thenComparing(id -> fits.get(id).score(), Comparator.nullsLast(Comparator.reverseOrder())));
 		}
-		List<JobEntity> page = kept.stream().skip(offset).limit(request.size()).toList();
-		return new JobPage(cards(page, viewer), kept.size(), request.page(), request.size(), truncated);
+		List<UUID> page = kept.stream().skip(offset).limit(request.size()).toList();
+		return new JobPage(cards(load(page), viewer, fits), kept.size(), request.page(), request.size(), truncated);
 	}
 
 	@Transactional(readOnly = true)
@@ -234,20 +235,37 @@ public class CandidateJobsService {
 		return ids.stream().map(found::get).filter(Objects::nonNull).toList();
 	}
 
-	private MatchAssessment assess(JobEntity job, Viewer viewer) {
-		var requirements = analysis.analyze(job.title(), job.location(), job.employmentType(), job.description())
-				.requirements(job.title(), job.location(), job.workMode(), job.employmentType(), job.description());
-		return matching.evaluate(requirements, viewer.facts());
+	/** Scores from the stored analysis; a listing without one from this analyser version is analysed now. */
+	private MatchAssessment assess(JobSearchRepository.Scorable row, Viewer viewer) {
+		return assess(row.analysis(), row.title(), row.location(), row.workMode(), row.employmentType(),
+				row.description(), viewer);
+	}
+
+	private MatchAssessment assess(String storedAnalysis, String title, String location, String workMode,
+			String employmentType, String description, Viewer viewer) {
+		var analysed = storedAnalysis == null ? null : indexer.read(storedAnalysis);
+		if (analysed == null) analysed = analysis.analyze(title, location, employmentType, description);
+		return matching.evaluate(analysed.requirements(title, location, workMode, employmentType, description),
+				viewer.facts());
 	}
 
 	private List<JobResponses.JobCard> cards(List<JobEntity> page, Viewer viewer) {
+		return cards(page, viewer, Map.of());
+	}
+
+	/** {@code known} holds assessments already made for this request; the rest are made here. */
+	private List<JobResponses.JobCard> cards(List<JobEntity> page, Viewer viewer, Map<UUID, MatchAssessment> known) {
 		Set<UUID> companyIds = page.stream().map(JobEntity::companyId).collect(Collectors.toSet());
 		Map<UUID, String> names = companies.names(companyIds);
 		Set<UUID> logos = info.withLogo(companyIds);
 		Map<UUID, String> providers = sources.findAllById(page.stream().map(JobEntity::sourceId).collect(Collectors.toSet()))
 				.stream().collect(Collectors.toMap(JobSourceEntity::id, source -> source.provider().name()));
+		Map<UUID, String> stored = search.analyses(page.stream().map(JobEntity::id)
+				.filter(id -> !known.containsKey(id)).toList(), JobDescriptionAnalysisService.VERSION);
 		return page.stream().map(job -> {
-			MatchAssessment fit = assess(job, viewer);
+			MatchAssessment fit = known.containsKey(job.id()) ? known.get(job.id())
+					: assess(stored.get(job.id()), job.title(), job.location(), job.workMode(), job.employmentType(),
+							job.description(), viewer);
 			return new JobResponses.JobCard(job.id(), job.title(), names.getOrDefault(job.companyId(), "Unknown company"),
 					job.location(), job.workMode(), job.employmentType(),
 					providers.getOrDefault(job.sourceId(), "Unknown source"), job.sourceUrl(), job.applyUrl(),

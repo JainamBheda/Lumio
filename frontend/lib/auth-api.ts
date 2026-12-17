@@ -271,6 +271,22 @@ export function getSession(): Promise<Session> {
   return request<Session>("/me", { method: "GET" });
 }
 
+let sessionInFlight: Promise<Session> | null = null;
+
+/**
+ * The current session, with one request shared by everything that asks while it is in flight: the top bar and
+ * the sidebar both ask on each page load. Nothing is kept once it settles, so a later sign-in never reads an
+ * earlier account's answer.
+ */
+export function sharedSession(load: () => Promise<Session> = getSession): Promise<Session> {
+  if (sessionInFlight) return sessionInFlight;
+  const pending = load().finally(() => {
+    if (sessionInFlight === pending) sessionInFlight = null;
+  });
+  sessionInFlight = pending;
+  return pending;
+}
+
 export function requestPasswordReset(email: string): Promise<MessageResponse> {
   return post<MessageResponse>("/password-reset/request", { email });
 }

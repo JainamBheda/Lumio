@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { EyeIcon, EyeOffIcon, SparklesIcon } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -19,11 +19,13 @@ import { Label } from "@/components/ui/label";
 import {
   AuthApiError,
   confirmPasswordReset,
+  getCsrfToken,
   googleAuthorizationUrl,
   login,
   register,
   requestPasswordReset,
 } from "@/lib/auth-api";
+import { creditStore } from "@/lib/credits-api";
 import {
   type AuthFieldErrors,
   type AuthFieldName,
@@ -71,7 +73,8 @@ const variants: Record<AuthFormVariant, VariantConfig> = {
     fields: ["email", "password"],
     submitLabel: "Create account",
     links: [],
-    redirectTo: "/dashboard",
+    // A new account has no profile yet, and the workspace would send it to onboarding anyway.
+    redirectTo: "/onboarding",
     submit: ({ email, password }) => register(email, password),
   },
   login: {
@@ -149,6 +152,14 @@ export function AuthForm({
   const [pending, setPending] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
+  // While the form is being filled in, fetch the token the submit needs and the page it leads to, so
+  // submitting waits for the sign-in alone.
+  useEffect(() => {
+    if (!config.redirectTo) return;
+    void getCsrfToken().catch(() => undefined);
+    router.prefetch(config.redirectTo);
+  }, [config.redirectTo, router]);
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -193,13 +204,16 @@ export function AuthForm({
     }
 
     setPending(true);
+    let leaving = false;
     try {
       await config.submit(values);
       clearPasswordField(form);
       setSuccessMessage(config.successMessage ?? null);
       if (config.redirectTo) {
+        // Another account may have used this tab before; its balance must not show.
+        creditStore.reset();
+        leaving = true;
         router.push(config.redirectTo);
-        router.refresh();
       }
     } catch (error: unknown) {
       const mapped =
@@ -214,7 +228,8 @@ export function AuthForm({
       setErrorMessage(mapped.message);
       clearPasswordField(form);
     } finally {
-      setPending(false);
+      // The button stays busy until the next page replaces this one.
+      if (!leaving) setPending(false);
     }
   }
 

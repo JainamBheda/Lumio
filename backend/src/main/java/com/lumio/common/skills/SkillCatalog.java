@@ -1,6 +1,7 @@
 package com.lumio.common.skills;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -22,6 +23,11 @@ public final class SkillCatalog {
 	private static final Map<String, List<String>> SKILLS = new LinkedHashMap<>();
 	private static final Map<String, String> BY_ALIAS = new LinkedHashMap<>();
 	private static final Map<String, Pattern> PATTERNS = new ConcurrentHashMap<>();
+	/** Scoring asks about the same few candidate skills once per listing, so recent answers are kept. */
+	private static final int REMEMBERED = 4_096;
+	private static final int SHORT_TEXT = 200;
+	private static final Map<String, Pattern> OTHER_PATTERNS = bounded();
+	private static final Map<String, Boolean> NAMES_A_SKILL = bounded();
 	private static final Set<String> AMBIGUOUS = Set.of("C", "Go", "Rust", "Swift", "Excel", "Express", "Spring", "REST",
 			"Spark", "Snowflake", "Bootstrap", "Tally", "Helm", "Looker", "Unity");
 
@@ -92,18 +98,49 @@ public final class SkillCatalog {
 		return found;
 	}
 
+	/** Whether a text names any catalog skill: the same answer as {@code !find(text).isEmpty()}. */
+	public static boolean namesASkill(String text) {
+		if (text == null || text.isBlank()) return false;
+		if (text.length() > SHORT_TEXT) return !find(text).isEmpty();
+		Boolean known = NAMES_A_SKILL.get(text);
+		if (known == null) {
+			known = SKILLS.values().stream().flatMap(List::stream).anyMatch(alias -> locate(text, alias).isPresent());
+			NAMES_A_SKILL.put(text, known);
+		}
+		return known;
+	}
+
 	/** Position of a whole-word mention of one name, if any. */
 	public static Optional<Integer> locate(String text, String name) {
 		if (text == null || name == null || name.isBlank()) return Optional.empty();
 		boolean ambiguous = AMBIGUOUS.contains(name);
-		// Catalog names are compiled once; other names (a candidate's own skills) each time.
+		// Catalog names are compiled once; other names (a candidate's own skills) are kept while recently used.
 		Pattern pattern = BY_ALIAS.containsKey(name.toLowerCase(Locale.ROOT))
-				? PATTERNS.computeIfAbsent(name, SkillCatalog::compile) : compile(name);
+				? PATTERNS.computeIfAbsent(name, SkillCatalog::compile) : otherPattern(name);
 		Matcher matcher = pattern.matcher(text);
 		while (matcher.find()) {
 			if (!ambiguous || usedAsSkill(text, matcher.start(), matcher.end())) return Optional.of(matcher.start());
 		}
 		return Optional.empty();
+	}
+
+	private static Pattern otherPattern(String name) {
+		if (name.length() > SHORT_TEXT) return compile(name);
+		Pattern pattern = OTHER_PATTERNS.get(name);
+		if (pattern == null) {
+			pattern = compile(name);
+			OTHER_PATTERNS.put(name, pattern);
+		}
+		return pattern;
+	}
+
+	private static <V> Map<String, V> bounded() {
+		return Collections.synchronizedMap(new LinkedHashMap<>(64, 0.75f, true) {
+			@Override
+			protected boolean removeEldestEntry(Map.Entry<String, V> eldest) {
+				return size() > REMEMBERED;
+			}
+		});
 	}
 
 	private static Pattern compile(String name) {

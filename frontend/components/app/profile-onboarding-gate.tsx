@@ -1,12 +1,23 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { onboardingRedirect } from "@/lib/profile-onboarding";
 
+import { LoadingPanel } from "@/components/common/loading-panel";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getCandidateProfile, ProfileApiError } from "@/lib/profile-api";
+
+const ProfileChecked = createContext(true);
+
+/**
+ * Whether the profile check let the page through. Pages mount before the check finishes, so one that writes
+ * on mount waits for this; reads need not.
+ */
+export function useProfileChecked(): boolean {
+  return useContext(ProfileChecked);
+}
 
 export function ProfileOnboardingGate({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -52,16 +63,20 @@ export function ProfileOnboardingGate({ children }: { children: ReactNode }) {
   }, [complete, pathname, router, status]);
 
   const allowed = status === "ready" && onboardingRedirect(complete, pathname) === null;
-  if (allowed) return children;
-  if (status === "error") {
-    return (
-      <main className="mx-auto flex min-h-dvh max-w-xl items-center px-4">
-        <Card className="w-full">
+  return (
+    <>
+      {allowed ? null : status === "error" ? (
+        <Card className="mx-auto mt-10 w-full max-w-xl">
           <CardHeader><CardTitle>Profile unavailable</CardTitle><CardDescription>{message}</CardDescription></CardHeader>
           <CardContent><Button onClick={() => { setStatus("loading"); setAttempt((value) => value + 1); }}>Try again</Button></CardContent>
         </Card>
-      </main>
-    );
-  }
-  return <div className="flex min-h-dvh items-center justify-center text-sm text-muted-foreground" role="status">Loading your profile…</div>;
+      ) : (
+        <LoadingPanel />
+      )}
+      {/* The page mounts at once, hidden, so its own requests run while the profile is checked. */}
+      <div hidden={!allowed} className="contents">
+        <ProfileChecked.Provider value={allowed}>{children}</ProfileChecked.Provider>
+      </div>
+    </>
+  );
 }

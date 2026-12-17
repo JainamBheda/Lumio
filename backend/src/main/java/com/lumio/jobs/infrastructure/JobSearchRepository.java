@@ -3,8 +3,11 @@ package com.lumio.jobs.infrastructure;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -41,15 +44,52 @@ public class JobSearchRepository {
 	public List<UUID> ids(Filter filter, Sort sort, int limit, long offset) {
 		List<Object> arguments = new ArrayList<>();
 		String where = where(filter, arguments);
-		String order = switch (sort) {
+		arguments.add(limit);
+		arguments.add(offset);
+		return jdbc.query("SELECT j.id " + where + " ORDER BY " + order(sort) + ", j.id LIMIT ? OFFSET ?",
+				(rs, n) -> rs.getObject(1, UUID.class), arguments.toArray());
+	}
+
+	/**
+	 * What scoring a listing reads, without the rest of the row. {@code analysis} is null when the listing has no
+	 * stored analysis from the given analyser version, and then {@code description} is always filled, so it can be
+	 * analysed now; otherwise {@code description} is empty unless it was asked for.
+	 */
+	public record Scorable(UUID id, String title, String location, String workMode, String employmentType,
+			String analysis, String description) { }
+
+	/** The matching listings in the given order, for scoring every one of them. */
+	public List<Scorable> scorable(Filter filter, Sort sort, int limit, String analysisVersion, boolean withText) {
+		List<Object> arguments = new ArrayList<>(List.of(analysisVersion, withText, analysisVersion));
+		String where = where(filter, arguments);
+		arguments.add(limit);
+		return jdbc.query("SELECT j.id, j.title, j.location, j.work_mode, j.employment_type, "
+				+ "CASE WHEN j.requirements_version = ? THEN j.analysis::text END, "
+				+ "CASE WHEN ? OR j.requirements_version IS DISTINCT FROM ? OR j.analysis IS NULL "
+				+ "THEN j.description ELSE '' END "
+				+ where + " ORDER BY " + order(sort) + ", j.id LIMIT ?",
+				(rs, n) -> new Scorable(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4),
+						rs.getString(5), rs.getString(6), rs.getString(7)),
+				arguments.toArray());
+	}
+
+	/** Stored analyses from the given analyser version, by listing; listings without one are left out. */
+	public Map<UUID, String> analyses(Collection<UUID> ids, String analysisVersion) {
+		if (ids.isEmpty()) return Map.of();
+		Map<UUID, String> found = new HashMap<>();
+		jdbc.query("SELECT id, analysis::text FROM jobs WHERE id = ANY(?::uuid[]) AND requirements_version = ? "
+				+ "AND analysis IS NOT NULL",
+				rs -> { found.put(rs.getObject(1, UUID.class), rs.getString(2)); },
+				"{" + String.join(",", ids.stream().map(UUID::toString).toList()) + "}", analysisVersion);
+		return found;
+	}
+
+	private static String order(Sort sort) {
+		return switch (sort) {
 			case NEWEST -> "coalesce(j.published_at, j.first_seen_at) DESC";
 			case VERIFIED -> "j.last_verified_at DESC";
 			case TITLE -> "lower(j.title)";
 		};
-		arguments.add(limit);
-		arguments.add(offset);
-		return jdbc.query("SELECT j.id " + where + " ORDER BY " + order + ", j.id LIMIT ? OFFSET ?",
-				(rs, n) -> rs.getObject(1, UUID.class), arguments.toArray());
 	}
 
 	private static String where(Filter filter, List<Object> arguments) {
