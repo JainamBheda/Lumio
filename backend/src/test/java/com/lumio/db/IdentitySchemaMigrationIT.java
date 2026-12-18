@@ -54,7 +54,7 @@ class IdentitySchemaMigrationIT {
 				WHERE success = true
 				ORDER BY installed_rank
 				""")).contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17",
-						"18", "19", "20", "21", "22", "23", "24", "25");
+						"18", "19", "20", "21", "22", "23", "24", "25", "26");
 	}
 
 	@Test
@@ -85,6 +85,38 @@ class IdentitySchemaMigrationIT {
 					+ "steps, duration_ms) VALUES ('" + company + "', 'GUESS', 'NEEDS_USER', '[]', 0)")).isInstanceOf(SQLException.class);
 			statement.executeUpdate("DELETE FROM suppression_list WHERE email_hash = '" + "c".repeat(64) + "'");
 			statement.executeUpdate("DELETE FROM companies WHERE id = '" + company + "'");
+		}
+	}
+
+	@Test
+	void boardSearchCountsSoftwareRolesAndOnlyDefaultBoardIntervalsAreShortened() throws SQLException {
+		assertThat(columns("board_crawl_candidates").keySet()).contains("software_listings", "fresher_software_listings");
+		try (Connection connection = DriverManager.getConnection(jdbcUrl, username, password);
+				Statement statement = connection.createStatement()) {
+			statement.executeUpdate("INSERT INTO board_crawl_candidates (provider, board_id, outcome) VALUES ('LEVER', 'v26', 'LEFT_OUT')");
+			assertThatThrownBy(() -> statement.executeUpdate("UPDATE board_crawl_candidates SET outcome = 'OTHER'"))
+					.isInstanceOf(SQLException.class);
+			assertThatThrownBy(() -> statement.executeUpdate("UPDATE board_crawl_candidates SET software_listings = -1"))
+					.isInstanceOf(SQLException.class);
+			statement.executeUpdate("DELETE FROM board_crawl_candidates");
+			statement.executeUpdate("CREATE DATABASE before_v26");
+		}
+		String earlier = jdbcUrl.replaceFirst("/" + postgres.getDatabaseName() + "(?=\\?|$)", "/before_v26");
+		Flyway.configure().dataSource(earlier, username, password).locations("classpath:db/migration").target("25").load().migrate();
+		try (Connection connection = DriverManager.getConnection(earlier, username, password);
+				Statement statement = connection.createStatement()) {
+			statement.executeUpdate("INSERT INTO companies (id, name, normalized_name) VALUES "
+					+ "('00000000-0000-0000-0000-000000000026', 'Interval Co', 'interval co')");
+			for (String source : new String[] {"'LEVER', 'default', 21600", "'LEVER', 'daily', 86400", "'WORKDAY', 'default', 21600"}) {
+				statement.executeUpdate("INSERT INTO job_sources (id, company_id, provider, board_id, ingestion_interval_seconds, enabled) "
+						+ "VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000026', " + source + ", true)");
+			}
+			Flyway.configure().dataSource(earlier, username, password).locations("classpath:db/migration").load().migrate();
+			try (var rows = statement.executeQuery("SELECT string_agg(provider || ' ' || board_id || ' ' || "
+					+ "ingestion_interval_seconds, ', ' ORDER BY provider, board_id) FROM job_sources")) {
+				rows.next();
+				assertThat(rows.getString(1)).isEqualTo("LEVER daily 86400, LEVER default 7200, WORKDAY default 21600");
+			}
 		}
 	}
 

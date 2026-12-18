@@ -22,4 +22,16 @@ public enum JobSourceType {
 			default -> false;
 		};
 	}
+
+	/**
+	 * How often a new source syncs unless an operator sets another interval. Boards that answer a whole sync in one
+	 * request or a few pages are read every two hours, so new openings appear the same day. Platforms that need a
+	 * request per opening, feeds and careers pages keep six hours.
+	 */
+	public int defaultIntervalSeconds() {
+		return switch (this) {
+			case GREENHOUSE, LEVER, ASHBY, WORKABLE, RECRUITEE, PERSONIO -> 2 * 3600;
+			default -> 6 * 3600;
+		};
+	}
 }

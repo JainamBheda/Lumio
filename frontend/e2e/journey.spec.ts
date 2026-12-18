@@ -94,7 +94,8 @@ test("a candidate can go from sign-up to a tracked application and a draft", asy
   await shot(page, "09-outreach");
 
   await page.goto("/settings");
-  await expect(page.getByText("Your data")).toBeVisible();
+  // While the page streams in, a hidden copy of its content exists for a moment outside the main area.
+  await expect(page.locator("#main-content").getByText("Your data")).toBeVisible();
   await shot(page, "10-settings");
 
   // Phone-width smoke test of the main screens.

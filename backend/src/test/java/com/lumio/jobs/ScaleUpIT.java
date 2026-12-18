@@ -48,12 +48,23 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.sun.net.httpserver.HttpServer;
 
+import com.lumio.common.tasks.TaskQueue;
 import com.lumio.common.tasks.TaskWorker;
+import com.lumio.company.api.CompanyDirectoryService;
 import com.lumio.company.api.CompanyInfoService;
 import com.lumio.credits.api.CreditService;
 import com.lumio.jobs.api.BoardCrawlService;
+import com.lumio.jobs.api.IngestionOperations;
+import com.lumio.jobs.api.JobSourceOperationsService;
+import com.lumio.jobs.infrastructure.CommonCrawlIndex;
 import com.lumio.jobs.infrastructure.CompanyInfoTask;
 import com.lumio.jobs.infrastructure.CompanyLogoReader;
+import com.lumio.jobs.infrastructure.JobIngestionService;
+import com.lumio.jobs.infrastructure.JobRepository;
+import com.lumio.jobs.infrastructure.JobRequirementsIndexer;
+import com.lumio.jobs.infrastructure.JobSourceRepository;
+
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Phase 6 against PostgreSQL: the Common Crawl board search and dead-board re-check (the index and Lever replaced by a
@@ -63,7 +74,7 @@ import com.lumio.jobs.infrastructure.CompanyLogoReader;
 @SpringBootTest(properties = {"lumio.admin-emails=operator@example.com", "lumio.jobs.min-request-interval-ms=0",
 		"lumio.jobs.retry-backoff-ms=0", "lumio.jobs.allow-private-hosts=true", "lumio.tasks.workers=0",
 		"lumio.jobs.import-registry-on-startup=false", "lumio.jobs.initial-delay-ms=3600000",
-		"lumio.jobs.board-crawl.index-interval-ms=0", "lumio.company-info.enabled=true",
+		"lumio.jobs.board-crawl.index-interval-ms=0", "lumio.jobs.board-crawl.max-added=2", "lumio.company-info.enabled=true",
 		"lumio.company-info.contact=https://lumio.example/contact", "lumio.company-info.initial-delay-ms=3600000"})
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
 @Testcontainers
@@ -101,6 +112,16 @@ class ScaleUpIT {
 	@Autowired private CompanyInfoTask companyInfo;
 	@Autowired private CompanyInfoService info;
 	@Autowired private CreditService credits;
+	@Autowired private BoardCrawlService boardSearch;
+	@Autowired private TaskQueue tasks;
+	@Autowired private CommonCrawlIndex index;
+	@Autowired private JobIngestionService ingestion;
+	@Autowired private JobRequirementsIndexer requirements;
+	@Autowired private JobSourceRepository sources;
+	@Autowired private CompanyDirectoryService companies;
+	@Autowired private JobRepository jobRows;
+	@Autowired private IngestionOperations ingestionRuns;
+	@Autowired private ObjectMapper mapper;
 
 	private final RequestPostProcessor operator = user("operator@example.com");
 	private final RequestPostProcessor candidate = user("scale-candidate@example.com");
@@ -168,6 +189,73 @@ class ScaleUpIT {
 		worker.drain();
 		mockMvc.perform(get(search).with(operator)).andExpect(jsonPath("$.runs[0].boardsChecked").value(0))
 				.andExpect(jsonPath("$.runs[0].notes").value(containsString("1 board is already a source.")));
+	}
+
+	@Test
+	void boardSearchAddsBoardsWithSoftwareRolesForFreshersFirstAndOffersTheRestToTheNextRun() throws Exception {
+		for (String board : List.of("rank-sales", "rank-senior", "rank-fresher")) {
+			INDEX_LINES.add("{\"url\":\"https://jobs.lever.co/" + board + "\",\"status\":\"200\"}");
+		}
+		LEVER.put("rank-sales", "[" + posting("s1", "Sales Executive", "Pune") + "," + posting("s2", "Sales Intern", "Pune")
+				+ "," + posting("s3", "HR Executive", "Delhi") + "," + posting("s4", "Accountant", "Delhi") + "]");
+		LEVER.put("rank-senior", "[" + posting("b1", "Senior Backend Engineer", "Bengaluru") + ","
+				+ posting("b2", "Staff Software Engineer", "Bengaluru") + "]");
+		// The role abroad counts for nothing, whatever its level.
+		LEVER.put("rank-fresher", "[" + posting("f1", "Software Engineer Intern", "Hyderabad") + ","
+				+ posting("f2", "Software Engineer Intern", "Austin, TX") + "]");
+
+		search();
+
+		assertThat(jdbc.queryForList("SELECT board_id || ' ' || outcome || ' ' || india_listings || ' ' || software_listings "
+				+ "|| ' ' || fresher_software_listings FROM board_crawl_candidates ORDER BY board_id", String.class))
+				.containsExactly("rank-fresher ADDED 1 1 1", "rank-sales LEFT_OUT 4 0 0", "rank-senior ADDED 2 2 0");
+		assertThat(sourceCount("rank-sales")).isZero();
+		mockMvc.perform(get("/api/v1/admin/job-sources/board-search").with(operator))
+				.andExpect(jsonPath("$.runs[0].sourcesAdded").value(2))
+				.andExpect(jsonPath("$.runs[0].notes").value(containsString("1 of 2 added have software roles a fresher")))
+				.andExpect(jsonPath("$.runs[0].notes").value(containsString("left out 1")))
+				.andExpect(jsonPath("$.recent[?(@.boardId == 'rank-fresher')].fresherSoftwareListings").value(1));
+
+		search();
+
+		assertThat(sourceCount("rank-sales")).isEqualTo(1);
+		// Boards read in a few requests start on a two hour interval.
+		assertThat(jdbc.queryForList("SELECT DISTINCT ingestion_interval_seconds FROM job_sources WHERE board_id LIKE 'rank-%'",
+				Integer.class)).containsExactly(7200);
+	}
+
+	@Test
+	void theRegularBoardSearchCoversApprovedPlatformsOnceAWeekAndWaitsADayAfterAFailure() {
+		// No provider is approved as a whole, so nothing starts by itself.
+		assertThat(boardSearch.startIfDue()).isFalse();
+		assertThat(regularSearch("JOBICY", 7).startIfDue()).isFalse();
+		assertThat(regularSearch("LEVER,JOBICY", 0).startIfDue()).isFalse();
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM board_crawl_runs", Integer.class)).isZero();
+		BoardCrawlService weekly = regularSearch("LEVER,JOBICY", 7);
+
+		assertThat(weekly.startIfDue()).isTrue();
+		assertThat(weekly.startIfDue()).isFalse();
+		assertThat(jdbc.queryForMap("SELECT requested_by, providers::text AS providers, revalidate, status FROM board_crawl_runs"))
+				.containsEntry("requested_by", BoardCrawlService.SCHEDULE_ACTOR).containsEntry("providers", "{LEVER}")
+				.containsEntry("revalidate", false).containsEntry("status", "QUEUED");
+
+		INDEX_LINES.add("{\"url\":\"https://jobs.lever.co/weekly-empty\",\"status\":\"200\"}");
+		LEVER.put("weekly-empty", "[]");
+		worker.drain();
+		assertThat(jdbc.queryForObject("SELECT status FROM board_crawl_runs", String.class)).isEqualTo("COMPLETED");
+		jdbc.update("UPDATE board_crawl_runs SET created_at = now() - interval '6 days'");
+		assertThat(weekly.startIfDue()).isFalse();
+		jdbc.update("UPDATE board_crawl_runs SET created_at = now() - interval '8 days'");
+		assertThat(weekly.startIfDue()).isTrue();
+
+		// A run that failed, or that the index gave nothing to, is tried again the next day instead of the next week.
+		jdbc.update("DELETE FROM board_crawl_runs WHERE status = 'COMPLETED'");
+		jdbc.update("UPDATE board_crawl_runs SET status = 'FAILED', created_at = now() - interval '20 hours'");
+		assertThat(weekly.startIfDue()).isFalse();
+		jdbc.update("UPDATE board_crawl_runs SET created_at = now() - interval '25 hours'");
+		assertThat(weekly.startIfDue()).isTrue();
+		jdbc.update("UPDATE board_crawl_runs SET status = 'COMPLETED', boards_found = 0, created_at = now() - interval '25 hours'");
+		assertThat(weekly.startIfDue()).isTrue();
 	}
 
 	@Test
@@ -256,6 +344,24 @@ class ScaleUpIT {
 				.andExpect(jsonPath("$.ai.costPerReadyDraft").value(nullValue()))
 				.andExpect(jsonPath("$.credits.granted").value(greaterThanOrEqualTo(15)))
 				.andExpect(jsonPath("$.credits.spent").value(0));
+	}
+
+	/** Queues a Lever board search as the operator and runs it. */
+	private void search() throws Exception {
+		mockMvc.perform(json(post("/api/v1/admin/job-sources/board-search").with(operator).with(csrf()),
+				"{\"providers\":[\"LEVER\"]}")).andExpect(status().isAccepted());
+		worker.drain();
+	}
+
+	private Integer sourceCount(String board) {
+		return jdbc.queryForObject("SELECT count(*) FROM job_sources WHERE board_id = ?", Integer.class, board);
+	}
+
+	/** The board search as it runs where the operator approved these providers as a whole. */
+	private BoardCrawlService regularSearch(String approvedProviders, int everyDays) {
+		var operations = new JobSourceOperationsService(sources, companies, ingestion, jobRows, jdbc, mapper, ingestionRuns,
+				approvedProviders);
+		return new BoardCrawlService(jdbc, tasks, index, ingestion, operations, requirements, 100, 10, 10, 30, everyDays);
 	}
 
 	private UUID failingSource(String board) {

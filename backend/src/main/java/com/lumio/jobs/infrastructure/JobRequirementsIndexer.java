@@ -21,6 +21,7 @@ import com.lumio.common.matching.TitleAliases;
 import com.lumio.jobs.analysis.JobDescriptionAnalysisService;
 import com.lumio.jobs.analysis.JobDescriptionAnalysisService.Analysis;
 import com.lumio.jobs.domain.JobLevel;
+import com.lumio.jobs.domain.JobListing;
 
 import tools.jackson.databind.ObjectMapper;
 
@@ -65,10 +66,9 @@ public class JobRequirementsIndexer {
 		}
 		Analysis result = analysis.analyze(title, location, employmentType, description);
 		var experience = result.experience();
-		Integer minimum = experience == null || !experience.mandatory() ? null : experience.minimumYears();
+		Integer minimum = minimumYears(result);
 		Integer maximum = experience == null ? null : experience.maximumYears();
-		JobLevel level = JobLevel.of(result.seniority() == null ? null : result.seniority().value(), employmentType,
-				experience == null ? null : experience.minimumYears());
+		JobLevel level = level(result, employmentType);
 		TitleAliases.Family family = TitleAliases.family(title);
 		String json = mapper.writeValueAsString(result);
 		var graduation = result.graduation();
@@ -97,6 +97,35 @@ public class JobRequirementsIndexer {
 		insertSkills(jobId, result.preferredSkills(), "PREFERRED");
 		insertSkills(jobId, result.mentionedSkills(), "MENTIONED");
 		return true;
+	}
+
+	/** Whether a title names software work: engineering, or a kind close to it such as QA or DevOps. */
+	public static boolean software(String title) {
+		TitleAliases.Family family = TitleAliases.family(title);
+		return family != null && TitleAliases.related(TitleAliases.Family.SOFTWARE, family);
+	}
+
+	/**
+	 * Whether a posting that isn't stored would count as fresher-friendly once it is: the same rule as
+	 * {@link JobMatchRepository#FRESHER_FRIENDLY}. What the posting doesn't say never counts against it.
+	 */
+	public boolean fresherFriendly(JobListing listing) {
+		Analysis result = analysis.analyze(listing.title(), listing.location(), listing.employmentType(),
+				listing.description());
+		JobLevel level = level(result, listing.employmentType());
+		Integer minimum = minimumYears(result);
+		return level != JobLevel.MID && level != JobLevel.SENIOR && (minimum == null || minimum <= 1);
+	}
+
+	/** The years a listing insists on, or null when it states none or only prefers them. */
+	private static Integer minimumYears(Analysis result) {
+		var experience = result.experience();
+		return experience == null || !experience.mandatory() ? null : experience.minimumYears();
+	}
+
+	private static JobLevel level(Analysis result, String employmentType) {
+		return JobLevel.of(result.seniority() == null ? null : result.seniority().value(), employmentType,
+				result.experience() == null ? null : result.experience().minimumYears());
 	}
 
 	/** The stored analysis of a listing, or null if it has not been analysed. */

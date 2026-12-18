@@ -1,4 +1,6 @@
-import type { BoardSearchRun, CodeCount, OutreachOperations } from "./career-api.ts";
+import type {
+  BoardSearchCheck, BoardSearchRun, BoardSearchSchedule, CodeCount, OutreachOperations,
+} from "./career-api.ts";
 
 /** Systems a board search can look for, in display order. Feeds and careers pages aren't boards to discover. */
 export const BOARD_SEARCH_PROVIDERS = [
@@ -22,13 +24,34 @@ export function runSummary(run: BoardSearchRun): string {
 }
 
 const OUTCOMES: Record<string, string> = {
-  ADDED: "Added as a pending source",
+  ADDED: "Added as a source",
   EXISTS: "Already a source",
+  LEFT_OUT: "Left out of this run",
   NO_INDIA: "No roles in India",
   EMPTY: "No open roles",
   FAILED: "Couldn't be read",
 };
 export const checkOutcomeText = (outcome: string) => OUTCOMES[outcome] ?? outcome;
+
+/** "12 (3 for freshers)": a board's software roles in India, or a dash when they weren't counted. */
+export function softwareRolesText(check: Pick<BoardSearchCheck, "softwareListings" | "fresherSoftwareListings">): string {
+  if (check.softwareListings === null) return "–";
+  return check.softwareListings === 0 ? "0" : `${check.softwareListings} (${check.fresherSoftwareListings ?? 0} for freshers)`;
+}
+
+/** Whether a board search starts by itself, how often and for which systems. */
+export function scheduleText(schedule: BoardSearchSchedule, label: (provider: string) => string): string {
+  if (schedule.everyDays === 0) return "Searches start only when you start them (LUMIO_BOARD_CRAWL_SCHEDULE_DAYS is 0).";
+  if (schedule.providers.length === 0) {
+    return "No search starts by itself, because no board system is listed in LUMIO_JOB_APPROVED_PROVIDERS.";
+  }
+  const every = schedule.everyDays === 7 ? "week" : schedule.everyDays === 1 ? "day" : `${schedule.everyDays} days`;
+  return `A search also starts by itself every ${every} for ${schedule.providers.map(label).join(", ")}. `
+    + "You approved these systems as a whole, so boards it adds start syncing without a review.";
+}
+
+/** Runs the schedule started, rather than an administrator. */
+export const runScheduled = (run: Pick<BoardSearchRun, "requestedBy">) => run.requestedBy === "system:board-schedule";
 
 /** 850 → "850 ms", 4200 → "4.2 s", 95000 → "1.6 min", 7200000 → "2 h". */
 export function durationText(ms: number): string {
