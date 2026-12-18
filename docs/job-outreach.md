@@ -609,7 +609,9 @@ switched on.
   Adzuna and Jooble. Careerjet was not built: its terms forbid storing listings. Details, limits and the terms read
   are in [job-sources.md](job-sources.md). Every new provider starts with its sources pending review.
 - **Board search** over the Common Crawl index finds boards of those platforms, checks a capped number and adds the
-  ones with roles in India as pending, India-only sources. Only an administrator starts it. See job-sources.md.
+  ones with roles in India as pending, India-only sources, those with the most software roles for freshers first. An
+  administrator starts it, and since 2026-12-18 it also runs weekly for platforms approved as a whole. See
+  job-sources.md.
 - SmartRecruiters' API robots.txt allowed only LinkedIn's crawler on 2026-12-08, so that adapter reads nothing for
   now. Adzuna and Jooble need the founder's keys and their terms accepted.
 - Adzuna and Jooble listings are credited next to the listing ("Jobs by Adzuna", "via Jooble") with a link back,
@@ -738,7 +740,7 @@ UI:
 | `company_logos` | The employer's icon from its own site, its hash and where it was read; no candidate data | Replaced on the next lookup, or deleted with the employer |
 | `companies.wikidata_id`, `hq_location`, `hq_country`, `employee_count`, `employee_count_as_of`, `info_checked_at` | Public employer facts from Wikidata and when they were looked up | Replaced or cleared on the next lookup |
 | `email_finder_usage`, `email_finder_checks` | Calls per provider per month, and when each employer was last asked and the outcome; no addresses | Kept for the quota record |
-| `board_crawl_runs`, `board_crawl_candidates` | Board searches (the administrator who started each, counts, notes) and each board checked, with counts only | Kept as an operations record |
+| `board_crawl_runs`, `board_crawl_candidates` | Board searches (the administrator or schedule that started each, counts, notes) and each board checked, with counts only | Kept as an operations record |
 
 All candidate rows are deleted with the account (foreign-key cascade, plus an explicit delete of waiting tasks) and
 included in `GET /api/v1/account/export`. The transaction reasons are short fixed labels, never draft text.
@@ -780,6 +782,7 @@ included in `GET /api/v1/account/export`. The transaction reasons are short fixe
 | `LUMIO_ADZUNA_APP_ID`, `LUMIO_ADZUNA_APP_KEY`, `LUMIO_ADZUNA_COUNTRY` | none, none, `in` | Adzuna search keys (secrets) and country |
 | `LUMIO_JOOBLE_API_KEY` | none | Jooble key (a secret) |
 | `LUMIO_BOARD_CRAWL_INDEX_RECORDS`, `_MAX_CHECKS`, `_MAX_ADDED`, `_RECHECK_DAYS`, `_INDEX_INTERVAL_MS` | 3000, 40, 20, 30, 5000 | Board search caps; see job-sources.md |
+| `LUMIO_BOARD_CRAWL_SCHEDULE_DAYS` | 7 | Days between board searches that start by themselves, for platforms in `LUMIO_JOB_APPROVED_PROVIDERS`; 0 for none |
 | `LUMIO_COMPANY_INFO_ENABLED` | false | Look up employer logos and Wikidata facts |
 | `LUMIO_COMPANY_INFO_CONTACT` | none | Contact sent to Wikidata in the User-Agent; Wikidata isn't asked without it |
 | `LUMIO_COMPANY_INFO_REFRESH_DAYS`, `_BATCH`, `_SWEEP_DELAY_MS` | 30, 25, 3600000 | How often each employer is looked up again, how many are queued per sweep, and how often to sweep |
@@ -819,12 +822,13 @@ Changing a weight or label threshold triggers a full refresh for each candidate 
     disconnect and account deletion.
   - `OutreachBatchIT` also checks that with sending switched off nothing can be sent.
   - `ScaleUpIT` (one local stub for the Common Crawl index, a board and Wikidata): board search access, caps, outcomes,
-    pending India-only sources and their audit, no second check of a known board; re-checking failing boards; logo and
+    pending India-only sources and their audit, no second check of a known board; boards with software roles for freshers
+    added first and the rest left for the next run; when the weekly search starts; re-checking failing boards; logo and
     Wikidata facts on the job page with the right User-Agent; logo headers, ETag and sign-in; a job-platform website
     ignored; the operations panel's access, window and figures.
   - `ContactDiscoveryIT` also covers the address finder: only suggestions shown on the employer's own page are kept,
     one ask per employer per month, and the monthly quota.
-  - `IdentitySchemaMigrationIT`: V19 to V24 constraints.
+  - `IdentitySchemaMigrationIT`: V19 to V26 constraints, and which sync intervals V26 shortens.
 - Phase 6 unit tests: `AtsAdapterTest` (each new adapter against a local server, robots.txt honoured, paging and
   limits), `AtsLinksTest`, `CompanyInfoSourcesTest` (image type by bytes, icon choice, off-site redirects dropped, SVG
   refused, the Wikidata query and its readings, the Common Crawl index client).

@@ -22,7 +22,7 @@ public class JobSourceEntity {
 	@Column(nullable=false) private boolean enabled;
 	@Column(name="last_synced_at") private Instant lastSyncedAt;
 	@Column(name="last_error", length=300) private String lastError;
-	@Column(name="ingestion_interval_seconds", nullable=false) private int ingestionIntervalSeconds=21600;
+	@Column(name="ingestion_interval_seconds", nullable=false) private int ingestionIntervalSeconds;
 	@CreationTimestamp @Column(name="created_at",nullable=false,updatable=false) private Instant createdAt;
 	@Column(name="careers_url", columnDefinition="text") private String careersUrl;
 	@Column(name="india_only", nullable=false) private boolean indiaOnly;
@@ -37,6 +37,7 @@ public class JobSourceEntity {
 	protected JobSourceEntity() { }
 	public JobSourceEntity(UUID id, UUID companyId, JobSourceType provider, String boardId, boolean termsReviewed) {
 		this.id=id; this.companyId=companyId; this.provider=provider; this.boardId=boardId; this.termsReviewed=termsReviewed; this.enabled=true;
+		this.ingestionIntervalSeconds=provider.defaultIntervalSeconds();
 		if(termsReviewed) this.policyStatus="APPROVED";
 	}
 	public JobSourceEntity(UUID id, UUID companyId, UUID ownerUserId, String boardId) {

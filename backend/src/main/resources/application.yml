@@ -124,7 +124,7 @@ lumio:
       country: ${LUMIO_ADZUNA_COUNTRY:in}
     jooble:
       api-key: ${LUMIO_JOOBLE_API_KEY:}
-    # Board search over the Common Crawl index, started by an administrator in Admin > Job sources.
+    # Board search over the Common Crawl index, weekly (below) or started by an administrator in Admin > Job sources.
     board-crawl:
       # Index records read per platform and run.
       index-records: ${LUMIO_BOARD_CRAWL_INDEX_RECORDS:3000}
@@ -133,6 +133,9 @@ lumio:
       max-added: ${LUMIO_BOARD_CRAWL_MAX_ADDED:20}
       # A board checked before is checked again after this many days.
       recheck-days: ${LUMIO_BOARD_CRAWL_RECHECK_DAYS:30}
+      # A search starts by itself this many days after the last one, for the board platforms in approved-providers
+      # (whose boards are then approved and synced). 0, or no approved platform, leaves it to an administrator.
+      schedule-days: ${LUMIO_BOARD_CRAWL_SCHEDULE_DAYS:7}
       index-interval-ms: ${LUMIO_BOARD_CRAWL_INDEX_INTERVAL_MS:5000}
   company-info:
     # Employer logos from their own sites and Wikidata headquarters and size, for employers with open listings.

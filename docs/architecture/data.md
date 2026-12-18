@@ -81,10 +81,15 @@ V9 adds company and source-board configuration, normalized jobs, private saved j
 `V24__sources_discovery_company_info.sql`:
 
 - `job_sources.provider` also allows `SMARTRECRUITERS`, `WORKABLE`, `RECRUITEE`, `PERSONIO`, `WORKDAY`, `ADZUNA` and `JOOBLE`.
-- `board_crawl_runs`: one row per admin-started board search, with who started it, the providers, whether failing sources were re-checked, `status` (`QUEUED`, `RUNNING`, `COMPLETED`, `FAILED`; at most one queued or running), the Common Crawl index used, counts, notes and error. `board_crawl_candidates`: each board checked, keyed by provider and board, with its outcome (`ADDED`, `EXISTS`, `NO_INDIA`, `EMPTY`, `FAILED`) and listing counts. No candidate data.
+- `board_crawl_runs`: one row per board search, with who started it (`system:board-schedule` for the weekly one), the providers, whether failing sources were re-checked, `status` (`QUEUED`, `RUNNING`, `COMPLETED`, `FAILED`; at most one queued or running), the Common Crawl index used, counts, notes and error. `board_crawl_candidates`: each board checked, keyed by provider and board, with its outcome (`ADDED`, `EXISTS`, `NO_INDIA`, `EMPTY`, `FAILED`) and listing counts. No candidate data.
 - `companies` gains `wikidata_id` (`Q` and digits only), `hq_location`, `hq_country`, `employee_count` (positive), `employee_count_as_of` and `info_checked_at`. `company_logos`: one icon per employer read from its own site (PNG, JPEG, GIF, WebP or ICO, at most 256 KB, with its SHA-256 and source address); cascades with the employer.
 - `email_finder_usage` (calls per address-finder provider per calendar month) and `email_finder_checks` (when each employer was last asked, by which provider, and `FOUND`, `NONE` or `FAILED`). No addresses.
 - `email_sends.seq`: an identity column, so emails chosen in one click (which share `queued_at`) go out in the order they were chosen.
+
+`V26__board_search_ranking_and_intervals.sql`:
+
+- `board_crawl_candidates` gains `software_listings` and `fresher_software_listings` (counts among the listings open to India; null when not counted) and the outcome `LEFT_OUT` (suitable, but over the run's limit).
+- `job_sources.ingestion_interval_seconds` drops from the old default of six hours to two for Greenhouse, Lever, Ashby, Workable, Recruitee and Personio. Any other interval is kept. New sources get their provider's default from `JobSourceType`.
 
 ## Creating a migration
 

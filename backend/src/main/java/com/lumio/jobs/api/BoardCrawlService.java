@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -29,27 +30,34 @@ import com.lumio.common.error.ErrorCodes;
 import com.lumio.common.tasks.TaskQueue;
 import com.lumio.jobs.domain.AtsLinks;
 import com.lumio.jobs.domain.IndiaLocations;
+import com.lumio.jobs.domain.JobListing;
 import com.lumio.jobs.domain.JobSourceType;
 import com.lumio.jobs.infrastructure.CommonCrawlIndex;
 import com.lumio.jobs.infrastructure.JobIngestionService;
+import com.lumio.jobs.infrastructure.JobRequirementsIndexer;
 import com.lumio.jobs.infrastructure.JobSourceAdapter;
 import com.lumio.jobs.infrastructure.ProviderException;
 
 /**
- * Finds job boards with openings in India from the Common Crawl URL index, when an operator starts a run. For each
- * chosen provider it reads one page of captured addresses, picks out board identifiers, reads a capped number of
- * boards it hasn't checked recently and adds those with at least one listing in India, or remote and open to India, as
- * pending sources. Adding a source never approves it: approval stays with a person, or with the operator's
- * {@code LUMIO_JOB_APPROVED_PROVIDERS} setting for that provider. A run can also re-check sources whose board keeps
- * answering 404 and disable those that are gone.
+ * Finds job boards with openings in India from the Common Crawl URL index, when an operator starts a run and once a
+ * week by itself for the providers the operator approved as a whole. For each provider it reads one page of captured
+ * addresses, picks out board identifiers, reads a capped number of boards it hasn't checked recently and adds the best
+ * of those with at least one listing in India, or remote and open to India, as pending sources. Boards with software
+ * roles a fresher could apply for come first. Adding a source never approves it: approval stays with a person, or with
+ * the operator's {@code LUMIO_JOB_APPROVED_PROVIDERS} setting for that provider. A run an operator starts can also
+ * re-check sources whose board keeps answering 404 and disable those that are gone.
  */
 @Service
 public class BoardCrawlService {
 
 	public static final String TASK = "BOARD_CRAWL";
 	public static final String ACTOR = "system:board-crawl";
+	/** Who requested a run the weekly schedule started. */
+	public static final String SCHEDULE_ACTOR = "system:board-schedule";
 	private static final Logger log = LoggerFactory.getLogger(BoardCrawlService.class);
 	private static final Duration STALE_RUN = Duration.ofHours(3);
+	/** The index is often busy; after any run, failed ones included, the schedule leaves it alone this long. */
+	private static final Duration SCHEDULE_RETRY = Duration.ofDays(1);
 	private static final int DEAD_AFTER_FAILURES = 3;
 	private static final int MAX_REVALIDATIONS = 50;
 
@@ -61,26 +69,31 @@ public class BoardCrawlService {
 	private final CommonCrawlIndex index;
 	private final JobIngestionService ingestion;
 	private final JobSourceOperationsService operations;
+	private final JobRequirementsIndexer requirements;
 	private final int indexRecords;
 	private final int maxChecks;
 	private final int maxAdded;
 	private final Duration recheckAfter;
+	private final int scheduleDays;
 
 	public BoardCrawlService(JdbcTemplate jdbc, TaskQueue tasks, CommonCrawlIndex index, JobIngestionService ingestion,
-			JobSourceOperationsService operations,
+			JobSourceOperationsService operations, JobRequirementsIndexer requirements,
 			@Value("${lumio.jobs.board-crawl.index-records:3000}") int indexRecords,
 			@Value("${lumio.jobs.board-crawl.max-checks:40}") int maxChecks,
 			@Value("${lumio.jobs.board-crawl.max-added:20}") int maxAdded,
-			@Value("${lumio.jobs.board-crawl.recheck-days:30}") int recheckDays) {
+			@Value("${lumio.jobs.board-crawl.recheck-days:30}") int recheckDays,
+			@Value("${lumio.jobs.board-crawl.schedule-days:7}") int scheduleDays) {
 		this.jdbc = jdbc;
 		this.tasks = tasks;
 		this.index = index;
 		this.ingestion = ingestion;
 		this.operations = operations;
+		this.requirements = requirements;
 		this.indexRecords = Math.max(10, Math.min(20_000, indexRecords));
 		this.maxChecks = Math.max(1, Math.min(500, maxChecks));
 		this.maxAdded = Math.max(1, Math.min(200, maxAdded));
 		this.recheckAfter = Duration.ofDays(Math.max(1, recheckDays));
+		this.scheduleDays = Math.max(0, Math.min(365, scheduleDays));
 	}
 
 	public record StartRequest(List<String> providers, Boolean revalidate) { }
@@ -89,10 +102,19 @@ public class BoardCrawlService {
 			int urlsRead, int boardsFound, int boardsChecked, int sourcesAdded, int sourcesDisabled, String notes, String error,
 			Instant createdAt, Instant startedAt, Instant completedAt) { }
 
+	/**
+	 * {@code softwareListings} are the software roles among {@code indiaListings}, and {@code fresherSoftwareListings}
+	 * those of them a fresher could apply for. Null on boards with no listing open to India or checked before they
+	 * were counted.
+	 */
 	public record Checked(String provider, String boardId, String outcome, Integer listings, Integer indiaListings,
-			String detail, Instant checkedAt) { }
+			Integer softwareListings, Integer fresherSoftwareListings, String detail, Instant checkedAt) { }
 
-	public record Overview(List<Run> runs, List<Checked> recent, Map<String, Long> outcomes, Limits limits) { }
+	public record Overview(List<Run> runs, List<Checked> recent, Map<String, Long> outcomes, Limits limits,
+			Schedule schedule) { }
+
+	/** {@code everyDays} 0, or no providers, means no run starts by itself. */
+	public record Schedule(int everyDays, List<String> providers) { }
 
 	public record Limits(int indexRecords, int maxChecks, int maxAdded, int recheckDays) { }
 
@@ -113,16 +135,47 @@ public class BoardCrawlService {
 		return run(id);
 	}
 
+	/**
+	 * Starts the regular search when one is due: for the board providers the operator approved as a whole, when no run
+	 * covering them found boards in the last {@code schedule-days} days. Returns whether a run was queued.
+	 */
+	public boolean startIfDue() {
+		List<String> providers = scheduledProviders();
+		if (scheduleDays == 0 || providers.isEmpty()) return false;
+		Instant now = Instant.now();
+		Boolean recent = jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM board_crawl_runs WHERE created_at > ? "
+				+ "OR (created_at > ? AND status='COMPLETED' AND boards_found > 0 AND providers @> ?::text[]))", Boolean.class,
+				Timestamp.from(now.minus(SCHEDULE_RETRY)), Timestamp.from(now.minus(Duration.ofDays(scheduleDays))),
+				"{" + String.join(",", providers) + "}");
+		if (Boolean.TRUE.equals(recent)) return false;
+		try {
+			Run run = start(SCHEDULE_ACTOR, new StartRequest(providers, false));
+			log.info("Regular board search queued (runId={}, providers={})", run.id(), providers);
+			return true;
+		}
+		catch (ApiException exception) {
+			// Another run, or another instance's, got there first.
+			if (exception.status() == 409) return false;
+			throw exception;
+		}
+	}
+
+	private List<String> scheduledProviders() {
+		return operations.approvedProviders().stream().filter(JobSourceType::discoverable).map(Enum::name).toList();
+	}
+
 	public Overview overview() {
 		List<Run> runs = jdbc.query("SELECT * FROM board_crawl_runs ORDER BY created_at DESC LIMIT 10", (rs, n) -> run(rs));
-		List<Checked> recent = jdbc.query("SELECT provider,board_id,outcome,listings,india_listings,detail,checked_at "
-				+ "FROM board_crawl_candidates ORDER BY checked_at DESC LIMIT 60", (rs, n) -> new Checked(rs.getString(1),
-						rs.getString(2), rs.getString(3), (Integer) rs.getObject(4), (Integer) rs.getObject(5), rs.getString(6),
-						rs.getTimestamp(7).toInstant()));
+		List<Checked> recent = jdbc.query("SELECT provider,board_id,outcome,listings,india_listings,software_listings,"
+				+ "fresher_software_listings,detail,checked_at FROM board_crawl_candidates ORDER BY checked_at DESC LIMIT 60",
+				(rs, n) -> new Checked(rs.getString(1), rs.getString(2), rs.getString(3), (Integer) rs.getObject(4),
+						(Integer) rs.getObject(5), (Integer) rs.getObject(6), (Integer) rs.getObject(7), rs.getString(8),
+						rs.getTimestamp(9).toInstant()));
 		Map<String, Long> outcomes = new LinkedHashMap<>();
 		jdbc.query("SELECT outcome, count(*) FROM board_crawl_candidates GROUP BY outcome ORDER BY outcome",
 				rs -> { outcomes.put(rs.getString(1), rs.getLong(2)); });
-		return new Overview(runs, recent, outcomes, new Limits(indexRecords, maxChecks, maxAdded, (int) recheckAfter.toDays()));
+		return new Overview(runs, recent, outcomes, new Limits(indexRecords, maxChecks, maxAdded, (int) recheckAfter.toDays()),
+				new Schedule(scheduleDays, scheduledProviders()));
 	}
 
 	/** Runs a queued run; called by the background task. A run that already finished is left alone. */
@@ -172,11 +225,20 @@ public class BoardCrawlService {
 		return new ArrayList<>(boards);
 	}
 
+	/** A board with listings open to India, read in this run and waiting to be compared with the others. */
+	private record Suitable(AtsLinks.Board board, String employer, int listings, int india, int software, int freshers) { }
+
+	/** Most software roles for freshers first, then most software roles, then most roles open to India. */
+	private static final Comparator<Suitable> BEST_FIRST = Comparator.comparingInt(Suitable::freshers)
+			.thenComparingInt(Suitable::software).thenComparingInt(Suitable::india).reversed();
+
 	private void checkBoards(UUID runId, List<AtsLinks.Board> boards, Counts counts, List<String> notes) {
 		Set<String> configured = new java.util.HashSet<>(jdbc.queryForList(
 				"SELECT provider || ':' || lower(board_id) FROM job_sources WHERE provider <> 'USER_SUBMITTED'", String.class));
 		Set<String> recent = new java.util.HashSet<>(jdbc.queryForList(
-				"SELECT provider || ':' || lower(board_id) FROM board_crawl_candidates WHERE checked_at > ?", String.class,
+				"SELECT provider || ':' || lower(board_id) FROM board_crawl_candidates WHERE checked_at > ? "
+						// A board that only missed the cap can be added by the next run that sees it.
+						+ "AND outcome <> 'LEFT_OUT'", String.class,
 				Timestamp.from(Instant.now().minus(recheckAfter))));
 		List<AtsLinks.Board> fresh = new ArrayList<>();
 		int known = 0;
@@ -187,55 +249,83 @@ public class BoardCrawlService {
 		}
 		if (known > 0) notes.add(known == 1 ? "1 board is already a source." : known + " boards are already sources.");
 		Collections.shuffle(fresh);
+		List<Suitable> suitable = new ArrayList<>();
 		for (AtsLinks.Board board : fresh) {
 			if (counts.checked >= maxChecks) {
 				notes.add("Stopped after " + maxChecks + " board checks (LUMIO_BOARD_CRAWL_MAX_CHECKS).");
 				break;
 			}
-			if (counts.added >= maxAdded) {
-				notes.add("Stopped after adding " + maxAdded + " sources (LUMIO_BOARD_CRAWL_MAX_ADDED).");
-				break;
-			}
 			counts.checked++;
-			check(runId, board, counts);
+			Suitable found = check(runId, board);
+			if (found != null) suitable.add(found);
+		}
+		suitable.sort(BEST_FIRST);
+		int leftOut = 0;
+		int forFreshers = 0;
+		for (Suitable found : suitable) {
+			if (counts.added >= maxAdded) {
+				record(runId, found, "LEFT_OUT", "Over this run's limit. Boards with more software roles for freshers go first.");
+				leftOut++;
+			}
+			else if (add(runId, found)) {
+				counts.added++;
+				if (found.freshers() > 0) forFreshers++;
+			}
+		}
+		if (counts.added > 0) {
+			notes.add(forFreshers + " of " + counts.added + " added have software roles a fresher could apply for.");
+		}
+		if (leftOut > 0) {
+			notes.add("Added the best " + maxAdded + " and left out " + leftOut + " (LUMIO_BOARD_CRAWL_MAX_ADDED).");
 		}
 	}
 
-	private void check(UUID runId, AtsLinks.Board board, Counts counts) {
+	/** Reads a board once. Null when it can't be read or has nothing open to India, which is recorded. */
+	private Suitable check(UUID runId, AtsLinks.Board board) {
 		JobSourceAdapter.Fetched fetched;
 		try {
 			fetched = ingestion.preview(board.provider(), board.boardId(), true);
 		}
 		catch (RuntimeException exception) {
 			String code = exception instanceof ProviderException ? exception.getMessage() : exception.getClass().getSimpleName();
-			record(runId, board, "FAILED", null, null, BoardDiscoveryService.explain(code));
-			return;
+			record(runId, board, "FAILED", null, null, null, null, BoardDiscoveryService.explain(code));
+			return null;
 		}
 		int listings = fetched.listings().size();
-		int india = (int) fetched.listings().stream()
-				.filter(listing -> IndiaLocations.openToIndia(listing.location(), listing.workMode())).count();
 		if (listings == 0) {
-			record(runId, board, "EMPTY", 0, 0, "No open listings.");
-			return;
+			record(runId, board, "EMPTY", 0, 0, null, null, "No open listings.");
+			return null;
 		}
-		if (india == 0) {
-			record(runId, board, "NO_INDIA", listings, 0, "No listing in India or remote and open to India.");
-			return;
+		List<JobListing> india = fetched.listings().stream()
+				.filter(listing -> IndiaLocations.openToIndia(listing.location(), listing.workMode())).toList();
+		if (india.isEmpty()) {
+			record(runId, board, "NO_INDIA", listings, 0, null, null, "No listing in India or remote and open to India.");
+			return null;
 		}
-		boolean named = fetched.employer() != null && !fetched.employer().isBlank();
-		String company = named ? clip(fetched.employer().strip(), 200) : companyFromBoard(board);
+		List<JobListing> software = india.stream().filter(listing -> JobRequirementsIndexer.software(listing.title())).toList();
+		int freshers = (int) software.stream().filter(requirements::fresherFriendly).count();
+		return new Suitable(board, fetched.employer(), listings, india.size(), software.size(), freshers);
+	}
+
+	/** Adds the board as a source; false when it already is one or can't be added, which is recorded. */
+	private boolean add(UUID runId, Suitable found) {
+		AtsLinks.Board board = found.board();
+		boolean named = found.employer() != null && !found.employer().isBlank();
+		String company = named ? clip(found.employer().strip(), 200) : companyFromBoard(board);
 		try {
 			var source = operations.create(ACTOR, new JobSourceOperationsService.SourceRequest(company,
 					board.provider().name(), board.boardId(), AtsLinks.boardPage(board.provider(), board.boardId()), null, null,
 					true, null, null));
-			operations.record(ACTOR, source.id(), "DISCOVERED", "Found through the Common Crawl index; " + india + " of "
-					+ listings + " listings in India or open to India. Company name "
+			operations.record(ACTOR, source.id(), "DISCOVERED", "Found through the Common Crawl index; " + found.india()
+					+ " of " + found.listings() + " listings in India or open to India, " + found.software()
+					+ " of them software roles and " + found.freshers() + " of those open to freshers. Company name "
 					+ (named ? "as the provider gives it." : "taken from the board identifier: check it before approving."));
-			counts.added++;
-			record(runId, board, "ADDED", listings, india, named ? null : "Company name taken from the board identifier.");
+			record(runId, found, "ADDED", named ? null : "Company name taken from the board identifier.");
+			return true;
 		}
 		catch (ApiException exception) {
-			record(runId, board, exception.status() == 409 ? "EXISTS" : "FAILED", listings, india, exception.getMessage());
+			record(runId, found, exception.status() == 409 ? "EXISTS" : "FAILED", exception.getMessage());
+			return false;
 		}
 	}
 
@@ -269,13 +359,22 @@ public class BoardCrawlService {
 		notes.add(checked == 0 ? "No source needed a board re-check." : checked + " failing boards re-checked.");
 	}
 
-	private void record(UUID runId, AtsLinks.Board board, String outcome, Integer listings, Integer india, String detail) {
+	private void record(UUID runId, Suitable found, String outcome, String detail) {
+		record(runId, found.board(), outcome, found.listings(), found.india(), found.software(), found.freshers(), detail);
+	}
+
+	private void record(UUID runId, AtsLinks.Board board, String outcome, Integer listings, Integer india, Integer software,
+			Integer freshers, String detail) {
 		jdbc.update("""
-				INSERT INTO board_crawl_candidates(provider,board_id,outcome,listings,india_listings,detail,run_id,checked_at)
-				VALUES (?,?,?,?,?,?,?,now())
+				INSERT INTO board_crawl_candidates(provider,board_id,outcome,listings,india_listings,software_listings,
+				  fresher_software_listings,detail,run_id,checked_at)
+				VALUES (?,?,?,?,?,?,?,?,?,now())
 				ON CONFLICT (provider, board_id) DO UPDATE SET outcome=excluded.outcome, listings=excluded.listings,
-				  india_listings=excluded.india_listings, detail=excluded.detail, run_id=excluded.run_id, checked_at=now()
-				""", board.provider().name(), clip(board.boardId(), 180), outcome, listings, india, clip(detail, 300), runId);
+				  india_listings=excluded.india_listings, software_listings=excluded.software_listings,
+				  fresher_software_listings=excluded.fresher_software_listings, detail=excluded.detail,
+				  run_id=excluded.run_id, checked_at=now()
+				""", board.provider().name(), clip(board.boardId(), 180), outcome, listings, india, software, freshers,
+				clip(detail, 300), runId);
 	}
 
 	private void finish(UUID runId, String status, Counts counts, List<String> notes, String error) {

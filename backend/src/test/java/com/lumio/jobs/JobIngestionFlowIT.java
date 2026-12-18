@@ -327,8 +327,8 @@ class JobIngestionFlowIT {
 		var failing = operations.list().stream().filter(source -> source.id().equals(sourceId)).findFirst().orElseThrow();
 		assertThat(failing.health()).isEqualTo("DEGRADED");
 		assertThat(failing.consecutiveFailures()).isEqualTo(2);
-		// Six hours doubled twice.
-		assertThat(failing.nextSyncAt()).isAfter(Instant.now().plusSeconds(23 * 3600));
+		// A Greenhouse board's two hours doubled twice.
+		assertThat(failing.nextSyncAt()).isBetween(Instant.now().plusSeconds(7 * 3600), Instant.now().plusSeconds(8 * 3600));
 
 		PAYLOAD.set(board(listing(1, "Junior Analyst", "Pune", LISTING_URL)));
 		runs.trigger(sourceId);

@@ -95,12 +95,18 @@ export type BoardSearchRun = {
   notes: string | null; error: string | null; createdAt: string; startedAt: string | null; completedAt: string | null;
 };
 export type BoardSearchCheck = {
-  provider: string; boardId: string; outcome: "ADDED" | "EXISTS" | "NO_INDIA" | "EMPTY" | "FAILED";
-  listings: number | null; indiaListings: number | null; detail: string | null; checkedAt: string;
+  provider: string; boardId: string; outcome: "ADDED" | "EXISTS" | "LEFT_OUT" | "NO_INDIA" | "EMPTY" | "FAILED";
+  listings: number | null; indiaListings: number | null;
+  /** Software roles among the India listings, and those of them a fresher could apply for. Null when not counted. */
+  softwareListings: number | null; fresherSoftwareListings: number | null;
+  detail: string | null; checkedAt: string;
 };
+/** The search that starts by itself. `everyDays` 0, or no providers, means there is none. */
+export type BoardSearchSchedule = { everyDays: number; providers: string[] };
 export type BoardSearchOverview = {
   runs: BoardSearchRun[]; recent: BoardSearchCheck[]; outcomes: Record<string, number>;
   limits: { indexRecords: number; maxChecks: number; maxAdded: number; recheckDays: number };
+  schedule: BoardSearchSchedule;
 };
 export const boardSearch = () => api<BoardSearchOverview>("/admin/job-sources/board-search");
 /** Queues a run; only one waits or runs at a time. */

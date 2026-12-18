@@ -8,7 +8,8 @@ import {
 } from "../lib/career-api.ts";
 import { stepName } from "../lib/contacts-api.ts";
 import {
-  checkOutcomeText, durationText, headline, readyShare, runActive, runSummary, sortedCounts, usdText,
+  checkOutcomeText, durationText, headline, readyShare, runActive, runScheduled, runSummary, scheduleText,
+  softwareRolesText, sortedCounts, usdText,
 } from "../lib/operations.ts";
 
 function run(overrides: Partial<BoardSearchRun> = {}): BoardSearchRun {
@@ -40,7 +41,24 @@ test("board search runs are summarised without inventing counts", () => {
   assert.equal(runActive(run({ status: "RUNNING" })), true);
   assert.equal(runActive(run()), false);
   assert.equal(checkOutcomeText("NO_INDIA"), "No roles in India");
+  assert.equal(checkOutcomeText("LEFT_OUT"), "Left out of this run");
   assert.equal(checkOutcomeText("SOMETHING"), "SOMETHING");
+  assert.equal(runScheduled(run()), false);
+  assert.equal(runScheduled(run({ requestedBy: "system:board-schedule" })), true);
+});
+
+test("a board's software roles are shown only when they were counted", () => {
+  assert.equal(softwareRolesText({ softwareListings: 12, fresherSoftwareListings: 3 }), "12 (3 for freshers)");
+  assert.equal(softwareRolesText({ softwareListings: 0, fresherSoftwareListings: 0 }), "0");
+  assert.equal(softwareRolesText({ softwareListings: null, fresherSoftwareListings: null }), "–");
+});
+
+test("the board search schedule says what starts by itself, and why nothing does", () => {
+  const label = (provider: string) => provider.toLowerCase();
+  assert.match(scheduleText({ everyDays: 7, providers: ["LEVER", "ASHBY"] }, label), /every week for lever, ashby\. .*without a review/);
+  assert.match(scheduleText({ everyDays: 14, providers: ["LEVER"] }, label), /every 14 days for lever/);
+  assert.match(scheduleText({ everyDays: 7, providers: [] }, label), /LUMIO_JOB_APPROVED_PROVIDERS/);
+  assert.match(scheduleText({ everyDays: 0, providers: ["LEVER"] }, label), /only when you start them/);
 });
 
 test("operations figures read plainly", () => {
