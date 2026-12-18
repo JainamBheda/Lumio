@@ -24,9 +24,9 @@ export function StyleOptions({ value, onChange, styles, name }: {
         const checked = value === id;
         return (
           <label key={id} className={cn("cursor-pointer rounded-lg border p-3 transition-colors focus-within:ring-3 focus-within:ring-ring/50",
-            checked ? "border-brand bg-brand/5" : "hover:bg-muted/50")}>
+            checked ? "border-foreground bg-salmon/15" : "hover:bg-muted/50")}>
             <span className="flex items-start gap-3">
-              <input type="radio" name={name} value={id} checked={checked} onChange={() => onChange(id)} className="mt-1 accent-current" />
+              <input type="radio" name={name} value={id} checked={checked} onChange={() => onChange(id)} className="mt-1 accent-primary" />
               <span className="grid gap-1">
                 <span className="font-medium">{copy.label}
                   {range ? <span className="ml-2 text-xs font-normal text-muted-foreground">{range.minWords}–{range.maxWords} words</span> : null}

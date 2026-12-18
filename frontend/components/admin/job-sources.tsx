@@ -249,7 +249,7 @@ function SourceRow({ source, busy, run }: {
             {source.lastVerifiedCount === null ? "" : ` (${source.lastVerifiedCount} postings)`}
           </p>
           {blocker && !syncing ? <p className="text-xs text-muted-foreground">Sync unavailable: {blocker}</p> : null}
-          {source.careersUrl ? <a className="text-brand underline" href={source.careersUrl} target="_blank" rel="noreferrer">Careers page</a> : null}
+          {source.careersUrl ? <a className="link-brand" href={source.careersUrl} target="_blank" rel="noreferrer">Careers page</a> : null}
         </div>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" disabled={busy} onClick={() => act(async () => {

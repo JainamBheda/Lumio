@@ -4,13 +4,13 @@ import Link from "next/link";
 import { useState } from "react";
 import { ExternalLinkIcon, Loader2Icon, MailIcon, SendIcon } from "lucide-react";
 
+import { CompanyLogo } from "@/components/app/company-logo";
 import { AiChoice, StyleOptions } from "@/components/outreach/style-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import type { OutreachOptions } from "@/lib/career-api";
-import { monogram } from "@/lib/matches-api";
 import {
   cancelSend, closeDraft, confidenceText, failureText, fullText, livePreview, mailtoLink, markBounced, markDraftSent, progressText,
   removeDraft, retryDraft, rewriteDraft, rewriteLabel, saveDraftText, setRecipient, SOURCE_TEXT, statusLabel, STYLE_COPY, wordCount,
@@ -22,10 +22,10 @@ import { cn } from "@/lib/utils";
 export type Sender = { gmail: GmailState; from: string | null; send: (ids: string[]) => Promise<boolean> };
 
 const TONES: Record<ReturnType<typeof statusLabel>["tone"], string> = {
-  ready: "border-success/40 bg-success/10 text-success",
-  attention: "border-warning/40 bg-warning/10 text-warning",
+  ready: "border-pumpkin bg-pumpkin/15 text-foreground",
+  attention: "border-amber bg-amber/25 text-foreground",
   failed: "border-destructive/40 bg-destructive/10 text-destructive",
-  progress: "border-info/40 bg-info/10 text-info",
+  progress: "border-salmon bg-salmon/20 text-foreground",
   done: "border-border bg-muted/40 text-muted-foreground",
 };
 
@@ -49,9 +49,7 @@ export function EmailDraftCard({ draft, live, styles, options, pending, run, sen
   return (
     <article className="rounded-xl border bg-card p-4 shadow-xs sm:p-5" aria-labelledby={`draft-${draft.id}`} aria-busy={inProgress}>
       <div className="flex gap-3 sm:gap-4">
-        <div className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-secondary text-sm font-semibold text-secondary-foreground" aria-hidden="true">
-          {monogram(draft.company)}
-        </div>
+        <CompanyLogo company={draft.company} />
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <h2 id={`draft-${draft.id}`} className="font-semibold leading-snug">{draft.jobTitle} <span className="font-normal text-muted-foreground">· {draft.company}</span></h2>
@@ -281,7 +279,7 @@ function Editor({ draft, live, styles, options, pending, run, sender }: {
       </div>
       {changed && ready ? <p className="text-xs text-muted-foreground">Save your edits before sending, opening the email in your mail app or marking it sent.</p> : null}
       {confirmSend && canSend && draft.recipient ? (
-        <div className="space-y-2 rounded-lg border border-brand/40 bg-brand/5 p-3 text-sm" role="group" aria-label="Confirm sending">
+        <div className="space-y-2 rounded-lg border border-pumpkin bg-pumpkin/10 p-3 text-sm" role="group" aria-label="Confirm sending">
           <p>
             Send this email to <span className="font-medium break-all">{draft.recipient.email}</span>
             {sender?.from ? <> from <span className="font-medium break-all">{sender.from}</span></> : null}?

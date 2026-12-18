@@ -45,6 +45,9 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-info: var(--info);
+  --color-pumpkin: var(--pumpkin);
+  --color-amber: var(--amber);
+  --color-salmon: var(--salmon);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -68,91 +71,92 @@
   --sidebar-width: 16rem;
 
   /*
-   * Pentalamp palette: midnight navy, cream and ember, taken from the logo.
-   * Ember (--brand, --primary) is kept for things a person can click or that mark where they are, so the next
-   * action is always the brightest thing on the page. Status colors below are text-safe (4.5:1) on cream, on
-   * cards and on their own 10% tint.
+   * Pentalamp palette: black and white, with amber, pumpkin orange and salmon as the only accents.
+   * Pumpkin is the main action and where the person is; amber highlights; salmon is the soft third. Text on all three
+   * is black, never white. On light surfaces they are fills, lines and marks, not text colors: use `link-brand` for links.
    */
-  --brand: #c92f0a;
-  --brand-foreground: #ffffff;
-  --glow: #ffb52e;
-  --flame: linear-gradient(90deg, #d80f24, #ff5a1f 55%, #ffb52e);
-  --success: #0c6b41;
-  --warning: #8f5206;
-  --info: #1c5d9e;
+  --pumpkin: #ff7518;
+  --amber: #ffbf00;
+  --salmon: #fa8072;
+  --flame: linear-gradient(90deg, #fa8072, #ff7518 50%, #ffbf00);
+  --brand: #ff7518;
+  --brand-foreground: #0a0a0a;
+  --success: #171717;
+  --warning: #8a5a00;
+  --info: #525252;
 
   /* shadcn/ui tokens */
-  --background: #fbf6ec;
-  --foreground: #101a33;
+  --background: #ffffff;
+  --foreground: #0a0a0a;
   --card: #ffffff;
-  --card-foreground: #101a33;
+  --card-foreground: #0a0a0a;
   --popover: #ffffff;
-  --popover-foreground: #101a33;
-  --primary: #d3340d;
-  --primary-hover: #b02806;
-  --primary-foreground: #ffffff;
-  --secondary: #f0e8d8;
-  --secondary-foreground: #101a33;
-  --muted: #f4eddf;
-  --muted-foreground: #5b6274;
-  --accent: #fdeadd;
-  --accent-foreground: #7a2409;
-  --destructive: #b3123c;
-  --border: #e7dece;
-  --input: #d6cbb8;
-  --ring: #c92f0a;
-  --chart-1: #c92f0a;
-  --chart-2: #1c5d9e;
-  --chart-3: #0c6b41;
-  --chart-4: #8f5206;
-  --chart-5: #5b6274;
+  --popover-foreground: #0a0a0a;
+  --primary: #ff7518;
+  --primary-hover: #f26400;
+  --primary-foreground: #0a0a0a;
+  --secondary: #efefef;
+  --secondary-foreground: #0a0a0a;
+  --muted: #f5f5f5;
+  --muted-foreground: #5c5c5c;
+  --accent: #ffe8e4;
+  --accent-foreground: #0a0a0a;
+  --destructive: #c01530;
+  --border: #e5e5e5;
+  --input: #d4d4d4;
+  --ring: #0a0a0a;
+  --chart-1: #d95a00;
+  --chart-2: #737373;
+  --chart-3: #0a0a0a;
+  --chart-4: #ffbf00;
+  --chart-5: #fa8072;
   --radius: 0.75rem;
-  --sidebar: #0b1226;
-  --sidebar-foreground: #f7f1e5;
-  --sidebar-primary: #ff7a4a;
-  --sidebar-primary-foreground: #0b1226;
-  --sidebar-accent: #1d2745;
-  --sidebar-accent-foreground: #f7f1e5;
-  --sidebar-border: rgb(255 255 255 / 12%);
-  --sidebar-ring: #ff7a4a;
+  --sidebar: #0a0a0a;
+  --sidebar-foreground: #fafafa;
+  --sidebar-primary: #ff7518;
+  --sidebar-primary-foreground: #0a0a0a;
+  --sidebar-accent: #242424;
+  --sidebar-accent-foreground: #fafafa;
+  --sidebar-border: rgb(255 255 255 / 14%);
+  --sidebar-ring: #ff7518;
 }
 
 /*
- * Dark theme, and also any navy panel inside the light theme (the sidebar, hero and Get started): put `dark` on the
+ * Dark theme, and also any black panel inside the light theme (the sidebar, hero and Get started): put `dark` on the
  * panel and everything in it picks these up. Every token is a plain value, not var(--brand), so nesting works.
  */
 .dark {
   color-scheme: dark;
-  --brand: #ff7a4a;
-  --brand-foreground: #0b1226;
-  --success: #5ed6a0;
-  --warning: #f7bd5a;
-  --info: #86bdf5;
-  --background: #0b1226;
-  --foreground: #f7f1e5;
-  --card: #141d36;
-  --card-foreground: #f7f1e5;
-  --popover: #17213d;
-  --popover-foreground: #f7f1e5;
-  --primary: #ff7a4a;
-  --primary-hover: #ff936b;
-  --primary-foreground: #0b1226;
-  --secondary: #232e4f;
-  --secondary-foreground: #f7f1e5;
-  --muted: #1d2745;
-  --muted-foreground: #a9b1c6;
-  --accent: #2a2f4d;
-  --accent-foreground: #ffd9c8;
-  --destructive: #ff8aa3;
-  --border: rgb(255 255 255 / 12%);
-  --input: rgb(255 255 255 / 20%);
-  --ring: #ff7a4a;
-  --chart-1: #ff7a4a;
-  --chart-2: #86bdf5;
-  --chart-3: #5ed6a0;
-  --chart-4: #f7bd5a;
-  --chart-5: #a9b1c6;
-  --sidebar: #080e1f;
+  --brand: #ff7518;
+  --brand-foreground: #0a0a0a;
+  --success: #fafafa;
+  --warning: #ffcf4d;
+  --info: #b5b5b5;
+  --background: #0a0a0a;
+  --foreground: #fafafa;
+  --card: #171717;
+  --card-foreground: #fafafa;
+  --popover: #1c1c1c;
+  --popover-foreground: #fafafa;
+  --primary: #ff7518;
+  --primary-hover: #ff8f42;
+  --primary-foreground: #0a0a0a;
+  --secondary: #2e2e2e;
+  --secondary-foreground: #fafafa;
+  --muted: #262626;
+  --muted-foreground: #a8a8a8;
+  --accent: #3a2522;
+  --accent-foreground: #fafafa;
+  --destructive: #ff8fa0;
+  --border: rgb(255 255 255 / 14%);
+  --input: rgb(255 255 255 / 22%);
+  --ring: #ff7518;
+  --chart-1: #ff7518;
+  --chart-2: #8f8f8f;
+  --chart-3: #fafafa;
+  --chart-4: #ffbf00;
+  --chart-5: #fa8072;
+  --sidebar: #000000;
 }
 
 @layer base {
@@ -190,7 +194,7 @@
   }
 
   ::selection {
-    background: color-mix(in oklch, var(--brand) 24%, transparent);
+    background: color-mix(in oklab, var(--amber) 45%, transparent);
   }
 }
 
@@ -211,27 +215,43 @@
 
   &:hover,
   &:focus-within {
-    border-color: color-mix(in oklab, var(--brand) 45%, var(--border));
-    box-shadow: 0 10px 28px -16px rgb(16 26 51 / 45%);
+    border-color: var(--foreground);
+    box-shadow: 0 10px 28px -16px rgb(0 0 0 / 45%);
   }
 }
 
-/* The light behind the brand: ember glowing up through ribbed glass on midnight navy. Use with `dark`. */
+/* A text link: ink with a pumpkin line under it, highlighted in amber under the pointer. */
+@utility link-brand {
+  color: var(--foreground);
+  text-decoration: underline 2px var(--pumpkin);
+  text-underline-offset: 4px;
+  border-radius: 2px;
+  transition: background-color 120ms ease;
+
+  &:hover {
+    background-color: color-mix(in oklab, var(--amber) 38%, transparent);
+  }
+}
+
+/* The light behind the brand: salmon, pumpkin and amber glowing up through ribbed glass on black. Use with `dark`. */
 @utility ember {
   color: var(--foreground);
-  background-color: #0b1226;
+  background-color: #0a0a0a;
   background-image:
-    repeating-linear-gradient(90deg, rgb(0 0 0 / 26%) 0, transparent 1.1rem, rgb(255 255 255 / 5%) 2.2rem),
-    radial-gradient(42% 58% at 80% 106%, rgb(255 181 46 / 88%), transparent 72%),
-    radial-gradient(64% 74% at 62% 116%, rgb(228 44 14 / 86%), transparent 72%);
+    repeating-linear-gradient(90deg, rgb(0 0 0 / 30%) 0, transparent 1.1rem, rgb(255 255 255 / 4%) 2.2rem),
+    radial-gradient(36% 52% at 88% 108%, rgb(255 191 0 / 92%), transparent 72%),
+    radial-gradient(46% 62% at 66% 114%, rgb(255 117 24 / 92%), transparent 72%),
+    radial-gradient(40% 48% at 40% 116%, rgb(250 128 114 / 80%), transparent 72%);
 }
 
 /* The same light, turned down, for panels inside the workspace. */
 @utility ember-soft {
   color: var(--foreground);
   border: 1px solid var(--border);
-  background-color: #0b1226;
-  background-image: radial-gradient(38% 90% at 100% 0%, rgb(255 90 31 / 34%), transparent 70%);
+  background-color: #0a0a0a;
+  background-image:
+    radial-gradient(26% 80% at 100% 0%, rgb(255 191 0 / 42%), transparent 70%),
+    radial-gradient(44% 110% at 92% 0%, rgb(255 117 24 / 38%), transparent 72%);
   background-origin: border-box;
   background-repeat: no-repeat;
 }
@@ -311,7 +331,7 @@
     gap: .5rem;
     border: 1px solid rgb(255 255 255 / 18%);
     border-radius: 999px;
-    background: rgb(20 29 54 / 88%);
+    background: rgb(23 23 23 / 90%);
     padding: .5rem .85rem;
     font-size: .8125rem;
     font-weight: 550;
@@ -334,7 +354,7 @@
   }
 
   .lamp-glow {
-    filter: drop-shadow(0 0 2.5rem rgb(255 122 46 / 55%));
+    filter: drop-shadow(0 0 2.5rem rgb(255 117 24 / 50%));
   }
 
   /* The five panels of the logo, each cut from the same picture so the mark stays exact. */
@@ -359,7 +379,7 @@
   .lamp-unlit {
     position: absolute;
     inset: 0;
-    background: #2c3866;
+    background: #3d3d3d;
     mask: url("/brand/panels-640.webp") center / 100% 100% no-repeat;
   }
 

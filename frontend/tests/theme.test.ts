@@ -37,14 +37,27 @@ for (const [name, selector] of [["light", ":root"], ["dark", ".dark"]] as const)
       assert.ok(ratio >= 4.5, `--${text} on ${where} is ${ratio.toFixed(2)}:1, below 4.5:1`);
     };
     for (const surface of ["background", "card", "popover"]) {
-      for (const text of ["foreground", "muted-foreground", "brand", "success", "warning", "info", "destructive"]) {
+      for (const text of ["foreground", "muted-foreground", "success", "warning", "info", "destructive"]) {
         check(text, channels(color[surface]), `--${surface}`);
       }
     }
     check("muted-foreground", channels(color.muted), "--muted");
+    // Pumpkin is bright enough for text only on black.
+    if (name === "dark") check("brand", channels(color.card), "--card");
     for (const pair of ["primary", "brand", "secondary", "accent"]) check(`${pair}-foreground`, channels(color[pair]), `--${pair}`);
     check("primary-foreground", channels(color["primary-hover"]), "--primary-hover");
     // Status labels sit on a 10% tint of their own color.
     for (const status of ["success", "warning", "info", "destructive"]) check(status, tint(color[status], color.card, 0.1), "its own tint");
   });
 }
+
+test("black text is readable on every accent, and labels on their tints in both themes", () => {
+  const accents = tokens(":root");
+  for (const accent of ["pumpkin", "amber", "salmon"]) {
+    assert.ok(contrast(channels("#0a0a0a"), channels(accents[accent])) >= 4.5, accent);
+    for (const selector of [":root", ".dark"]) {
+      const color = tokens(selector);
+      assert.ok(contrast(channels(color.foreground), tint(accents[accent], color.card, 0.3)) >= 4.5, `${accent} tint in ${selector}`);
+    }
+  }
+});

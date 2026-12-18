@@ -52,7 +52,7 @@ export default function DashboardPage() {
       {failed ? <ErrorState title="Summary unavailable" description={failed.error} /> : null}
 
       {step ? (
-        <Card className="dark ember-soft ring-0">
+        <Card className="dark ember-soft bg-background ring-0">
           <CardHeader><CardTitle className="text-lg font-semibold">{step.title}</CardTitle><CardDescription>{step.text}</CardDescription></CardHeader>
           <CardContent><Button asChild><Link href={step.href}>{step.label}<ArrowRightIcon aria-hidden="true" /></Link></Button></CardContent>
         </Card>
@@ -93,8 +93,8 @@ export default function DashboardPage() {
           <ul className="divide-y rounded-xl border bg-card">
             {matches.data.items.map((job) => (
               <li key={job.id} className="group relative space-y-1 p-4 pr-12 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-muted/50">
-                <Link className="font-medium underline-offset-4 after:absolute after:inset-0 group-hover:text-brand hover:underline" href={`/jobs/${job.id}`}>{job.title}</Link>
-                <ArrowRightIcon aria-hidden="true" className="absolute top-1/2 right-4 size-4 -translate-y-1/2 text-muted-foreground transition group-hover:text-brand motion-safe:group-hover:translate-x-1" />
+                <Link className="font-medium decoration-pumpkin decoration-2 underline-offset-4 after:absolute after:inset-0 group-hover:underline" href={`/jobs/${job.id}`}>{job.title}</Link>
+                <ArrowRightIcon aria-hidden="true" className="absolute top-1/2 right-4 size-4 -translate-y-1/2 text-muted-foreground transition group-hover:text-foreground motion-safe:group-hover:translate-x-1" />
                 <p className="text-sm text-muted-foreground">{job.company}{job.location ? ` · ${job.location}` : ""}</p>
                 <p className="text-sm">{eligibilityLabel(job.eligibility)} · {scoreLabel(job.score)}</p>
                 <p className="text-xs text-muted-foreground">{freshness(job).label}</p>

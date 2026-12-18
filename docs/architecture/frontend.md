@@ -31,12 +31,14 @@ phones, and from 768px wide a brand panel on the left with the form on the right
 ## Brand and colors
 
 The product name people see is Pentalamp; Lumio stays the internal name in code, packages and API identifiers. The
-palette is midnight navy, cream and ember, taken from the logo, and lives only in `app/globals.css`:
+palette is black and white with three accents, amber, pumpkin orange and salmon, and lives only in `app/globals.css`:
 
-- Ember (`--primary`, `--brand`) marks what can be clicked or where the person is. Use one solid ember button per card or
-  panel, for its main action, and `outline` or `ghost` for the rest. Don't use ember for decoration.
-- Status uses `success`, `info`, `warning` and `destructive`, never raw Tailwind colors.
-- Add the `dark` class to a panel to make it navy inside the light theme (the sidebar, Get started, the landing page
+- Pumpkin (`--primary`, `--brand`) is the main action and where the person is. Use one solid pumpkin button per card or
+  panel, and `outline` or `ghost` for the rest. Amber highlights and marks what needs attention; salmon is the soft third.
+- Text on an accent is black, never white. On light surfaces accents are fills, lines and marks, not text colors; links
+  use `link-brand` (ink with a pumpkin underline).
+- Red (`destructive`) is kept for errors and deleting. Don't use raw Tailwind colors or add other hues.
+- Add the `dark` class to a panel to make it black inside the light theme (the sidebar, Get started, the landing page
   hero). `ember` and `ember-soft` add the glow behind the brand, `lift` the hover state for cards that lead somewhere.
 - `components/common/brand-mark.tsx` is the logo. `tests/theme.test.ts` fails when a color drops below 4.5:1 contrast.
 

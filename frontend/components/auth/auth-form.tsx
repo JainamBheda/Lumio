@@ -343,11 +343,11 @@ export function AuthForm({
 
           {variant === "login" ? (
             <p className="text-center text-sm text-muted-foreground">
-              New to Pentalamp? <Link href="/register" className="font-semibold text-brand hover:underline">Create an account</Link>
+              New to Pentalamp? <Link href="/register" className="font-semibold link-brand">Create an account</Link>
             </p>
           ) : variant === "register" ? (
             <p className="text-center text-sm text-muted-foreground">
-              Already have an account? <Link href="/login" className="font-semibold text-brand hover:underline">Sign in</Link>
+              Already have an account? <Link href="/login" className="font-semibold link-brand">Sign in</Link>
             </p>
           ) : (
             <div className="flex flex-wrap justify-center gap-x-4 gap-y-2 text-sm text-muted-foreground">

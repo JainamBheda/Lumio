@@ -14,15 +14,15 @@ import { outreachHref, type EmailOffer } from "@/lib/outreach-api";
 import { cn } from "@/lib/utils";
 
 const SCORE_STYLES: Record<string, string> = {
-  STRONG: "text-success",
-  GOOD: "text-info",
-  FAIR: "text-warning",
+  STRONG: "text-pumpkin",
+  GOOD: "text-amber",
+  FAIR: "text-salmon",
   NONE: "text-muted-foreground",
 };
 const DOTS: Record<Tone, string> = {
-  good: "bg-success",
-  partial: "bg-warning",
-  weak: "bg-destructive",
+  good: "bg-pumpkin",
+  partial: "bg-amber",
+  weak: "bg-salmon",
   unknown: "bg-muted-foreground/40",
 };
 
@@ -31,10 +31,10 @@ const RING = 2 * Math.PI * 20;
 /** The fit estimate as a ring that fills with the score, its number inside and its label below. */
 function ScoreRing({ score, label }: { score: number | null; label: Card["label"] }) {
   return (
-    <div className={cn("flex w-20 shrink-0 flex-col items-center gap-1 text-center sm:w-24", SCORE_STYLES[label ?? "NONE"])}>
+    <div className="flex w-20 shrink-0 flex-col items-center gap-1 text-center sm:w-24">
       <div className="relative size-14">
-        <svg viewBox="0 0 48 48" className="size-full -rotate-90" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="4">
-          <circle cx="24" cy="24" r="20" className="opacity-15" />
+        <svg viewBox="0 0 48 48" className={cn("size-full -rotate-90", SCORE_STYLES[label ?? "NONE"])} aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="5">
+          <circle cx="24" cy="24" r="20" className="stroke-foreground/10" />
           {score ? <circle cx="24" cy="24" r="20" strokeLinecap="round" strokeDasharray={RING} strokeDashoffset={RING * (1 - score / 100)} /> : null}
         </svg>
         <span className="absolute inset-0 flex items-center justify-center text-sm font-semibold tabular-nums">{score === null ? "–" : `${score}%`}</span>
@@ -68,7 +68,7 @@ export function MatchCard({ card, email, onAutoApply, onChange, pending }: {
         <CompanyLogo company={card.company} companyId={card.companyId} hasLogo={card.companyLogo} />
         <div className="min-w-0 flex-1 space-y-1">
           <h2 id={`match-${card.id}`} className="font-semibold leading-snug">
-            <Link className="underline-offset-4 hover:text-brand hover:underline" href={`/jobs/${card.id}`}>{card.title}</Link>
+            <Link className="decoration-pumpkin decoration-2 underline-offset-4 hover:underline" href={`/jobs/${card.id}`}>{card.title}</Link>
           </h2>
           <p className="text-sm">{card.company}</p>
           <p className="text-xs text-muted-foreground">{[metaLine(card), posted].filter(Boolean).join(" · ")}</p>
@@ -86,7 +86,7 @@ export function MatchCard({ card, email, onAutoApply, onChange, pending }: {
         <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Skills the listing names">
           {chips.shown.map((chip) => (
             <li key={chip.name} className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs",
-              chip.held ? "border-success/30 bg-success/10" : "text-muted-foreground")}>
+              chip.held ? "border-amber bg-amber/20" : "border-dashed text-muted-foreground")}>
               {chip.held ? <CheckIcon className="size-3" aria-hidden="true" /> : null}
               {chip.name}<span className="sr-only">{chip.held ? " (on your CV)" : " (not on your CV)"}</span>
             </li>
@@ -96,7 +96,7 @@ export function MatchCard({ card, email, onAutoApply, onChange, pending }: {
       ) : null}
 
       {notEligible && card.explanation ? (
-        <p className="mt-3 rounded-md bg-warning/10 px-3 py-2 text-xs text-warning">
+        <p className="mt-3 rounded-md bg-amber/20 px-3 py-2 text-xs">
           {eligibilityLabel(card.eligibility)}: {card.explanation}
         </p>
       ) : null}
@@ -118,7 +118,7 @@ export function MatchCard({ card, email, onAutoApply, onChange, pending }: {
           <Button size="sm" variant={card.saved ? "secondary" : "outline"} disabled={pending || (card.status !== "ACTIVE" && !card.saved)}
             onClick={() => onChange(card.saved ? "unsave" : "save")} aria-pressed={card.saved}
             aria-label={`${card.saved ? "Remove saved" : "Save"} ${card.title}`}>
-            <BookmarkIcon aria-hidden="true" className={card.saved ? "animate-pop fill-brand text-brand" : undefined} />{card.saved ? "Saved" : "Save"}
+            <BookmarkIcon aria-hidden="true" className={card.saved ? "animate-pop fill-primary text-primary" : undefined} />{card.saved ? "Saved" : "Save"}
           </Button>
           {email?.kind === "OPEN" ? (
             <Button size="sm" variant="outline" asChild>

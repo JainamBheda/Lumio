@@ -178,7 +178,7 @@ function ContactRow({ contact }: { contact: ContactView }) {
         {contact.fromThisListing ? " · in this listing" : ""}
       </p>
       {contact.evidence ? <p className="italic text-muted-foreground">“{contact.evidence}”</p> : null}
-      <a className="inline-flex items-center gap-1 text-brand underline" href={contact.sourceUrl} target="_blank" rel="noreferrer">
+      <a className="inline-flex items-center gap-1 link-brand" href={contact.sourceUrl} target="_blank" rel="noreferrer">
         Where it was published <ExternalLinkIcon className="size-3" aria-hidden="true" />
       </a>
     </div>

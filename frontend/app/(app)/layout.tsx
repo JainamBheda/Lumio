@@ -10,7 +10,7 @@ import { LoadingPanel } from "@/components/common/loading-panel";
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (
     <Suspense fallback={<LoadingPanel />}>
-      <div className="flex min-h-dvh bg-muted/20">
+      <div className="flex min-h-dvh bg-muted/60 dark:bg-background">
         <AppSidebar />
         <div className="flex min-w-0 flex-1 flex-col">
           <AppTopbar />

@@ -137,11 +137,11 @@ export function CandidateProfileOnboarding() {
             <span className="text-sm text-muted-foreground">Step {step + 1} of {ONBOARDING_STEPS.length}</span>
           </div>
           <div className="space-y-2" aria-label={`Profile ${progress}% complete`}>
-            <div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${progress}%` }} /></div>
+            <div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-(image:--flame) transition-all" style={{ width: `${progress}%` }} /></div>
             <p className="text-xs text-muted-foreground">Profile completeness: {progress}%</p>
           </div>
           <ol className="grid grid-cols-3 gap-2" aria-label="Onboarding steps">
-            {ONBOARDING_STEPS.map((item, index) => <li key={item.title} aria-current={step === index ? "step" : undefined} className={`rounded-lg border px-3 py-2 text-xs ${step === index ? "border-primary bg-primary/5 font-medium" : "text-muted-foreground"}`}>{index + 1}. {item.title}</li>)}
+            {ONBOARDING_STEPS.map((item, index) => <li key={item.title} aria-current={step === index ? "step" : undefined} className={`rounded-lg border px-3 py-2 text-xs ${step === index ? "border-foreground bg-amber/25 font-medium" : "text-muted-foreground"}`}>{index + 1}. {item.title}</li>)}
           </ol>
         </CardHeader>
         <CardContent className="space-y-5">
