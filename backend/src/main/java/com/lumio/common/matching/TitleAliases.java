@@ -30,6 +30,10 @@ public final class TitleAliases {
 
 	/** Phrases rewritten to one spelling before comparing, in order. */
 	private static final List<Map.Entry<Pattern, String>> PHRASES = List.of(
+			// Titles typed as one word: "SoftwareEngineer", "datascientist".
+			rule("\\bsoftware(?=(?:engineer|develop|dev\\b|test))", "software "),
+			rule("\\b(\\p{L}{2,}?)(engineer|developer|programmer|analyst|designer|scientist|tester)(s?)\\b", "$1 $2$3"),
+			rule("\\bs/w\\b|\\bsf?w\\b", " software "),
 			rule("\\bfull[\\s-]*stack\\b", " fullstack "),
 			rule("\\bfront[\\s-]*end\\b", " frontend "),
 			rule("\\bback[\\s-]*end\\b", " backend "),
@@ -58,6 +62,10 @@ public final class TitleAliases {
 			"mid", "i", "ii", "iii", "iv", "1", "2", "3", "4", "and", "of", "the", "for", "in", "at", "with", "a", "an",
 			"to", "remote", "hybrid", "onsite", "india", "contract", "full", "time", "part", "role", "position",
 			"opening", "urgent", "hiring", "immediate", "joiner", "joiners", "new", "team", "w", "m", "f", "x");
+
+	/** Role words a candidate's own title is corrected to when it is one slip away, such as "enginer". */
+	private static final List<String> SPELLINGS = List.of("software", "engineer", "developer", "programmer", "analyst",
+			"scientist", "designer", "backend", "frontend", "fullstack", "android", "marketing", "accountant", "recruiter");
 
 	/** Words almost every title has; they count only when a target has nothing more specific. */
 	private static final Set<String> GENERIC = Set.of("engineer", "specialist", "consultant", "executive",
@@ -94,6 +102,39 @@ public final class TitleAliases {
 		return words;
 	}
 
+	/**
+	 * A title as the candidate typed it, with slips in common role words corrected. Only for candidates' titles:
+	 * a listing is compared exactly as the employer wrote it.
+	 */
+	static String corrected(String target) {
+		StringBuilder text = new StringBuilder();
+		for (String word : target.strip().split("\\s+")) {
+			String lower = word.toLowerCase(Locale.ROOT);
+			String fixed = lower.length() < 6 || STEMS.containsKey(lower) || SPELLINGS.contains(lower) ? word
+					: SPELLINGS.stream().filter(known -> oneSlip(lower, known)).findFirst().orElse(word);
+			text.append(text.isEmpty() ? "" : " ").append(fixed);
+		}
+		return text.toString();
+	}
+
+	/** Whether two different words are one added, missing, wrong or swapped letter apart. */
+	private static boolean oneSlip(String a, String b) {
+		int start = 0;
+		int shorter = Math.min(a.length(), b.length());
+		while (start < shorter && a.charAt(start) == b.charAt(start)) start++;
+		int end = 0;
+		while (end < shorter - start && a.charAt(a.length() - 1 - end) == b.charAt(b.length() - 1 - end)) end++;
+		String left = a.substring(start, a.length() - end);
+		String right = b.substring(start, b.length() - end);
+		return Math.max(left.length(), right.length()) == 1
+				|| left.length() == 2 && right.length() == 2 && left.charAt(0) == right.charAt(1) && left.charAt(1) == right.charAt(0);
+	}
+
+	/** Whether a title a candidate typed names a kind of work Lumio can look for. */
+	public static boolean recognised(String target) {
+		return target != null && family(corrected(target)) != null;
+	}
+
 	/** The kind of work a title describes, or null when the title doesn't say. */
 	public static Family family(String title) {
 		Set<String> w = words(title);
@@ -101,10 +142,16 @@ public final class TitleAliases {
 		// Words that name the role outrank the technologies a title happens to list.
 		if (any(w, "fullstack", "mern", "mean")) return Family.FULL_STACK;
 		if (any(w, "android", "ios", "mobile", "flutter", "reactnative")) return Family.MOBILE;
-		if (w.contains("frontend")) return Family.FRONTEND;
-		if (w.contains("backend")) return Family.BACKEND;
+		// Loan collection teams call their early and late stages "frontend" and "backend".
+		boolean collections = any(w, "collection", "collections");
+		if (w.contains("frontend") && !collections) return Family.FRONTEND;
+		if (w.contains("backend") && !collections) return Family.BACKEND;
 		if (w.contains("qa") || w.contains("automation") && w.contains("test")) return Family.QA;
-		if (any(w, "devops", "cloud", "infrastructure", "platform") && !w.contains("data")) return Family.DEVOPS;
+		// An analyst or manager of a platform does not run it.
+		if (w.contains("devops") || any(w, "cloud", "infrastructure", "platform")
+				&& !any(w, "data", "analyst", "manager", "director")) {
+			return Family.DEVOPS;
+		}
 		if (any(w, "security", "penetration", "soc")) return Family.SECURITY;
 		if (any(w, "embedded", "firmware", "vlsi", "fpga")) return Family.EMBEDDED;
 		if (any(w, "ml", "scientist", "nlp", "vision", "deep")) return Family.DATA_SCIENCE;
@@ -123,7 +170,7 @@ public final class TitleAliases {
 			}
 			if (any(w, "marketing", "seo", "sem", "content", "growth", "brand", "social")) return Family.MARKETING;
 			if (any(w, "operations", "logistics", "supply")) return Family.OPERATIONS;
-			if (any(w, "support", "customer")) return Family.SUPPORT;
+			if (w.contains("support") || w.contains("customer") && !w.contains("analyst")) return Family.SUPPORT;
 		}
 		if (any(w, "analyst", "analytics", "bi", "mis")) return Family.DATA_ANALYST;
 		if (any(w, "design", "designer")) return Family.DESIGN;
@@ -152,13 +199,14 @@ public final class TitleAliases {
 		boolean anyComparable = false;
 		boolean allUnrelated = true;
 		for (String target : targets) {
-			Set<String> wanted = new LinkedHashSet<>(words(target));
+			String wish = corrected(target);
+			Set<String> wanted = new LinkedHashSet<>(words(wish));
 			if (wanted.isEmpty()) continue;
 			String role = role(wanted);
 			if (!GENERIC.containsAll(wanted)) wanted.removeAll(GENERIC);
 			anyComparable = true;
 			double coverage = (double) wanted.stream().filter(titleWords::contains).count() / wanted.size();
-			Family targetFamily = family(target);
+			Family targetFamily = family(wish);
 			double familyScore = 0;
 			if (titleFamily != null && targetFamily != null) {
 				if (titleFamily == targetFamily) familyScore = 0.8;

@@ -100,7 +100,10 @@ class MatchPrecomputeIT {
 
 	@Test
 	void cursorsPageThroughEveryMatchOnceInEitherOrder() {
-		for (int i = 0; i < 7; i++) publicJob("Java Developer " + i, "Pune", "Java and SQL required. Role " + i + ".");
+		// Named, not numbered: "Java Developer 3" would be read as a level and left out of the fresher default.
+		for (String product : List.of("Payments", "Search", "Billing", "Maps", "Orders", "Chat", "Video")) {
+			publicJob("Java Developer - " + product, "Pune", "Java and SQL required for " + product + ".");
+		}
 
 		for (String sort : List.of("BEST", "RECENT")) {
 			List<UUID> seen = new ArrayList<>();
@@ -255,6 +258,27 @@ class MatchPrecomputeIT {
 		assertThat(postings.topMatches(id(owner), 2)).extracting(JobPostingFacts.Match::jobId)
 				.containsExactlyInAnyOrder(unstated, junior);
 		assertThat(postings.topMatches(id(owner), 10)).hasSize(4);
+	}
+
+	@Test
+	void aTitleTypedAsOneWordStillFindsItsJobsAndAnUnknownOneIsNamed() {
+		UUID software = publicJob("Software Engineer", "Pune", "Java and SQL required.");
+		UUID analyst = publicJob("Business Analyst - Customer Platform", "Pune", "Java and SQL required.");
+		String joined = candidate("SoftwareEngineer");
+		String unknown = candidate("xyzzy");
+
+		MatchPage page = list(joined, "MATCHES", "BEST", null, 20);
+		assertThat(ids(page)).containsExactly(software);
+		assertThat(page.status().unknownTitles()).isEmpty();
+
+		MatchPage none = list(unknown, "MATCHES", "BEST", null, 20);
+		assertThat(none.items()).isEmpty();
+		assertThat(none.status().unknownTitles()).containsExactly("xyzzy");
+
+		// Search shows every listing, the kind of work asked for first.
+		var all = jobs.search(joined, new CandidateJobsService.SearchRequest(null, null, null, null, null, null, null, null,
+				null, "BEST_MATCH", 0, 20));
+		assertThat(all.items()).extracting(card -> card.id()).containsExactly(software, analyst);
 	}
 
 	@Test
