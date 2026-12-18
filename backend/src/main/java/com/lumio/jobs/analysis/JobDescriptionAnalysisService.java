@@ -30,7 +30,15 @@ import com.lumio.common.skills.SkillCatalog;
 @Service
 public class JobDescriptionAnalysisService {
 
-	public static final String VERSION = "job-analysis-v4";
+	public static final String VERSION = "job-analysis-v5";
+
+	/** Titles that lead people or a function; not the person such a leader is assisted by, or their office. */
+	private static final Pattern LEADERSHIP = Pattern.compile(
+			"(?i)(?<!\\bto )(?<!\\bto the )\\b(team leader|head|director|chief|vice president|[ase]?vp)\\b(?!['’]s|\\s+office)");
+
+	/** "Lead" as a sales lead and "staff" as in staff nurse name the work, not a level. */
+	private static final Pattern NOT_A_LEVEL = Pattern.compile(
+			"(?i)\\b(?:lead\\s+(?:gen|generation|generator|conversion|qualification|nurturing|management)|staff\\s+(?:nurse|accountant))\\b");
 
 	private static final int MAX_CHARACTERS = 100_000;
 	private static final int CACHE_ENTRIES = 5_000;
@@ -130,8 +138,7 @@ public class JobDescriptionAnalysisService {
 				: null;
 		String roleFamily = firstWord(title, List.of("software", "data", "quality assurance", "qa", "cloud", "product",
 				"finance", "marketing", "operations", "design"));
-		String seniority = firstWord(title, List.of("intern", "internship", "trainee", "fresher", "graduate",
-				"entry level", "entry-level", "junior", "senior", "staff", "lead", "principal", "manager"));
+		String seniority = seniority(title);
 		return new Analysis(VERSION,
 				roleFamily == null ? null : new Fact(roleFamily, title, 0.7),
 				seniority == null ? null : new Fact(seniority, title, 0.7),
@@ -295,6 +302,16 @@ public class JobDescriptionAnalysisService {
 		return skills.values().stream().filter(skill -> skill.importance() == importance)
 				.map(skill -> new Fact(skill.name(), skill.evidence(), importance == Importance.MENTIONED ? 0.65 : 0.85))
 				.toList();
+	}
+
+	/** The level word of a title, if it has one. "Manager" comes last: it says the least about level. */
+	private static String seniority(String fullTitle) {
+		String title = NOT_A_LEVEL.matcher(fullTitle).replaceAll(" ");
+		String word = firstWord(title, List.of("intern", "internship", "trainee", "fresher", "graduate", "entry level",
+				"entry-level", "junior", "senior", "staff", "lead", "principal"));
+		if (word != null) return word;
+		Matcher leadership = LEADERSHIP.matcher(title);
+		return leadership.find() ? leadership.group().toLowerCase(Locale.ROOT) : firstWord(title, List.of("manager"));
 	}
 
 	private static String firstWord(String title, List<String> candidates) {

@@ -19,10 +19,10 @@ import {
   appliedJobs, batchSummary, draftedEmail, emailOffer, getDraftedJobs, outreachHref, queueDrafts, type DraftedJob,
 } from "@/lib/outreach-api";
 import {
-  activeFilters, appendPage, applyChange, EMPTY_FILTERS, getMatches, getTopMatches, hideMatch, refreshMatches, tabFromParam,
-  tabParam, TOP_MATCHES, topMatchesToApply, unhideMatch,
-  type MatchCard as Card, type MatchChange, type MatchCounts, type MatchFilters as Filters, type MatchSort, type MatchStatus,
-  type MatchTab,
+  activeFilters, appendPage, applyChange, clearedFilters, EMPTY_FILTERS, getMatches, getTopMatches, hideMatch, levelNotice,
+  refreshMatches, tabFromParam, tabParam, TOP_MATCHES, topMatchesToApply, unhideMatch,
+  type LevelChoice, type MatchCard as Card, type MatchChange, type MatchCounts, type MatchFilters as Filters, type MatchSort,
+  type MatchStatus, type MatchTab,
 } from "@/lib/matches-api";
 import { cn } from "@/lib/utils";
 
@@ -242,7 +242,10 @@ export function ApplyJobs() {
 
   const filtered = activeFilters(query) > 0;
   const emailOnly = query.email === "WITH_EMAIL" && activeFilters(query) === 1;
-  const clearFilters = () => { setFilters(EMPTY_FILTERS); setQuery(EMPTY_FILTERS); };
+  const apply = (next: Filters) => { setFilters(next); setQuery(next); };
+  const clearFilters = () => apply(clearedFilters(filters));
+  const showLevel = (level: LevelChoice) => apply({ ...filters, level });
+  const notice = levelNotice(tab, query.level, status);
 
   return (
     <div className="space-y-5">
@@ -266,8 +269,15 @@ export function ApplyJobs() {
         ))}
       </div>
 
-      <MatchFilters filters={filters} sort={sort} showSort={tab === "MATCHES"} onChange={setFilters} onSort={setSort}
+      <MatchFilters tab={tab} status={status} filters={filters} sort={sort} onChange={setFilters} onSort={setSort}
         onClear={clearFilters} />
+
+      {notice && items.length > 0 ? (
+        <p className="text-sm text-muted-foreground">
+          {notice.text}{" "}
+          <Button type="button" variant="link" className="h-auto p-0" onClick={() => showLevel(notice.level)}>{notice.action}</Button>
+        </p>
+      ) : null}
 
       {tab === "MATCHES" && items.length > 0 ? (
         <p className="text-xs text-muted-foreground">
@@ -290,7 +300,8 @@ export function ApplyJobs() {
           <MatchCardSkeleton /><MatchCardSkeleton /><MatchCardSkeleton />
         </div>
       ) : !error && items.length === 0 ? (
-        <Empty tab={tab} status={status} filtered={filtered} emailOnly={emailOnly} onClear={clearFilters} />
+        <Empty tab={tab} status={status} filtered={filtered} emailOnly={emailOnly} onClear={clearFilters}
+          aboveLevel={query.level === "" && tab === "MATCHES" ? status?.aboveLevel ?? 0 : 0} onEveryLevel={() => showLevel("ANY")} />
       ) : (
         <div className="space-y-3">
           {items.map((card) => (
@@ -330,9 +341,18 @@ function PickerNote({ picking }: { picking: Picking }) {
   );
 }
 
-function Empty({ tab, status, filtered, emailOnly, onClear }: {
-  tab: MatchTab; status: MatchStatus | null; filtered: boolean; emailOnly: boolean; onClear: () => void;
+function Empty({ tab, status, filtered, emailOnly, aboveLevel, onClear, onEveryLevel }: {
+  tab: MatchTab; status: MatchStatus | null; filtered: boolean; emailOnly: boolean; aboveLevel: number;
+  onClear: () => void; onEveryLevel: () => void;
 }) {
+  if (aboveLevel > 0) {
+    return <EmptyState title={filtered ? "No fresher-friendly roles match these filters" : "No fresher-friendly matches yet"}
+      description={`${plural(aboveLevel, "match is", "matches are")} for people with more experience. Lumio checks new listings after every sync.`}
+      action={<>
+        <Button variant="outline" onClick={onEveryLevel}>Show every level</Button>
+        {filtered ? <Button variant="ghost" onClick={onClear}>Clear filters</Button> : null}
+      </>} />;
+  }
   if (emailOnly) {
     return <EmptyState title="No jobs with a hiring email yet"
       description="Lumio looks for hiring addresses employers publish, for your best matches, in the background. Check back soon, or clear the filter to see every job."

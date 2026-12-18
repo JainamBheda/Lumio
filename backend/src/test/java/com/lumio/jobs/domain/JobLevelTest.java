@@ -15,6 +15,13 @@ class JobLevelTest {
 	}
 
 	@Test
+	void rolesThatLeadPeopleOrAFunctionAreSenior() {
+		for (String word : new String[] {"head", "director", "chief", "vice president", "vp", "avp", "team leader"}) {
+			assertThat(JobLevel.of(word, "FULL_TIME", null)).as(word).isEqualTo(JobLevel.SENIOR);
+		}
+	}
+
+	@Test
 	void internshipsAreInternRolesWhateverTheTitle() {
 		assertThat(JobLevel.of(null, "INTERNSHIP", null)).isEqualTo(JobLevel.INTERN);
 	}

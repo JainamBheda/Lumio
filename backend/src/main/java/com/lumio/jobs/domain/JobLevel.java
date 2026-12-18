@@ -18,7 +18,8 @@ public enum JobLevel {
 				case "fresher", "graduate", "entry level", "entry-level" -> { return ENTRY; }
 				case "junior" -> { return JUNIOR; }
 				// "Manager" alone is not a level: Associate Product Manager is an entry role.
-				case "senior", "staff", "lead", "principal" -> { return SENIOR; }
+				case "senior", "staff", "lead", "principal", "team leader", "head", "director", "chief", "vice president",
+						"vp", "avp", "svp", "evp" -> { return SENIOR; }
 				default -> { }
 			}
 		}

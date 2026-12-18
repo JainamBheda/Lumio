@@ -39,11 +39,28 @@ public class JobMatchRepository {
 
 	public record Row(UUID jobId, int score, String label, String eligibility, String summary, String scoreVersion) { }
 
-	/** Null members do not filter; {@code withEmail} keeps only listings whose employer has an address to write to. */
+	/** The {@link Filter#level()} that keeps {@link #FRESHER_FRIENDLY} listings. */
+	public static final String FRESHER = "FRESHER";
+
+	/**
+	 * Listings pitched at students and freshers: not a mid or senior role, and asking for at most a year. What a
+	 * listing doesn't say never counts against it, and one the candidate added privately always stays.
+	 */
+	public static final String FRESHER_FRIENDLY = "(j.owner_user_id IS NOT NULL OR ((j.seniority IS NULL OR "
+			+ "j.seniority NOT IN ('MID', 'SENIOR')) AND (j.min_experience_years IS NULL OR j.min_experience_years <= 1)))";
+
+	/**
+	 * Null members do not filter; {@code withEmail} keeps only listings whose employer has an address to write to.
+	 * {@code level} is a job level or {@link #FRESHER}.
+	 */
 	public record Filter(String role, String roleFamily, String location, String workMode, Instant postedAfter,
 			String level, boolean withEmail) {
 
 		public static final Filter NONE = new Filter(null, null, null, null, null, null, false);
+
+		public Filter withLevel(String other) {
+			return new Filter(role, roleFamily, location, workMode, postedAfter, other, withEmail);
+		}
 	}
 
 	/**
@@ -63,7 +80,7 @@ public class JobMatchRepository {
 	public record Listed(UUID id, String title, UUID companyId, String location, String workMode, String employmentType,
 			String level, Instant postedAt, String status, UUID sourceId, String applyUrl, String sourceUrl,
 			Instant lastVerifiedAt, Integer score, String label, String eligibility, String summary, String analysis,
-			String description, boolean saved, Instant listedAt, boolean hasContact) { }
+			String description, boolean saved, Instant listedAt, boolean hasContact, boolean fresherFriendly) { }
 
 	/** Holds the candidate's refresh lock until the transaction ends, so refreshes of one candidate never overlap. */
 	public void lock(UUID user) {
@@ -167,13 +184,14 @@ public class JobMatchRepository {
 			case MATCHES -> {
 				sql.append(", m.score, m.label, m.eligibility, m.summary::text, NULL, '', "
 						+ "EXISTS (SELECT 1 FROM saved_jobs s WHERE s.user_id = m.user_id AND s.job_id = j.id), NULL, ")
-						.append(HAS_CONTACT).append(' ');
+						.append(HAS_CONTACT).append(", ").append(FRESHER_FRIENDLY).append(' ');
 				arguments.add(user);
 				sql.append(matchesFrom(user, arguments));
 			}
 			case SAVED, HIDDEN -> {
 				sql.append(", NULL, NULL, NULL, NULL, j.analysis::text, ").append(text).append(", ")
-						.append(tab == Tab.SAVED ? "true" : "false").append(", l.created_at, ").append(HAS_CONTACT).append(' ');
+						.append(tab == Tab.SAVED ? "true" : "false").append(", l.created_at, ").append(HAS_CONTACT)
+						.append(", ").append(FRESHER_FRIENDLY).append(' ');
 				arguments.add(user);
 				sql.append(listFrom(user, tab, arguments));
 			}
@@ -207,7 +225,8 @@ public class JobMatchRepository {
 				rs.getObject(3, UUID.class), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7),
 				instant(rs, 8), rs.getString(9), rs.getObject(10, UUID.class), rs.getString(11), rs.getString(12),
 				instant(rs, 13), (Integer) rs.getObject(14), rs.getString(15), rs.getString(16), rs.getString(17),
-				rs.getString(18), rs.getString(19), rs.getBoolean(20), instant(rs, 21), rs.getBoolean(22)), arguments.toArray());
+				rs.getString(18), rs.getString(19), rs.getBoolean(20), instant(rs, 21), rs.getBoolean(22),
+				rs.getBoolean(23)), arguments.toArray());
 	}
 
 	public long count(UUID user, Tab tab, Filter filter) {
@@ -293,7 +312,10 @@ public class JobMatchRepository {
 			sql.append(" AND coalesce(j.published_at, j.first_seen_at) >= ?");
 			arguments.add(Timestamp.from(filter.postedAfter()));
 		}
-		if (filter.level() != null) {
+		if (FRESHER.equals(filter.level())) {
+			sql.append(" AND ").append(FRESHER_FRIENDLY);
+		}
+		else if (filter.level() != null) {
 			sql.append(" AND j.seniority = ?");
 			arguments.add(filter.level());
 		}

@@ -2,7 +2,9 @@
 
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { activeFilters, LEVEL_OPTIONS, type MatchFilters as Filters, type MatchSort } from "@/lib/matches-api";
+import {
+  activeFilters, levelOptions, selectedLevel, type MatchFilters as Filters, type MatchSort, type MatchStatus, type MatchTab,
+} from "@/lib/matches-api";
 
 const selectClass = "h-9 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground";
 
@@ -19,8 +21,8 @@ function Select<T extends string>({ label, value, options, onChange }: {
   );
 }
 
-export function MatchFilters({ filters, sort, showSort, onChange, onSort, onClear }: {
-  filters: Filters; sort: MatchSort; showSort: boolean;
+export function MatchFilters({ tab, status, filters, sort, onChange, onSort, onClear }: {
+  tab: MatchTab; status: MatchStatus | null; filters: Filters; sort: MatchSort;
   onChange: (filters: Filters) => void; onSort: (sort: MatchSort) => void; onClear: () => void;
 }) {
   const set = <K extends keyof Filters>(key: K, value: Filters[K]) => onChange({ ...filters, [key]: value });
@@ -38,11 +40,11 @@ export function MatchFilters({ filters, sort, showSort, onChange, onSort, onClea
           options={[["", "Any"], ["REMOTE", "Remote"], ["HYBRID", "Hybrid"], ["ONSITE", "On-site"]]} />
         <Select label="Posted" value={filters.posted} onChange={(value) => set("posted", value)}
           options={[["", "Any time"], ["1", "Past day"], ["7", "Past week"], ["30", "Past month"]]} />
-        <Select label="Level" value={filters.level} onChange={(value) => set("level", value)}
-          options={[["", "Any"], ...LEVEL_OPTIONS]} />
+        <Select label="Level" value={selectedLevel(filters.level, tab, status)} onChange={(value) => set("level", value)}
+          options={levelOptions(tab, status)} />
         <Select label="Hiring email" value={filters.email} onChange={(value) => set("email", value)}
           options={[["", "Any"], ["WITH_EMAIL", "Has a hiring email"]]} />
-        {showSort ? (
+        {tab === "MATCHES" ? (
           <Select label="Sort by" value={sort} onChange={onSort} options={[["BEST", "Best match"], ["RECENT", "Most recent"]]} />
         ) : null}
       </div>
