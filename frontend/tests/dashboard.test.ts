@@ -9,7 +9,7 @@ test("the dashboard reads the first few stored matches, best first, with the ses
     globalThis.fetch = (async (input: URL | RequestInfo, init?: RequestInit) => {
       calls.push({ url: String(input), init });
       return Response.json({ items: [], nextCursor: null, counts: { matches: 0, saved: 0, hidden: 0 },
-        status: { hasSkills: false, hasTargetTitles: false, scoreVersion: "v" } });
+        status: { hasSkills: false, hasTargetTitles: false, scoreVersion: "v", defaultLevel: "ANY", aboveLevel: 0 } });
     }) as typeof fetch;
     await bestMatches();
     const url = new URL(calls[0].url);

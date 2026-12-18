@@ -16,7 +16,7 @@ class JobDescriptionAnalysisServiceTest {
 		var result = service.analyze("Software Engineer Intern", "Remote", "INTERNSHIP",
 				"Requirements: Java and SQL. 0-2 years experience. Must be graduating in 2026 batch.\nNice to have: AWS.");
 
-		assertThat(result.schemaVersion()).isEqualTo("job-analysis-v4");
+		assertThat(result.schemaVersion()).isEqualTo("job-analysis-v5");
 		assertThat(result.experience().minimumYears()).isZero();
 		assertThat(result.experience().maximumYears()).isEqualTo(2);
 		assertThat(result.graduation().years()).containsExactly(2026);
@@ -25,6 +25,38 @@ class JobDescriptionAnalysisServiceTest {
 		assertThat(result.preferredSkills()).extracting(f -> f.value()).containsExactly("AWS");
 		assertThat(result.salary()).isNull();
 		assertThat(result.education()).isNull();
+	}
+
+	@Test
+	void leadershipTitlesAreReadAsALevelButTheirAssistantsAreNot() {
+		assertThat(level("Head of Ecosystem")).isEqualTo("head");
+		assertThat(level("Partner Sales Director - IHV Alliances")).isEqualTo("director");
+		assertThat(level("Vice President, Engineering")).isEqualTo("vice president");
+		assertThat(level("AVP - Risk")).isEqualTo("avp");
+		assertThat(level("Team Leader - Mumbai")).isEqualTo("team leader");
+		// A level word still wins, and "manager" says less than any of them.
+		assertThat(level("Junior Analyst, Office of the Director")).isEqualTo("junior");
+		assertThat(level("Product Manager")).isEqualTo("manager");
+
+		assertThat(level("Executive Assistant to Director")).isNull();
+		assertThat(level("Assistant to the Vice President")).isNull();
+		assertThat(level("Associate, Director's Office")).isNull();
+		assertThat(level("Headless CMS Developer")).isNull();
+	}
+
+	@Test
+	void salesLeadsAndStaffNursesAreNotSeniorRoles() {
+		assertThat(level("Lead Generation Executive")).isNull();
+		assertThat(level("Sales Executive - Lead Conversion")).isNull();
+		assertThat(level("Staff Nurse")).isNull();
+		assertThat(level("Senior Lead Generation Specialist")).isEqualTo("senior");
+		assertThat(level("Lead Software Engineer")).isEqualTo("lead");
+		assertThat(level("Staff Engineer")).isEqualTo("staff");
+	}
+
+	private String level(String title) {
+		var seniority = service.analyze(title, null, "FULL_TIME", "Join our team.").seniority();
+		return seniority == null ? null : seniority.value();
 	}
 
 	@Test

@@ -29,6 +29,7 @@ import com.lumio.common.events.CandidateFactsChanged;
 import com.lumio.common.tasks.TaskQueue;
 import com.lumio.common.tasks.TaskWorker;
 import com.lumio.jobs.api.CandidateJobsService;
+import com.lumio.jobs.api.JobPostingFacts;
 import com.lumio.jobs.api.MatchListService;
 import com.lumio.jobs.api.MatchListService.MatchCard;
 import com.lumio.jobs.api.MatchListService.MatchPage;
@@ -53,6 +54,7 @@ class MatchPrecomputeIT {
 	@Autowired private MatchListService matches;
 	@Autowired private MatchRefreshService refresh;
 	@Autowired private JobRequirementsIndexer indexer;
+	@Autowired private JobPostingFacts postings;
 	@Autowired private MatchProfileService profiles;
 	@Autowired private TaskQueue tasks;
 	@Autowired private TaskWorker worker;
@@ -218,6 +220,60 @@ class MatchPrecomputeIT {
 	}
 
 	@Test
+	void aFresherSeesFresherFriendlyMatchesUnlessTheyAskForOtherLevels() {
+		UUID unstated = publicJob("Java Developer", "Pune", "Java and SQL required.");
+		UUID junior = publicJob("Junior Java Developer", "Pune", "Java and SQL required. 0-1 years of experience required.");
+		UUID senior = publicJob("Senior Java Developer", "Pune", "Java and SQL required.");
+		UUID asksMore = publicJob("Java Engineer", "Pune", "Java and SQL required. Minimum 2 years of experience required.");
+
+		MatchPage page = list(owner, "MATCHES", "BEST", null, 20);
+		assertThat(ids(page)).containsExactlyInAnyOrder(unstated, junior);
+		assertThat(page.counts().matches()).isEqualTo(2);
+		assertThat(page.status().defaultLevel()).isEqualTo("FRESHER");
+		// What was left out is counted, so the page can say so.
+		assertThat(page.status().aboveLevel()).isEqualTo(2);
+		assertThat(matches.refresh(owner).matches()).isEqualTo(2);
+		String cursor = list(owner, "MATCHES", "BEST", null, 1).nextCursor();
+		assertThat(list(owner, "MATCHES", "BEST", cursor, 1).nextCursor()).isNull();
+
+		MatchPage every = level(owner, "MATCHES", "ANY");
+		assertThat(ids(every)).containsExactlyInAnyOrder(unstated, junior, senior, asksMore);
+		assertThat(every.status().aboveLevel()).isZero();
+		assertThat(ids(level(owner, "MATCHES", "SENIOR"))).containsExactly(senior);
+
+		// Saved keeps whatever was saved; only a level the candidate picks narrows it.
+		jobs.save(owner, senior);
+		assertThat(list(owner, "SAVED", null, null, 20).items()).singleElement().satisfies(card -> {
+			assertThat(card.id()).isEqualTo(senior);
+			assertThat(card.aboveLevel()).isTrue();
+		});
+		assertThat(page.items()).noneMatch(MatchCard::aboveLevel);
+		assertThat(list(owner, "MATCHES", "BEST", null, 20).counts().saved()).isEqualTo(1);
+		assertThat(ids(level(owner, "SAVED", "FRESHER"))).isEmpty();
+
+		// The contact search looks at the listings a fresher is shown before the others.
+		assertThat(postings.topMatches(id(owner), 2)).extracting(JobPostingFacts.Match::jobId)
+				.containsExactlyInAnyOrder(unstated, junior);
+		assertThat(postings.topMatches(id(owner), 10)).hasSize(4);
+	}
+
+	@Test
+	void theFresherDefaultFollowsTheCandidatesLevelAndKeepsTheirOwnListings() {
+		UUID senior = publicJob("Senior Java Developer", "Pune", "Java and SQL required.");
+		UUID mine = jobs.importJob(owner, new CandidateJobsService.JobImportRequest("https://careers.example/jobs/mine",
+				"Senior Java Developer", "Acme", "Pune", "FULL_TIME", "ONSITE", "Java and SQL required.")).id();
+		assertThat(ids(list(owner, "MATCHES", "BEST", null, 20))).containsExactly(mine);
+
+		profiles.save(owner, new MatchProfileService.SaveRequest(List.of("Software Engineer"), List.of("Java", "SQL"), 60,
+				"MID", List.of(), List.of(), List.of(), List.of()));
+
+		MatchPage page = list(owner, "MATCHES", "BEST", null, 20);
+		assertThat(ids(page)).containsExactlyInAnyOrder(senior, mine);
+		assertThat(page.status().defaultLevel()).isEqualTo("ANY");
+		assertThat(page.status().aboveLevel()).isZero();
+	}
+
+	@Test
 	void cardsSayWhereAnEmailCanBeDraftedAndTheFilterKeepsOnlyThose() {
 		UUID reachable = publicJob("Java Developer", "Pune", "Java and SQL required.", "Reachable Labs");
 		UUID silent = publicJob("Backend Developer", "Pune", "Java and SQL required.", "Silent Labs");
@@ -300,6 +356,10 @@ class MatchPrecomputeIT {
 
 	private MatchPage list(String email, String tab, String sort, String cursor, int limit) {
 		return matches.list(email, new MatchListService.Query(tab, null, null, null, null, null, sort, cursor, limit));
+	}
+
+	private MatchPage level(String email, String tab, String level) {
+		return matches.list(email, new MatchListService.Query(tab, null, null, null, null, level, null, null, 20));
 	}
 
 	private static List<UUID> ids(MatchPage page) {

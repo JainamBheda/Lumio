@@ -78,8 +78,10 @@ UI: `/resume` → "Your matching profile" (`components/profile/match-profile-edi
 - `analyzed_at` moves only when the analysis changes. Incremental match refreshes read it.
 - Filter columns: `max_experience_years`, `seniority` (`INTERN`, `ENTRY`, `JUNIOR`, `MID`, `SENIOR`, from
   `jobs/domain/JobLevel`) and `role_family`.
-- `JobLevel` reads the title's level word first, then employment type (internship), then the years asked. "Manager" is
-  not a level. With nothing to go on, the level is left empty.
+- `JobLevel` reads the title's level word first, then employment type (internship), then the years asked. Titles that
+  lead people or a function (head, director, chief, VP, team leader) count as senior; "Executive Assistant to Director",
+  "Lead Generation Executive" and "Staff Nurse" don't. "Manager" is not a level. With nothing to go on, the level is
+  left empty.
 - Rows without a stored analysis are filled in by the existing backfill.
 
 ### Title aliases
@@ -161,12 +163,31 @@ request.
 - A worker that dies loses its lease, and the task runs again.
 - A module adds work by implementing `TaskHandler` (kind, concurrency, lease); `common` never imports a module.
 
+### Fresher-friendly by default
+
+A failed experience rule never hides a listing or changes its score, so senior roles with the right title and skills
+rank high for a student. Matches therefore starts on **fresher-friendly** listings for a student or fresher: not mid or
+senior level, and asking for at most one year (`JobMatchRepository.FRESHER_FRIENDLY`). A listing that states neither a
+level nor years stays in, and so does one the candidate added privately.
+
+- A fresher is `CandidateFacts.fresher()`: level Student or Entry. Without dated roles on the CV the level is only a
+  guess, so an onboarding answer of early career or above counts first. Everyone else sees every level.
+- It is a view, not a rule: scores, labels, eligibility and the stored matches are unchanged. `level=ANY` shows every
+  level, `level=FRESHER` asks for the same view explicitly, and any single level works as before.
+- It is never silent. `status.defaultLevel` says which view is used when no level is chosen, `status.aboveLevel` counts
+  the matches left out, and the page shows both with a button to see every level.
+- Saved and Hidden are not narrowed by it, only by a level the candidate picks. A card there with `aboveLevel` is one
+  Matches is leaving out.
+- The dashboard's best matches and "apply to your top matches" read the same list, and the contact search run ahead of
+  time takes fresher-friendly listings first. `/jobs/search` still shows every listing.
+
 ### API
 
 `GET /api/v1/matches` with `tab` (`MATCHES`, `SAVED`, `HIDDEN`), filters `role`, `location`, `workMode`, `posted`
 (1, 7 or 30 days), `level` and `withEmail`, and `sort` (`BEST` or `RECENT`, Matches only). Pages use keyset cursors
 (`cursor`, `limit` up to 50). The response carries tab counts under the current filters and a `status` saying whether
-the candidate has skills and target titles, so the page can explain an empty list.
+the candidate has skills and target titles and which levels Matches is showing, so the page can explain a short or
+empty list.
 
 Each card's `hasContact` says whether the employer has an address the contact search would use: published in a
 listing or on its own site, or checked by the Lumio team, and not opted out. The rule lives in the contacts module's
@@ -280,7 +301,8 @@ cache means listings at the same employer share one site read. Operators run it 
 Apply Jobs offers Draft email only where an address is known, so the same search also runs before anyone drafts.
 When a candidate's matches are stored or change (`MatchesRefreshed`, published inside the refresh's transaction),
 `ContactPrefetchService` queues one `CONTACT_PREFETCH` task per candidate. That task queues a search
-(`CONTACT_DISCOVERY`, recorded with trigger `PREFETCH`) for each of the candidate's best open, unhidden matches,
+(`CONTACT_DISCOVERY`, recorded with trigger `PREFETCH`) for each of the candidate's best open, unhidden matches
+(fresher-friendly ones first for a student or fresher),
 `LUMIO_CONTACTS_PREFETCH_TOP` of them (default 50, at most 200, 0 turns it off), skipping:
 
 - listings whose employer already has a usable address, and

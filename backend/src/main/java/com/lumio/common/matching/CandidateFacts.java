@@ -22,6 +22,16 @@ public record CandidateFacts(Integer graduationYear, String degree, String field
 		preferredLocations = preferredLocations == null ? List.of() : List.copyOf(preferredLocations);
 	}
 
+	/**
+	 * Whether the candidate is a student or fresher: under a year of work outside internships, or a level they set
+	 * themselves. Without dated roles the level is only a guess, so their own answer about experience counts first.
+	 */
+	public boolean fresher() {
+		if (!"STUDENT".equals(seniority) && !"ENTRY".equals(seniority)) return false;
+		return experienceMonths != null || experienceBand == null
+				|| !List.of("EARLY_CAREER", "MID_CAREER", "SENIOR").contains(experienceBand);
+	}
+
 	/** Facts without the matching profile's derived values. */
 	public CandidateFacts(Integer graduationYear, String degree, String fieldOfStudy, String experienceBand,
 			String location, List<String> targetRoles, List<String> employmentTypes, List<String> workModes,

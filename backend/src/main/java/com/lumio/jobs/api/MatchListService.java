@@ -41,6 +41,7 @@ public class MatchListService {
 
 	public static final int MAX_LIMIT = 50;
 	public static final int MAX_BULK = 50;
+	private static final String ANY_LEVEL = "ANY";
 
 	private final AccountIdentityService identity;
 	private final JobMatchRepository matches;
@@ -64,7 +65,10 @@ public class MatchListService {
 		this.sources = sources;
 	}
 
-	/** {@code withEmail} keeps only listings whose employer has an address Lumio can write to. */
+	/**
+	 * {@code withEmail} keeps only listings whose employer has an address Lumio can write to. {@code level} is a job
+	 * level, FRESHER or ANY; left out, Matches shows a student or fresher only fresher-friendly listings.
+	 */
 	public record Query(String tab, String role, String location, String workMode, Integer posted, String level,
 			String sort, String cursor, Integer limit, Boolean withEmail) {
 
@@ -77,19 +81,25 @@ public class MatchListService {
 	/**
 	 * {@code label} is STRONG, GOOD or FAIR, or null below Fair or outside the candidate's target titles.
 	 * {@code hasContact}: the employer has an address the contact search found (published by the employer or checked
-	 * by the Lumio team), so an email can be drafted. It is never called verified.
+	 * by the Lumio team), so an email can be drafted. It is never called verified. {@code aboveLevel}: Matches leaves
+	 * this listing out at the moment because only fresher-friendly ones are shown.
 	 */
 	public record MatchCard(UUID id, String title, String company, String location, String workMode,
 			String employmentType, String level, Instant postedAt, String status, boolean saved, boolean hidden,
 			Integer score, String label, String eligibility, MatchAssessment.Signals signals, List<String> matchedSkills,
 			List<String> missingSkills, String explanation, String source, String sourceUrl, String applyUrl,
-			Instant lastVerifiedAt, UUID companyId, boolean companyLogo, boolean hasContact) { }
+			Instant lastVerifiedAt, UUID companyId, boolean companyLogo, boolean hasContact, boolean aboveLevel) { }
 
-	/** Listings in each tab with the current filters. */
+	/** Listings in each tab with the current filters. The level Matches uses on its own never narrows Saved or Hidden. */
 	public record Counts(long matches, long saved, long hidden) { }
 
-	/** What matching has to go on, so the page can say why Matches is empty. */
-	public record Status(boolean hasSkills, boolean hasTargetTitles, String scoreVersion) { }
+	/**
+	 * What matching has to go on, so the page can say why Matches is empty. {@code defaultLevel} is the level Matches
+	 * uses when none is chosen (FRESHER or ANY); {@code aboveLevel} counts the matches left out because only
+	 * fresher-friendly ones are shown, so nothing is held back without saying so.
+	 */
+	public record Status(boolean hasSkills, boolean hasTargetTitles, String scoreVersion, String defaultLevel,
+			long aboveLevel) { }
 
 	public record MatchPage(List<MatchCard> items, String nextCursor, Counts counts, Status status) { }
 
@@ -107,8 +117,12 @@ public class MatchListService {
 		refresh.ensureFresh(user, false);
 		matches.touchViewed(user);
 		CandidateFacts facts = profiles.candidateFacts(user);
+		String defaultLevel = defaultLevel(facts);
+		boolean levelChosen = query.level() != null && !query.level().isBlank();
+		Filter matchFilter = levelChosen ? filter : filter.withLevel(defaultLevel);
+		boolean fresherOnly = JobMatchRepository.FRESHER.equals(matchFilter.level());
 
-		List<Listed> rows = matches.list(user, tab, filter, order, after, limit + 1,
+		List<Listed> rows = matches.list(user, tab, tab == Tab.MATCHES ? matchFilter : filter, order, after, limit + 1,
 				tab != Tab.MATCHES && MatchRefreshService.needsText(facts));
 		boolean more = rows.size() > limit;
 		List<Listed> page = more ? rows.subList(0, limit) : rows;
@@ -117,12 +131,16 @@ public class MatchListService {
 		Set<UUID> logos = info.withLogo(companyIds);
 		Map<UUID, String> providers = sources.findAllById(page.stream().map(Listed::sourceId).collect(Collectors.toSet()))
 				.stream().collect(Collectors.toMap(JobSourceEntity::id, source -> source.provider().name()));
-		List<MatchCard> cards = page.stream().map(row -> card(row, tab, facts, names, providers, logos)).toList();
+		List<MatchCard> cards = page.stream().map(row -> card(row, tab, facts, names, providers, logos,
+				fresherOnly && !row.fresherFriendly())).toList();
 		String next = more ? encode(page.get(page.size() - 1), tab, order) : null;
-		Counts counts = new Counts(matches.count(user, Tab.MATCHES, filter), matches.count(user, Tab.SAVED, filter),
+		Counts counts = new Counts(matches.count(user, Tab.MATCHES, matchFilter), matches.count(user, Tab.SAVED, filter),
 				matches.count(user, Tab.HIDDEN, filter));
+		long aboveLevel = fresherOnly
+				? matches.count(user, Tab.MATCHES, filter.withLevel(null)) - counts.matches() : 0;
 		Status status = new Status(!facts.listedSkills().isEmpty() || !facts.appliedSkills().isEmpty(),
-				!facts.targetRoles().isEmpty(), matching.scoreVersion());
+				!facts.targetRoles().isEmpty(), matching.scoreVersion(),
+				defaultLevel == null ? ANY_LEVEL : defaultLevel, Math.max(0, aboveLevel));
 		return new MatchPage(cards, next, counts, status);
 	}
 
@@ -130,7 +148,13 @@ public class MatchListService {
 	public RefreshResult refresh(String email) {
 		UUID user = identity.requireUserId(email);
 		var outcome = refresh.ensureFresh(user, true);
-		return new RefreshResult(outcome.name(), matches.count(user, Tab.MATCHES, Filter.NONE));
+		Filter shown = Filter.NONE.withLevel(defaultLevel(profiles.candidateFacts(user)));
+		return new RefreshResult(outcome.name(), matches.count(user, Tab.MATCHES, shown));
+	}
+
+	/** The level Matches shows until the candidate chooses one; null shows every level. */
+	private static String defaultLevel(CandidateFacts facts) {
+		return facts.fresher() ? JobMatchRepository.FRESHER : null;
 	}
 
 	public void hide(String email, UUID jobId) {
@@ -150,7 +174,7 @@ public class MatchListService {
 	}
 
 	private MatchCard card(Listed row, Tab tab, CandidateFacts facts, Map<UUID, String> names,
-			Map<UUID, String> providers, Set<UUID> logos) {
+			Map<UUID, String> providers, Set<UUID> logos, boolean aboveLevel) {
 		Integer score = row.score();
 		String label = row.label();
 		String eligibility = row.eligibility();
@@ -182,7 +206,8 @@ public class MatchListService {
 				row.saved(), tab == Tab.HIDDEN, score, label, eligibility,
 				signals == null ? MatchAssessment.Signals.unknown() : signals, matched, missing, explanation,
 				providers.getOrDefault(row.sourceId(), "Unknown source"), row.sourceUrl(), row.applyUrl(),
-				row.lastVerifiedAt(), row.companyId(), logos.contains(row.companyId()), row.hasContact());
+				row.lastVerifiedAt(), row.companyId(), logos.contains(row.companyId()), row.hasContact(),
+				aboveLevel);
 	}
 
 	private static Filter filter(Query query) {
@@ -191,7 +216,9 @@ public class MatchListService {
 		String workMode = query.workMode() == null || query.workMode().isBlank() ? null
 				: allowed(query.workMode(), Set.of("ONSITE", "HYBRID", "REMOTE"));
 		String level = query.level() == null || query.level().isBlank() ? null
-				: allowed(query.level(), Set.of("INTERN", "ENTRY", "JUNIOR", "MID", "SENIOR"));
+				: allowed(query.level(), Set.of("INTERN", "ENTRY", "JUNIOR", "MID", "SENIOR", JobMatchRepository.FRESHER,
+						ANY_LEVEL));
+		if (ANY_LEVEL.equals(level)) level = null;
 		Instant postedAfter = null;
 		if (query.posted() != null) {
 			if (!Set.of(1, 7, 30).contains(query.posted())) throw invalid();

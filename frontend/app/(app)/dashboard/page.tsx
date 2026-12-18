@@ -80,6 +80,10 @@ export default function DashboardPage() {
               </li>
             ))}
           </ul>
+        ) : matches.data.items.length === 0 && matches.data.status.aboveLevel > 0 ? (
+          <p className="text-sm text-muted-foreground">
+            No fresher-friendly matches yet. Roles that ask for more experience are in <Link className="underline" href="/jobs">Apply Jobs</Link>.
+          </p>
         ) : matches.data.items.length === 0 ? (
           <p className="text-sm text-muted-foreground">
             No matches yet. Add your target roles and skills on the <Link className="underline" href="/resume">Resume</Link> page.

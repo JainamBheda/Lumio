@@ -3,8 +3,8 @@ import test from "node:test";
 
 import { clearCsrfTokenCache } from "../lib/auth-api.ts";
 import {
-  activeFilters, appendPage, applyChange, checklistSteps, EMPTY_FILTERS, getMatches, getTopMatches, hideMatch, labelText,
-  matchesQuery, metaLine, monogram, postedAgo, signalTone, skillChips, tabFromParam, tabParam, TOP_MATCHES, topMatchesToApply,
+  activeFilters, appendPage, applyChange, checklistSteps, clearedFilters, EMPTY_FILTERS, getMatches, getTopMatches, hideMatch,
+  labelText, levelNotice, levelOptions, matchesQuery, metaLine, monogram, postedAgo, selectedLevel, signalTone, skillChips, tabFromParam, tabParam, TOP_MATCHES, topMatchesToApply,
   type MatchCard, type MatchCounts,
 } from "../lib/matches-api.ts";
 
@@ -21,7 +21,7 @@ function card(id: string, overrides: Partial<MatchCard> = {}): MatchCard {
     label: "STRONG", eligibility: "ELIGIBLE", signals: structuredClone(signals) as MatchCard["signals"],
     matchedSkills: ["Java"], missingSkills: ["Docker"], explanation: null, source: "GREENHOUSE",
     sourceUrl: "https://boards.example/1", applyUrl: "https://boards.example/1/apply", lastVerifiedAt: "2026-12-05T00:00:00Z",
-    hasContact: false, ...overrides,
+    hasContact: false, aboveLevel: false, ...overrides,
   };
 }
 
@@ -52,7 +52,7 @@ test("lists are read with the session cookie; hiding sends the CSRF token", asyn
       calls.push({ url: String(input), init });
       if (String(input).endsWith("/auth/csrf")) return Response.json({ token: "csrf" });
       if (init?.method === "PUT") return new Response(null, { status: 204 });
-      return Response.json({ items: [], nextCursor: null, counts: { matches: 0, saved: 0, hidden: 0 }, status: { hasSkills: true, hasTargetTitles: true, scoreVersion: "match-v4" } });
+      return Response.json({ items: [], nextCursor: null, counts: { matches: 0, saved: 0, hidden: 0 }, status: { hasSkills: true, hasTargetTitles: true, scoreVersion: "match-v4", defaultLevel: "ANY", aboveLevel: 0 } });
     }) as typeof fetch;
 
     await getMatches("HIDDEN", EMPTY_FILTERS, "BEST", null);
@@ -135,7 +135,50 @@ test("saving and hiding update the list and counts the way the server will", () 
   assert.equal(applyChange("MATCHES", items, counts, "missing", "hide").items, items);
 });
 
+test("hiding or unhiding a job Matches leaves out doesn't change the Matches count", () => {
+  const counts: MatchCounts = { matches: 2, saved: 1, hidden: 0 };
+  const senior = card("9", { saved: true, level: "SENIOR", aboveLevel: true });
+  const hidden = applyChange("SAVED", [senior], counts, "9", "hide");
+  assert.deepEqual(hidden.counts, { matches: 2, saved: 0, hidden: 1 });
+  const back = applyChange("HIDDEN", [{ ...senior, saved: false, hidden: true }], hidden.counts, "9", "unhide");
+  assert.deepEqual(back.counts, { matches: 2, saved: 0, hidden: 0 });
+});
+
+test("the level is only sent once the candidate chooses one", () => {
+  assert.equal(new URLSearchParams(matchesQuery("MATCHES", EMPTY_FILTERS, "BEST", null)).get("level"), null);
+  assert.equal(new URLSearchParams(matchesQuery("MATCHES", { ...EMPTY_FILTERS, level: "ANY" }, "BEST", null)).get("level"), "ANY");
+});
+
+test("a fresher's Matches start on fresher-friendly roles; other lists start on any level", () => {
+  const fresher = { defaultLevel: "FRESHER" as const }; const experienced = { defaultLevel: "ANY" as const };
+  assert.deepEqual(levelOptions("MATCHES", fresher).slice(0, 2), [["", "Fresher-friendly"], ["ANY", "Any"]]);
+  for (const options of [levelOptions("MATCHES", experienced), levelOptions("SAVED", fresher), levelOptions("MATCHES", null)]) {
+    assert.deepEqual(options.slice(0, 2), [["", "Any"], ["FRESHER", "Fresher-friendly"]]);
+  }
+  // A choice made on one tab still shows as an offered option on another.
+  assert.equal(selectedLevel("ANY", "SAVED", fresher), "");
+  assert.equal(selectedLevel("ANY", "MATCHES", fresher), "ANY");
+  assert.equal(selectedLevel("FRESHER", "MATCHES", fresher), "");
+  assert.equal(selectedLevel("SENIOR", "SAVED", fresher), "SENIOR");
+});
+
+test("Matches says what the fresher default leaves out and offers the way back", () => {
+  const status = { defaultLevel: "FRESHER" as const, aboveLevel: 3 };
+  const notice = levelNotice("MATCHES", "", status);
+  assert.match(notice?.text ?? "", /3 more matches are for people with more experience/);
+  assert.equal(notice?.level, "ANY");
+  assert.match(levelNotice("MATCHES", "", { ...status, aboveLevel: 1 })?.text ?? "", /1 more match is/);
+  assert.equal(levelNotice("MATCHES", "ANY", { ...status, aboveLevel: 0 })?.level, "");
+  assert.equal(levelNotice("MATCHES", "", { ...status, aboveLevel: 0 }), null);
+  assert.equal(levelNotice("MATCHES", "SENIOR", status), null);
+  assert.equal(levelNotice("SAVED", "", status), null);
+  assert.equal(levelNotice("MATCHES", "ANY", { defaultLevel: "ANY", aboveLevel: 0 }), null);
+});
+
 test("filters count only what is set", () => {
+  assert.equal(activeFilters({ ...EMPTY_FILTERS, level: "ANY" }), 0);
+  assert.deepEqual(clearedFilters({ ...EMPTY_FILTERS, role: "backend", level: "ANY" }), { ...EMPTY_FILTERS, level: "ANY" });
+  assert.deepEqual(clearedFilters({ ...EMPTY_FILTERS, role: "backend", level: "SENIOR" }), EMPTY_FILTERS);
   assert.equal(activeFilters(EMPTY_FILTERS), 0);
   assert.equal(activeFilters({ ...EMPTY_FILTERS, role: "  ", level: "MID", workMode: "REMOTE" }), 2);
   assert.equal(activeFilters({ ...EMPTY_FILTERS, email: "WITH_EMAIL" }), 1);
@@ -187,7 +230,7 @@ test("the top matches are read as one page of the best", async () => {
   try {
     globalThis.fetch = (async (input: URL | RequestInfo) => {
       requested = String(input);
-      return Response.json({ items: [], nextCursor: null, counts: { matches: 0, saved: 0, hidden: 0 }, status: { hasSkills: true, hasTargetTitles: true, scoreVersion: "match-v4" } });
+      return Response.json({ items: [], nextCursor: null, counts: { matches: 0, saved: 0, hidden: 0 }, status: { hasSkills: true, hasTargetTitles: true, scoreVersion: "match-v4", defaultLevel: "ANY", aboveLevel: 0 } });
     }) as typeof fetch;
     await getTopMatches();
     const query = new URL(requested).searchParams;

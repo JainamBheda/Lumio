@@ -5,6 +5,12 @@ export type MatchSort = "BEST" | "RECENT";
 export type MatchLabel = "STRONG" | "GOOD" | "FAIR";
 export type JobLevel = "INTERN" | "ENTRY" | "JUNIOR" | "MID" | "SENIOR";
 
+/**
+ * The level filter. Empty leaves it to the server: in Matches a student or fresher sees fresher-friendly roles and
+ * everyone else sees every level. FRESHER and ANY ask for one or the other.
+ */
+export type LevelChoice = "" | "FRESHER" | "ANY" | JobLevel;
+
 export type TitleSignal = { fit: "STRONG" | "PARTIAL" | "WEAK" | "OFF_TARGET" | "UNKNOWN"; target: string | null; detail: string };
 export type ExperienceSignal = {
   fit: "MEETS" | "CLOSE" | "BELOW" | "ABOVE" | "UNKNOWN";
@@ -27,14 +33,19 @@ export type MatchCard = {
    * checked, so an email can be drafted. Never shown as "verified".
    */
   hasContact: boolean;
+  /** Matches leaves this listing out at the moment because only fresher-friendly ones are shown. */
+  aboveLevel: boolean;
 };
 export type MatchCounts = { matches: number; saved: number; hidden: number };
-export type MatchStatus = { hasSkills: boolean; hasTargetTitles: boolean; scoreVersion: string };
+/** `defaultLevel` is what Matches shows when no level is chosen; `aboveLevel` counts the matches that leaves out. */
+export type MatchStatus = {
+  hasSkills: boolean; hasTargetTitles: boolean; scoreVersion: string; defaultLevel: "FRESHER" | "ANY"; aboveLevel: number;
+};
 export type MatchPage = { items: MatchCard[]; nextCursor: string | null; counts: MatchCounts; status: MatchStatus };
 
 /** `email` WITH_EMAIL keeps only listings whose employer has a hiring address Lumio can draft to. */
 export type MatchFilters = {
-  role: string; location: string; workMode: "" | "ONSITE" | "HYBRID" | "REMOTE"; posted: "" | "1" | "7" | "30"; level: "" | JobLevel;
+  role: string; location: string; workMode: "" | "ONSITE" | "HYBRID" | "REMOTE"; posted: "" | "1" | "7" | "30"; level: LevelChoice;
   email: "" | "WITH_EMAIL";
 };
 export const EMPTY_FILTERS: MatchFilters = { role: "", location: "", workMode: "", posted: "", level: "", email: "" };
@@ -74,14 +85,51 @@ export function tabFromParam(value: string | null): MatchTab {
 }
 export const tabParam = (tab: MatchTab) => (tab === "MATCHES" ? "" : `?tab=${tab.toLowerCase()}`);
 
-export const activeFilters = (filters: MatchFilters) => Object.values(filters).filter((value) => value.trim() !== "").length;
+/** "Any level" widens the list, so it doesn't count as a filter. */
+export const activeFilters = (filters: MatchFilters) =>
+  Object.values(filters).filter((value) => value.trim() !== "" && value !== "ANY").length;
+
+/** No filters, keeping "Any level" if that is what the candidate asked to see. */
+export const clearedFilters = (filters: MatchFilters): MatchFilters => ({ ...EMPTY_FILTERS, level: filters.level === "ANY" ? "ANY" : "" });
 
 const LABELS: Record<MatchLabel, string> = { STRONG: "Strong match", GOOD: "Good match", FAIR: "Fair match" };
 export const labelText = (label: MatchLabel | null) => (label ? LABELS[label] : "Below your match range");
 
 const LEVELS: Record<JobLevel, string> = { INTERN: "Internship", ENTRY: "Entry level", JUNIOR: "Junior", MID: "Mid level", SENIOR: "Senior" };
 export const levelText = (level: JobLevel | null) => (level ? LEVELS[level] : null);
-export const LEVEL_OPTIONS = Object.entries(LEVELS) as [JobLevel, string][];
+
+/**
+ * Choices for the level filter. Where fresher-friendly is the default, that is the empty choice and "Any" is asked
+ * for; everywhere else it is the other way round, so the list never offers the same thing twice.
+ */
+export function levelOptions(tab: MatchTab, status: Pick<MatchStatus, "defaultLevel"> | null): [LevelChoice, string][] {
+  const levels = Object.entries(LEVELS) as [JobLevel, string][];
+  return fresherByDefault(tab, status) ? [["", "Fresher-friendly"], ["ANY", "Any"], ...levels]
+    : [["", "Any"], ["FRESHER", "Fresher-friendly"], ...levels];
+}
+
+/** The option to show as selected for a choice that may have been made on another tab. */
+export function selectedLevel(level: LevelChoice, tab: MatchTab, status: Pick<MatchStatus, "defaultLevel"> | null): LevelChoice {
+  return level === (fresherByDefault(tab, status) ? "FRESHER" : "ANY") ? "" : level;
+}
+
+const fresherByDefault = (tab: MatchTab, status: Pick<MatchStatus, "defaultLevel"> | null) =>
+  tab === "MATCHES" && status?.defaultLevel === "FRESHER";
+
+/** What Matches says about the level it is using, or null when there is nothing to explain. */
+export function levelNotice(tab: MatchTab, level: LevelChoice, status: Pick<MatchStatus, "defaultLevel" | "aboveLevel"> | null):
+  { text: string; action: string; level: LevelChoice } | null {
+  if (!fresherByDefault(tab, status)) return null;
+  if (level === "ANY") {
+    return { text: "Showing every level, including roles that ask for more experience.", action: "Show fresher-friendly only", level: "" };
+  }
+  const left = status?.aboveLevel ?? 0;
+  if (level !== "" || left === 0) return null;
+  return {
+    text: `Showing fresher-friendly roles. ${left} more ${left === 1 ? "match is" : "matches are"} for people with more experience.`,
+    action: "Show every level", level: "ANY",
+  };
+}
 
 const MODES: Record<string, string> = { ONSITE: "On-site", HYBRID: "Hybrid", REMOTE: "Remote" };
 const TYPES: Record<string, string> = { FULL_TIME: "Full time", PART_TIME: "Part time", INTERNSHIP: "Internship", CONTRACT: "Contract" };
@@ -157,13 +205,13 @@ export function applyChange(tab: MatchTab, items: MatchCard[], counts: MatchCoun
   if (change === "hide" && !card.hidden) {
     next.hidden += 1;
     if (card.saved) next.saved -= 1;
-    if (card.label) next.matches -= 1;
+    if (card.label && !card.aboveLevel) next.matches -= 1;
     updated = { ...card, hidden: true, saved: false };
     leaves = tab !== "HIDDEN";
   }
   if (change === "unhide" && card.hidden) {
     next.hidden -= 1;
-    if (card.label) next.matches += 1;
+    if (card.label && !card.aboveLevel) next.matches += 1;
     updated = { ...card, hidden: false };
     leaves = tab === "HIDDEN";
   }

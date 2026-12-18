@@ -8,6 +8,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.lumio.jobs.infrastructure.JobMatchRepository;
+import com.lumio.profile.api.MatchProfileService;
+
 /**
  * What contact discovery may read about a listing and its employer. Listings a candidate added privately are
  * marked with their owner; their links are never offered as evidence about the employer, because Lumio promised
@@ -17,9 +20,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class JobPostingFacts {
 
 	private final JdbcTemplate jdbc;
+	private final MatchProfileService profiles;
 
-	public JobPostingFacts(JdbcTemplate jdbc) {
+	public JobPostingFacts(JdbcTemplate jdbc, MatchProfileService profiles) {
 		this.jdbc = jdbc;
+		this.profiles = profiles;
 	}
 
 	/** {@code ownerUserId} is set for a privately added listing. */
@@ -87,18 +92,20 @@ public class JobPostingFacts {
 
 	/**
 	 * The candidate's best stored matches that are still open and not hidden, best first, for the contact search run
-	 * ahead of time.
+	 * ahead of time. For a student or fresher the fresher-friendly ones, which Matches shows them, come before the rest.
 	 */
 	@Transactional(readOnly = true)
 	public List<Match> topMatches(UUID user, int limit) {
 		if (limit <= 0) return List.of();
+		boolean fresher = profiles.candidateFacts(user).fresher();
 		return jdbc.query("""
 				SELECT j.id, j.company_id FROM job_matches m JOIN jobs j ON j.id = m.job_id
 				WHERE m.user_id = ? AND j.status = 'ACTIVE' AND j.deduplication_status = 'CONFIRMED'
 				  AND (j.expires_at IS NULL OR j.expires_at > now()) AND (j.owner_user_id IS NULL OR j.owner_user_id = m.user_id)
 				  AND NOT EXISTS (SELECT 1 FROM hidden_jobs h WHERE h.user_id = m.user_id AND h.job_id = j.id)
-				ORDER BY m.score DESC, j.id LIMIT ?
-				""", (rs, n) -> new Match(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class)), user, limit);
+				ORDER BY (NOT ?::boolean OR %s) DESC, m.score DESC, j.id LIMIT ?
+				""".formatted(JobMatchRepository.FRESHER_FRIENDLY),
+				(rs, n) -> new Match(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class)), user, fresher, limit);
 	}
 
 	/** Public listings whose employer name contains the text, newest first, for the admin contact finder. */
