@@ -6,7 +6,7 @@ import {
   activeFilters, levelOptions, selectedLevel, type MatchFilters as Filters, type MatchSort, type MatchStatus, type MatchTab,
 } from "@/lib/matches-api";
 
-const selectClass = "h-9 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground";
+const selectClass = "h-9 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground";
 
 function Select<T extends string>({ label, value, options, onChange }: {
   label: string; value: T; options: [T, string][]; onChange: (value: T) => void;

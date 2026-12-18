@@ -37,6 +37,8 @@ export function OnboardingChecklist({ applied, appliedLoaded, applying, credits,
   const steps = checklistSteps({ resumeConfirmed: state.resumeConfirmed, applied, gmail });
   const done = steps.filter((step) => step.done).length;
   if (done === steps.length) return null;
+  // The one step to do now: it is the only one with a solid button.
+  const next = steps.find((step) => !step.done)?.key;
 
   async function fold(folded: boolean) {
     const previous = state;
@@ -52,7 +54,7 @@ export function OnboardingChecklist({ applied, appliedLoaded, applying, credits,
   const progress = (
     <div className="flex items-center gap-3">
       <div className="h-1.5 w-24 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-        <div className="h-full rounded-full bg-brand transition-[width]" style={{ width: `${(done / steps.length) * 100}%` }} />
+        <div className="h-full rounded-full bg-(image:--flame) transition-[width]" style={{ width: `${(done / steps.length) * 100}%` }} />
       </div>
       <span className="text-sm text-muted-foreground">{done} of {steps.length} done</span>
     </div>
@@ -60,7 +62,7 @@ export function OnboardingChecklist({ applied, appliedLoaded, applying, credits,
 
   if (state.dismissed) {
     return (
-      <section aria-label="Get started" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3">
+      <section aria-label="Get started" className="dark ember-soft flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3">
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="font-semibold">Get started</h2>
           {progress}
@@ -73,7 +75,7 @@ export function OnboardingChecklist({ applied, appliedLoaded, applying, credits,
   }
 
   return (
-    <section aria-labelledby="checklist-title" className="rounded-xl border bg-card p-4 sm:p-5">
+    <section aria-labelledby="checklist-title" className="dark ember-soft rounded-xl p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <h2 id="checklist-title" className="font-semibold">Get started</h2>
@@ -85,21 +87,22 @@ export function OnboardingChecklist({ applied, appliedLoaded, applying, credits,
       </div>
       <ol className="mt-4 grid gap-3 md:grid-cols-3">
         {steps.map((step) => (
-          <li key={step.key} className={cn("flex gap-3 rounded-lg border p-3", step.done && "bg-muted/30")}>
+          <li key={step.key} aria-current={step.key === next ? "step" : undefined}
+            className={cn("flex gap-3 rounded-lg border p-3", step.key === next ? "border-brand/60 bg-card" : "bg-card/50")}>
             <StepMark step={step} />
             <div className="min-w-0 flex-1 space-y-2">
               <div>
                 <p className={cn("text-sm font-medium", step.done && "text-muted-foreground")}>
                   {step.number}. {step.title}
                   {step.key === "apply" ? (
-                    <span className="ml-1.5 inline-block rounded-full border border-brand/30 bg-brand/10 px-1.5 py-0.5 align-middle text-[11px] leading-none font-medium text-brand">
+                    <span className="ml-1.5 inline-block rounded-full border px-1.5 py-0.5 align-middle text-[11px] leading-none font-medium text-muted-foreground">
                       Free credits
                     </span>
                   ) : null}
                 </p>
                 <p className="text-xs text-muted-foreground">{step.detail}</p>
               </div>
-              <StepAction step={step} cvReady={steps[0].done} applying={applying} credits={credits} onApply={onApply} />
+              <StepAction step={step} next={step.key === next} cvReady={steps[0].done} applying={applying} credits={credits} onApply={onApply} />
             </div>
           </li>
         ))}
@@ -111,23 +114,23 @@ export function OnboardingChecklist({ applied, appliedLoaded, applying, credits,
 /** A ticked box once the step is done, its number until then. */
 function StepMark({ step }: { step: ChecklistStep }) {
   return (
-    <span aria-hidden="true" className={cn("flex size-6 shrink-0 items-center justify-center rounded-md border text-xs font-semibold",
-      step.done ? "border-emerald-600 bg-emerald-600 text-white" : "border-border text-muted-foreground")}>
-      {step.done ? <CheckIcon className="size-4" strokeWidth={3} /> : step.number}
+    <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-md border text-xs font-semibold",
+      step.done ? "border-success bg-success text-background" : "border-border text-muted-foreground")}>
+      {step.done ? <CheckIcon aria-hidden="true" className="size-4" strokeWidth={3} /> : <span aria-hidden="true">{step.number}</span>}
       <span className="sr-only">{step.done ? "Done" : "Not done"}</span>
     </span>
   );
 }
 
-function StepAction({ step, cvReady, applying, credits, onApply }: {
-  step: ChecklistStep; cvReady: boolean; applying: boolean; credits: number | null; onApply: () => void;
+function StepAction({ step, next, cvReady, applying, credits, onApply }: {
+  step: ChecklistStep; next: boolean; cvReady: boolean; applying: boolean; credits: number | null; onApply: () => void;
 }) {
   if (step.done) return null;
   if (step.key === "apply") {
     const noCredits = credits !== null && credits <= 0;
     return (
       <div className="space-y-1">
-        <Button size="sm" onClick={onApply} disabled={!cvReady || applying || noCredits}>
+        <Button size="sm" variant={next ? "default" : "outline"} onClick={onApply} disabled={!cvReady || applying || noCredits}>
           <SendIcon aria-hidden="true" />{applying ? "Choosing matches…" : `Apply to top ${TOP_MATCHES}`}
         </Button>
         {!cvReady ? <p className="text-xs text-muted-foreground">Add your CV first.</p> : null}
@@ -137,7 +140,7 @@ function StepAction({ step, cvReady, applying, credits, onApply }: {
   }
   if (!step.href) return null;
   return (
-    <Button size="sm" variant="outline" asChild>
+    <Button size="sm" variant={next ? "default" : "outline"} asChild>
       <Link href={step.href}>{step.key === "cv" ? "Add your CV" : step.title}</Link>
     </Button>
   );

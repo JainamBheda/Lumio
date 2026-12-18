@@ -5,7 +5,7 @@ import { AuthShell } from "@/components/auth/auth-shell";
 
 export const metadata: Metadata = {
   title: "Reset password",
-  description: "Request a password reset link for your Lumio account.",
+  description: "Request a password reset link for your Pentalamp account.",
 };
 
 export default function ForgotPasswordPage() {

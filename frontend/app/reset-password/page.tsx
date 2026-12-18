@@ -6,7 +6,7 @@ import { AuthShell } from "@/components/auth/auth-shell";
 
 export const metadata: Metadata = {
   title: "Choose a new password",
-  description: "Set a new password for your Lumio account.",
+  description: "Set a new password for your Pentalamp account.",
 };
 
 type TokenSearchParams = {

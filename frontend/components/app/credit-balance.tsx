@@ -18,7 +18,7 @@ export function useCredits(): CreditState {
 
 const toneClass = {
   ok: "text-foreground",
-  low: "text-amber-700 dark:text-amber-400",
+  low: "text-warning",
   empty: "text-destructive",
 } as const;
 

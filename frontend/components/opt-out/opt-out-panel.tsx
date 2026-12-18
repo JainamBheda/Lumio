@@ -69,11 +69,11 @@ export function OptOutPanel({ token }: { token: string }) {
   if (phase === "done") {
     return (
       <Alert>
-        <AlertTitle>Done. Lumio users can no longer email this address.</AlertTitle>
+        <AlertTitle>Done. Pentalamp users can no longer email this address.</AlertTitle>
         <AlertDescription>
           {deleted === null
-            ? "This applies to every candidate on Lumio, now and later."
-            : `This applies to every candidate on Lumio. ${deleted === 1 ? "1 record" : `${deleted} records`} about this address were deleted.`}
+            ? "This applies to every candidate on Pentalamp, now and later."
+            : `This applies to every candidate on Pentalamp. ${deleted === 1 ? "1 record" : `${deleted} records`} about this address were deleted.`}
         </AlertDescription>
       </Alert>
     );
@@ -86,8 +86,8 @@ export function OptOutPanel({ token }: { token: string }) {
           <CardTitle>{status.suppressed ? "Emails to this address are already stopped" : "Stop emails to this address"}</CardTitle>
           <CardDescription>
             {status.suppressed
-              ? "You can still delete what Lumio holds about this address."
-              : "No Lumio user will be able to email this address through Lumio again."}
+              ? "You can still delete what Pentalamp holds about this address."
+              : "No Pentalamp user will be able to email this address through Pentalamp again."}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -95,12 +95,12 @@ export function OptOutPanel({ token }: { token: string }) {
             {status.suppressed ? null : (
               <label className="flex items-start gap-3 text-sm leading-6">
                 <Checkbox className="mt-1" checked={deleteData} onCheckedChange={(value) => setDeleteData(value === true)} />
-                <span>Also delete what Lumio holds about this address: the name, role and page where it was published.</span>
+                <span>Also delete what Pentalamp holds about this address: the name, role and page where it was published.</span>
               </label>
             )}
             {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
             <Button type="submit" disabled={pending}>
-              {pending ? "Saving…" : status.suppressed ? "Delete what Lumio holds" : "Stop emails"}
+              {pending ? "Saving…" : status.suppressed ? "Delete what Pentalamp holds" : "Stop emails"}
             </Button>
           </form>
         </CardContent>
@@ -112,7 +112,7 @@ export function OptOutPanel({ token }: { token: string }) {
     <div className="space-y-4">
       {phase === "unavailable" ? (
         <Alert variant="destructive">
-          <AlertTitle>Lumio can&apos;t be reached right now</AlertTitle>
+          <AlertTitle>Pentalamp can&apos;t be reached right now</AlertTitle>
           <AlertDescription>Try the link again in a few minutes, or ask for a new one below.</AlertDescription>
         </Alert>
       ) : token ? (
@@ -166,7 +166,7 @@ function RequestLink() {
       <CardHeader>
         <CardTitle>Get an opt-out link by email</CardTitle>
         <CardDescription>
-          Every email sent through Lumio has a link at the bottom. If you don&apos;t have it, Lumio can send one to the
+          Every email sent through Pentalamp has a link at the bottom. If you don&apos;t have it, Pentalamp can send one to the
           address so only its owner can confirm.
         </CardDescription>
       </CardHeader>

@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { EyeIcon, EyeOffIcon, SparklesIcon } from "lucide-react";
+import { EyeIcon, EyeOffIcon } from "lucide-react";
 
+import { BrandMark } from "@/components/common/brand-mark";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -79,7 +80,7 @@ const variants: Record<AuthFormVariant, VariantConfig> = {
   },
   login: {
     title: "Welcome back",
-    description: "Sign in to your Lumio workspace.",
+    description: "Sign in to your Pentalamp workspace.",
     fields: ["email", "password"],
     submitLabel: "Sign in",
     links: [],
@@ -238,11 +239,9 @@ export function AuthForm({
 
   return (
     <div className="auth-card-stage w-full max-w-sm 2xl:max-w-md">
-      <Link href="/" className="auth-wordmark md:hidden" aria-label="Lumio home">
-        <span className="auth-wordmark-mark" aria-hidden="true">
-          <SparklesIcon className="size-5" />
-        </span>
-        <span>Lumio</span>
+      <Link href="/" className="mb-5 flex items-center justify-center gap-2.5 text-2xl font-semibold tracking-tight md:hidden" aria-label="Pentalamp home">
+        <BrandMark className="size-10" />
+        <span>Pentalamp</span>
       </Link>
       <Card className="w-full md:overflow-visible md:bg-transparent md:py-0 md:ring-0 md:*:px-0">
         <CardHeader className="text-center">
@@ -344,11 +343,11 @@ export function AuthForm({
 
           {variant === "login" ? (
             <p className="text-center text-sm text-muted-foreground">
-              New to Lumio? <Link href="/register" className="font-semibold text-primary hover:underline">Create an account</Link>
+              New to Pentalamp? <Link href="/register" className="font-semibold text-brand hover:underline">Create an account</Link>
             </p>
           ) : variant === "register" ? (
             <p className="text-center text-sm text-muted-foreground">
-              Already have an account? <Link href="/login" className="font-semibold text-primary hover:underline">Sign in</Link>
+              Already have an account? <Link href="/login" className="font-semibold text-brand hover:underline">Sign in</Link>
             </p>
           ) : (
             <div className="flex flex-wrap justify-center gap-x-4 gap-y-2 text-sm text-muted-foreground">

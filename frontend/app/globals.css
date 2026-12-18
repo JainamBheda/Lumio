@@ -35,6 +35,7 @@
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
@@ -66,84 +67,92 @@
   --section-space: 4rem;
   --sidebar-width: 16rem;
 
-  /* Lumio palette: warm light (amber on ivory) */
-  --brand: oklch(0.55 0.125 58);
-  --brand-foreground: oklch(0.99 0.01 90);
-  --glow: oklch(0.84 0.15 82);
-  --success: oklch(0.58 0.12 155);
-  --warning: oklch(0.77 0.14 76);
-  --info: oklch(0.55 0.1 220);
+  /*
+   * Pentalamp palette: midnight navy, cream and ember, taken from the logo.
+   * Ember (--brand, --primary) is kept for things a person can click or that mark where they are, so the next
+   * action is always the brightest thing on the page. Status colors below are text-safe (4.5:1) on cream, on
+   * cards and on their own 10% tint.
+   */
+  --brand: #c92f0a;
+  --brand-foreground: #ffffff;
+  --glow: #ffb52e;
+  --flame: linear-gradient(90deg, #d80f24, #ff5a1f 55%, #ffb52e);
+  --success: #0c6b41;
+  --warning: #8f5206;
+  --info: #1c5d9e;
 
   /* shadcn/ui tokens */
-  --background: oklch(0.99 0.007 88);
-  --foreground: oklch(0.23 0.018 62);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.23 0.018 62);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.23 0.018 62);
-  --primary: var(--brand);
-  --primary-foreground: var(--brand-foreground);
-  --secondary: oklch(0.96 0.018 85);
-  --secondary-foreground: oklch(0.28 0.03 62);
-  --muted: oklch(0.965 0.012 85);
-  --muted-foreground: oklch(0.5 0.022 65);
-  --accent: oklch(0.95 0.045 88);
-  --accent-foreground: oklch(0.34 0.07 58);
-  --destructive: oklch(0.56 0.21 27);
-  --border: oklch(0.91 0.018 85);
-  --input: oklch(0.89 0.02 85);
-  --ring: var(--brand);
-  --chart-1: var(--brand);
-  --chart-2: var(--info);
-  --chart-3: var(--success);
-  --chart-4: var(--warning);
-  --chart-5: oklch(0.45 0.06 55);
+  --background: #fbf6ec;
+  --foreground: #101a33;
+  --card: #ffffff;
+  --card-foreground: #101a33;
+  --popover: #ffffff;
+  --popover-foreground: #101a33;
+  --primary: #d3340d;
+  --primary-hover: #b02806;
+  --primary-foreground: #ffffff;
+  --secondary: #f0e8d8;
+  --secondary-foreground: #101a33;
+  --muted: #f4eddf;
+  --muted-foreground: #5b6274;
+  --accent: #fdeadd;
+  --accent-foreground: #7a2409;
+  --destructive: #b3123c;
+  --border: #e7dece;
+  --input: #d6cbb8;
+  --ring: #c92f0a;
+  --chart-1: #c92f0a;
+  --chart-2: #1c5d9e;
+  --chart-3: #0c6b41;
+  --chart-4: #8f5206;
+  --chart-5: #5b6274;
   --radius: 0.75rem;
-  --sidebar: oklch(0.977 0.014 88);
-  --sidebar-foreground: oklch(0.27 0.02 62);
-  --sidebar-primary: var(--brand);
-  --sidebar-primary-foreground: var(--brand-foreground);
-  --sidebar-accent: oklch(0.935 0.055 88);
-  --sidebar-accent-foreground: oklch(0.34 0.07 58);
-  --sidebar-border: oklch(0.91 0.018 85);
-  --sidebar-ring: var(--brand);
+  --sidebar: #0b1226;
+  --sidebar-foreground: #f7f1e5;
+  --sidebar-primary: #ff7a4a;
+  --sidebar-primary-foreground: #0b1226;
+  --sidebar-accent: #1d2745;
+  --sidebar-accent-foreground: #f7f1e5;
+  --sidebar-border: rgb(255 255 255 / 12%);
+  --sidebar-ring: #ff7a4a;
 }
 
+/*
+ * Dark theme, and also any navy panel inside the light theme (the sidebar, hero and Get started): put `dark` on the
+ * panel and everything in it picks these up. Every token is a plain value, not var(--brand), so nesting works.
+ */
 .dark {
-  --brand: oklch(0.82 0.135 80);
-  --brand-foreground: oklch(0.22 0.04 70);
-  --success: oklch(0.72 0.13 158);
-  --warning: oklch(0.82 0.13 76);
-  --info: oklch(0.74 0.1 220);
-  --background: oklch(0.18 0.006 70);
-  --foreground: oklch(0.96 0.008 85);
-  --card: oklch(0.22 0.008 70);
-  --card-foreground: oklch(0.96 0.008 85);
-  --popover: oklch(0.22 0.008 70);
-  --popover-foreground: oklch(0.96 0.008 85);
-  --secondary: oklch(0.28 0.012 70);
-  --secondary-foreground: oklch(0.96 0.008 85);
-  --muted: oklch(0.27 0.01 70);
-  --muted-foreground: oklch(0.73 0.018 80);
-  --accent: oklch(0.31 0.04 75);
-  --accent-foreground: oklch(0.95 0.02 85);
-  --destructive: oklch(0.7 0.19 22);
-  --border: oklch(1 0 0 / 12%);
-  --input: oklch(1 0 0 / 16%);
-  --ring: var(--brand);
-  --chart-1: var(--brand);
-  --chart-2: var(--info);
-  --chart-3: var(--success);
-  --chart-4: var(--warning);
-  --chart-5: oklch(0.6 0.05 70);
-  --sidebar: oklch(0.2 0.007 70);
-  --sidebar-foreground: oklch(0.95 0.008 85);
-  --sidebar-primary: var(--brand);
-  --sidebar-primary-foreground: var(--brand-foreground);
-  --sidebar-accent: oklch(0.31 0.04 75);
-  --sidebar-accent-foreground: oklch(0.95 0.02 85);
-  --sidebar-border: oklch(1 0 0 / 12%);
-  --sidebar-ring: var(--brand);
+  color-scheme: dark;
+  --brand: #ff7a4a;
+  --brand-foreground: #0b1226;
+  --success: #5ed6a0;
+  --warning: #f7bd5a;
+  --info: #86bdf5;
+  --background: #0b1226;
+  --foreground: #f7f1e5;
+  --card: #141d36;
+  --card-foreground: #f7f1e5;
+  --popover: #17213d;
+  --popover-foreground: #f7f1e5;
+  --primary: #ff7a4a;
+  --primary-hover: #ff936b;
+  --primary-foreground: #0b1226;
+  --secondary: #232e4f;
+  --secondary-foreground: #f7f1e5;
+  --muted: #1d2745;
+  --muted-foreground: #a9b1c6;
+  --accent: #2a2f4d;
+  --accent-foreground: #ffd9c8;
+  --destructive: #ff8aa3;
+  --border: rgb(255 255 255 / 12%);
+  --input: rgb(255 255 255 / 20%);
+  --ring: #ff7a4a;
+  --chart-1: #ff7a4a;
+  --chart-2: #86bdf5;
+  --chart-3: #5ed6a0;
+  --chart-4: #f7bd5a;
+  --chart-5: #a9b1c6;
+  --sidebar: #080e1f;
 }
 
 @layer base {
@@ -175,6 +184,11 @@
     @apply outline-2 outline-offset-2 outline-ring;
   }
 
+  /* Native checkboxes, radios and selects follow the brand too. */
+  :root {
+    accent-color: var(--primary);
+  }
+
   ::selection {
     background: color-mix(in oklch, var(--brand) 24%, transparent);
   }
@@ -191,6 +205,43 @@
   padding-block: var(--section-space);
 }
 
+/* A card or row that leads somewhere: it answers the pointer before the click. */
+@utility lift {
+  transition: border-color 160ms ease, box-shadow 160ms ease, translate 160ms ease;
+
+  &:hover,
+  &:focus-within {
+    border-color: color-mix(in oklab, var(--brand) 45%, var(--border));
+    box-shadow: 0 10px 28px -16px rgb(16 26 51 / 45%);
+  }
+}
+
+/* The light behind the brand: ember glowing up through ribbed glass on midnight navy. Use with `dark`. */
+@utility ember {
+  color: var(--foreground);
+  background-color: #0b1226;
+  background-image:
+    repeating-linear-gradient(90deg, rgb(0 0 0 / 26%) 0, transparent 1.1rem, rgb(255 255 255 / 5%) 2.2rem),
+    radial-gradient(42% 58% at 80% 106%, rgb(255 181 46 / 88%), transparent 72%),
+    radial-gradient(64% 74% at 62% 116%, rgb(228 44 14 / 86%), transparent 72%);
+}
+
+/* The same light, turned down, for panels inside the workspace. */
+@utility ember-soft {
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  background-color: #0b1226;
+  background-image: radial-gradient(38% 90% at 100% 0%, rgb(255 90 31 / 34%), transparent 70%);
+  background-origin: border-box;
+  background-repeat: no-repeat;
+}
+
+@utility animate-pop {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: pop 260ms cubic-bezier(.3, 1.6, .5, 1);
+  }
+}
+
 @layer components {
   .auth-shell {
     display: grid;
@@ -204,11 +255,6 @@
     justify-content: center;
     gap: 1rem;
     padding: 2.5rem 1rem;
-    background: radial-gradient(ellipse 70% 55% at 50% 0%, color-mix(in oklch, var(--glow) 30%, transparent), transparent 70%);
-  }
-
-  .dark .auth-panel {
-    background: radial-gradient(ellipse 70% 55% at 50% 0%, color-mix(in oklch, var(--glow) 12%, transparent), transparent 70%);
   }
 
   .auth-showcase {
@@ -221,10 +267,8 @@
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     }
 
-    .auth-panel,
-    .dark .auth-panel {
+    .auth-panel {
       padding: 3rem 2rem;
-      background: var(--background);
     }
 
     .auth-showcase {
@@ -237,24 +281,7 @@
       gap: 1.5rem;
       overflow: hidden;
       padding: clamp(2rem, 4vw, 4rem);
-      color: oklch(0.27 0.055 55);
-      background: linear-gradient(155deg, oklch(0.97 0.055 95), oklch(0.91 0.11 83) 55%, oklch(0.82 0.135 62));
     }
-
-    .dark .auth-showcase {
-      color: oklch(0.95 0.02 85);
-      background: linear-gradient(155deg, oklch(0.32 0.065 75), oklch(0.23 0.035 65) 55%, oklch(0.17 0.012 60));
-    }
-  }
-
-  .auth-showcase-logo {
-    display: flex;
-    align-items: center;
-    gap: .6rem;
-    align-self: flex-start;
-    font-size: 1.55rem;
-    font-weight: 700;
-    letter-spacing: -.055em;
   }
 
   .auth-showcase-title {
@@ -266,46 +293,15 @@
     text-wrap: balance;
   }
 
-  /* A light source with the workspace's four tools around it. */
+  /* The lamp with the workspace's four tools around it. */
   .auth-showcase-art {
     position: relative;
-    width: min(100%, 32rem, 52svh);
+    display: grid;
+    width: min(100%, 30rem, 48svh);
     aspect-ratio: 1;
     min-width: 17rem;
-    align-self: center;
-  }
-
-  .auth-ring,
-  .auth-orb {
-    position: absolute;
-    border-radius: 999px;
-  }
-
-  .auth-ring {
-    border: 1px solid color-mix(in oklch, currentColor 16%, transparent);
-    background: oklch(1 0 0 / 14%);
-  }
-
-  .dark .auth-ring {
-    background: oklch(1 0 0 / 3%);
-  }
-
-  .auth-ring-outer { inset: 6%; }
-  .auth-ring-inner { inset: 22%; }
-
-  .auth-orb {
-    inset: 35%;
-    display: grid;
     place-items: center;
-    color: oklch(0.32 0.07 60);
-    background: radial-gradient(circle at 35% 30%, oklch(0.99 0.04 100), oklch(0.89 0.14 88) 55%, oklch(0.77 0.165 62));
-    box-shadow: 0 0 3rem .75rem oklch(0.9 0.15 88 / 65%);
-    animation: auth-orb-glow 5s ease-in-out infinite;
-  }
-
-  .auth-orb svg {
-    width: 42%;
-    height: 42%;
+    align-self: center;
   }
 
   .auth-chip {
@@ -313,25 +309,20 @@
     display: flex;
     align-items: center;
     gap: .5rem;
-    border: 1px solid oklch(1 0 0 / 60%);
+    border: 1px solid rgb(255 255 255 / 18%);
     border-radius: 999px;
-    background: oklch(1 0 0 / 72%);
+    background: rgb(20 29 54 / 88%);
     padding: .5rem .85rem;
     font-size: .8125rem;
     font-weight: 550;
     white-space: nowrap;
-    box-shadow: 0 8px 24px oklch(0.4 0.09 60 / 14%);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 30%);
   }
 
-  .dark .auth-chip {
-    border-color: oklch(1 0 0 / 14%);
-    background: oklch(0.24 0.02 70 / 85%);
-  }
-
-  .auth-chip:nth-of-type(4) { top: 7%; left: 0; }
-  .auth-chip:nth-of-type(5) { top: 22%; right: 0; }
-  .auth-chip:nth-of-type(6) { bottom: 22%; left: 0; }
-  .auth-chip:nth-of-type(7) { right: 4%; bottom: 7%; }
+  .auth-chip[data-place="top-left"] { top: 6%; left: 0; }
+  .auth-chip[data-place="top-right"] { top: 20%; right: 0; }
+  .auth-chip[data-place="bottom-left"] { bottom: 20%; left: 0; }
+  .auth-chip[data-place="bottom-right"] { right: 4%; bottom: 5%; }
 
   /* Short screens, such as a phone held sideways: keep the words, drop the picture. */
   @media (max-height: 35rem) {
@@ -339,52 +330,57 @@
   }
 
   .auth-card-stage {
-    animation: auth-card-enter 520ms 130ms both cubic-bezier(.2,.75,.25,1);
+    animation: auth-card-enter 420ms both cubic-bezier(.2,.75,.25,1);
   }
 
-  .auth-wordmark {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: .6rem;
-    margin-bottom: 1.25rem;
-    color: var(--foreground);
-    font-size: 1.55rem;
-    font-weight: 700;
-    letter-spacing: -.055em;
-    animation: auth-wordmark-enter 430ms both cubic-bezier(.2,.75,.25,1);
+  .lamp-glow {
+    filter: drop-shadow(0 0 2.5rem rgb(255 122 46 / 55%));
   }
 
-  .auth-wordmark-mark {
-    display: grid;
-    width: 2.15rem;
-    height: 2.15rem;
-    place-items: center;
-    border-radius: .75rem;
-    background: linear-gradient(135deg, oklch(0.92 0.12 95), oklch(0.78 0.16 66));
-    color: oklch(0.28 0.06 60);
-    box-shadow: 0 6px 22px color-mix(in oklch, var(--glow) 55%, transparent);
+  /* The five panels of the logo, each cut from the same picture so the mark stays exact. */
+  .lamp-panel {
+    position: absolute;
+    inset: 0;
+    background: url("/brand/panels-640.webp") center / 100% 100% no-repeat;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 220ms ease, transform 220ms cubic-bezier(.2,.75,.25,1);
   }
 
-}
+  .lamp-panel:hover {
+    opacity: .45;
+  }
 
-@keyframes auth-wordmark-enter {
-  from { opacity: 0; transform: translateY(9px); }
-  to { opacity: 1; transform: translateY(0); }
+  .lamp-panel[data-lit="true"] {
+    opacity: 1;
+  }
+
+  /* The same panels before they are switched on. */
+  .lamp-unlit {
+    position: absolute;
+    inset: 0;
+    background: #2c3866;
+    mask: url("/brand/panels-640.webp") center / 100% 100% no-repeat;
+  }
+
+  .lamp-panel[data-active="true"] {
+    transform: translate(var(--out-x), var(--out-y));
+  }
 }
 
 @keyframes auth-card-enter {
-  from { opacity: 0; transform: translateY(14px) scale(.99); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
-@keyframes auth-orb-glow {
-  0%, 100% { box-shadow: 0 0 3rem .75rem oklch(0.9 0.15 88 / 65%); }
-  50% { box-shadow: 0 0 4.5rem 1.5rem oklch(0.9 0.15 88 / 45%); }
+@keyframes pop {
+  from { scale: .7; }
+  to { scale: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .auth-card-stage,
-  .auth-wordmark,
-  .auth-orb { animation: none; }
+  html { scroll-behavior: auto; }
+  .auth-card-stage { animation: none; }
+  .lamp-panel { transition: none; }
+  .lamp-panel[data-active="true"] { transform: none; }
 }

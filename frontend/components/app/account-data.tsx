@@ -17,7 +17,7 @@ export function AccountData() {
       const url = URL.createObjectURL(new Blob([JSON.stringify(await exportAccount(), null, 2)], { type: "application/json" }));
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = "lumio-data.json";
+      anchor.download = "pentalamp-data.json";
       anchor.click();
       setTimeout(() => URL.revokeObjectURL(url), 30_000);
       setMessage("Your data was downloaded. The resume file itself is on the Resume page.");
@@ -44,7 +44,7 @@ export function AccountData() {
     <Card>
       <CardHeader>
         <CardTitle>Your data</CardTitle>
-        <CardDescription>Download a copy of what Lumio holds about you, or delete your account.</CardDescription>
+        <CardDescription>Download a copy of what Pentalamp holds about you, or delete your account.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
         <Button variant="outline" onClick={() => void download()}>Download my data</Button>

@@ -75,12 +75,12 @@ export default function ApplicationsPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader eyebrow="Your progress" title="Applications" description="Track the stages you control. Lumio never submits an application for you." actions={<Button asChild variant="outline"><Link href="/jobs">Find jobs</Link></Button>} />
+      <PageHeader eyebrow="Your progress" title="Applications" description="Track the stages you control. Pentalamp never submits an application for you." actions={<Button asChild variant="outline"><Link href="/jobs">Find jobs</Link></Button>} />
       {error ? <ErrorState title="Application update failed" description={error} retry={<Button variant="outline" onClick={() => void load()}>Refresh</Button>} /> : null}
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <label className="flex items-center gap-2">
           Stage
-          <select className="h-9 rounded-lg border border-input bg-background px-3" value={filter} onChange={(e) => setFilter(e.target.value)}>
+          <select className="h-9 rounded-lg border border-input bg-card px-3" value={filter} onChange={(e) => setFilter(e.target.value)}>
             <option value="">All ({items.length})</option>
             {stages.map((stage) => <option key={stage} value={stage}>{stageName(stage)} ({items.filter((i) => i.stage === stage).length})</option>)}
           </select>
@@ -145,7 +145,7 @@ function ApplicationCard({ item, reminders: list, busy, run }: {
         <div className="flex flex-wrap items-end gap-2">
           <label className="grid gap-1">
             Stage
-            <select aria-label={`Stage for ${job.title}`} disabled={busy || item.allowedStages.length === 0} className="h-9 rounded-lg border border-input bg-background px-3" value={item.stage} onChange={(e) => act(() => updateApplication(item.id, e.target.value as AppStage))}>
+            <select aria-label={`Stage for ${job.title}`} disabled={busy || item.allowedStages.length === 0} className="h-9 rounded-lg border border-input bg-card px-3" value={item.stage} onChange={(e) => act(() => updateApplication(item.id, e.target.value as AppStage))}>
               {[item.stage, ...item.allowedStages].map((stage) => <option key={stage} value={stage}>{stageName(stage)}</option>)}
             </select>
           </label>

@@ -43,13 +43,13 @@ export function OtherDrafts({ drafts, jobs, options, pending, run }: {
         <CardContent className="space-y-3 text-sm">
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid gap-1">Job
-              <select className="h-9 rounded-lg border border-input bg-background px-3" value={jobId} onChange={(e) => setJobId(e.target.value)}>
+              <select className="h-9 rounded-lg border border-input bg-card px-3" value={jobId} onChange={(e) => setJobId(e.target.value)}>
                 <option value="">Choose a job</option>
                 {jobs.map((job) => <option key={job.id} value={job.id}>{job.title} · {job.company}</option>)}
               </select>
             </label>
             <label className="grid gap-1">Type
-              <select className="h-9 rounded-lg border border-input bg-background px-3" value={draftType} onChange={(e) => setDraftType(e.target.value)}>
+              <select className="h-9 rounded-lg border border-input bg-card px-3" value={draftType} onChange={(e) => setDraftType(e.target.value)}>
                 {TYPES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
             </label>
@@ -63,7 +63,7 @@ export function OtherDrafts({ drafts, jobs, options, pending, run }: {
                 </label>
               ) : null}
             </div>
-          ) : <p className="text-muted-foreground">AI writing is off. Drafts are built from a template and share nothing outside Lumio.</p>}
+          ) : <p className="text-muted-foreground">AI writing is off. Drafts are built from a template and share nothing outside Pentalamp.</p>}
           <Button disabled={pending || !jobId || (useAi && !consent)}
             onClick={() => void run(() => generateDraft(jobId, draftType, useAi && ai, consent) as Promise<OutreachDraft>, "Draft created.")}>
             {pending ? "Working…" : "Create draft"}
@@ -101,7 +101,7 @@ function OtherDraftCard({ draft, pending, run }: { draft: OutreachDraft; pending
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        {draft.notice ? <p role="status" className="text-sm text-amber-700 dark:text-amber-300">{draft.notice}</p> : null}
+        {draft.notice ? <p role="status" className="text-sm text-warning">{draft.notice}</p> : null}
         {draft.subject !== null ? <Input aria-label="Subject" maxLength={200} value={subject} onChange={(e) => setSubject(e.target.value)} /> : null}
         <Textarea aria-label="Draft text" rows={draft.draftType === "LINKEDIN_NOTE" ? 4 : 10} maxLength={limit} value={content} onChange={(e) => setContent(e.target.value)} />
         <p className="text-xs text-muted-foreground">{content.length} of {limit} characters. Replace anything in [brackets].</p>

@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 
 import { Providers } from "@/components/providers";
@@ -23,6 +23,10 @@ export const metadata: Metadata = {
   },
   description: site.description,
   applicationName: site.name,
+};
+
+export const viewport: Viewport = {
+  themeColor: "#0b1226",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

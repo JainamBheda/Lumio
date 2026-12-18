@@ -29,7 +29,7 @@ export function ReportListing({ jobId }: { jobId: string }) {
     <details className="text-sm">
       <summary className="cursor-pointer text-muted-foreground">Report this listing</summary>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <select aria-label="Reason for report" className="h-9 rounded-lg border border-input bg-background px-3" value={reason} onChange={(e) => setReason(e.target.value)}>
+        <select aria-label="Reason for report" className="h-9 rounded-lg border border-input bg-card px-3" value={reason} onChange={(e) => setReason(e.target.value)}>
           {REASONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
         <Button size="sm" variant="outline" onClick={() => void send()}>Send report</Button>

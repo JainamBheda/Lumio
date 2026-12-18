@@ -68,15 +68,15 @@ export function AppNav({
                 className={cn(
                   "flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
                   active
-                    ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                    ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-[inset_3px_0_0_var(--brand)]"
                     : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground",
                 )}
               >
                 <span
                   className={cn(
-                    "flex size-7 shrink-0 items-center justify-center rounded-md",
+                    "flex size-7 shrink-0 items-center justify-center rounded-md [&_svg]:size-4",
                     active
-                      ? "bg-brand/10 text-brand"
+                      ? "bg-brand/15 text-brand"
                       : "bg-muted/70 text-muted-foreground",
                   )}
                 >
@@ -90,12 +90,6 @@ export function AppNav({
                     {item.description}
                   </span>
                 </span>
-                {active ? (
-                  <span
-                    className="size-1.5 shrink-0 rounded-full bg-brand"
-                    aria-hidden="true"
-                  />
-                ) : null}
               </Link>
             </li>
           );

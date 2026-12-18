@@ -197,7 +197,7 @@ export function ApplyJobs() {
       const ids = topMatchesToApply(page.items, applied, available === null ? room : Math.min(room, available));
       if (ids.length === 0) {
         toast.info(available === 0 ? "You have no credits left for new emails."
-          : "No new matches to apply to right now. Lumio checks new listings after every sync.");
+          : "No new matches to apply to right now. Pentalamp checks new listings after every sync.");
         return;
       }
       setPicking({ mode: "top", ids });
@@ -264,7 +264,7 @@ export function ApplyJobs() {
           <button key={entry.tab} role="tab" type="button" aria-selected={tab === entry.tab} onClick={() => switchTab(entry.tab)}
             className={cn("-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors",
               tab === entry.tab ? "border-brand text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
-            {entry.label} <span className="ml-1 rounded-full bg-muted px-1.5 py-0.5 text-xs tabular-nums">{loading && !status ? "…" : counts[entry.count]}</span>
+            {entry.label} <span className={cn("ml-1 rounded-full px-1.5 py-0.5 text-xs tabular-nums", tab === entry.tab ? "bg-foreground text-background" : "bg-muted")}>{loading && !status ? "…" : counts[entry.count]}</span>
           </button>
         ))}
       </div>
@@ -327,7 +327,7 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
 function PickerNote({ picking }: { picking: Picking }) {
   if (picking.mode === "top") {
     return (
-      <p>Lumio drafts an application email for each of your {plural(picking.ids.length, "best match", "best matches")} without
+      <p>Pentalamp drafts an application email for each of your {plural(picking.ids.length, "best match", "best matches")} without
         one yet, starting with employers that publish a hiring address, and opens them in Outreach for you to review and send.</p>
     );
   }
@@ -335,8 +335,8 @@ function PickerNote({ picking }: { picking: Picking }) {
   return (
     <p>
       <span className="font-medium">{card.title}</span> at {card.company}.{" "}
-      {card.hasContact ? "Lumio drafts your email to the hiring address the employer published and opens it in Outreach."
-        : "No hiring address is known for this employer yet. Lumio looks for a published one while drafting; if there is none, the email waits in Outreach for an address you add, and the credit comes back."}
+      {card.hasContact ? "Pentalamp drafts your email to the hiring address the employer published and opens it in Outreach."
+        : "No hiring address is known for this employer yet. Pentalamp looks for a published one while drafting; if there is none, the email waits in Outreach for an address you add, and the credit comes back."}
     </p>
   );
 }
@@ -347,7 +347,7 @@ function Empty({ tab, status, filtered, emailOnly, aboveLevel, onClear, onEveryL
 }) {
   if (aboveLevel > 0) {
     return <EmptyState title={filtered ? "No fresher-friendly roles match these filters" : "No fresher-friendly matches yet"}
-      description={`${plural(aboveLevel, "match is", "matches are")} for people with more experience. Lumio checks new listings after every sync.`}
+      description={`${plural(aboveLevel, "match is", "matches are")} for people with more experience. Pentalamp checks new listings after every sync.`}
       action={<>
         <Button variant="outline" onClick={onEveryLevel}>Show every level</Button>
         {filtered ? <Button variant="ghost" onClick={onClear}>Clear filters</Button> : null}
@@ -355,7 +355,7 @@ function Empty({ tab, status, filtered, emailOnly, aboveLevel, onClear, onEveryL
   }
   if (emailOnly) {
     return <EmptyState title="No jobs with a hiring email yet"
-      description="Lumio looks for hiring addresses employers publish, for your best matches, in the background. Check back soon, or clear the filter to see every job."
+      description="Pentalamp looks for hiring addresses employers publish, for your best matches, in the background. Check back soon, or clear the filter to see every job."
       action={<Button variant="outline" onClick={onClear}>Clear filter</Button>} />;
   }
   if (filtered) {
@@ -376,6 +376,6 @@ function Empty({ tab, status, filtered, emailOnly, aboveLevel, onClear, onEveryL
     return <EmptyState title="Add the job titles you want" description="Titles keep Matches to the roles you're after. Add them in your matching profile."
       action={<Button asChild><Link href="/resume#matching-profile">Edit matching profile</Link></Button>} />;
   }
-  return <EmptyState title="No matches yet" description="Lumio checks new listings after every sync. You can also search every listing yourself."
+  return <EmptyState title="No matches yet" description="Pentalamp checks new listings after every sync. You can also search every listing yourself."
     action={<Button asChild variant="outline"><Link href="/jobs/search">Search all jobs</Link></Button>} />;
 }

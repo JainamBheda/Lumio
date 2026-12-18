@@ -50,7 +50,7 @@ export function CompanyLogo({ company, companyId, hasLogo, className }: {
     );
   }
   return (
-    <div className={cn(box, "bg-brand/10 text-sm font-semibold text-brand")} aria-hidden="true">
+    <div className={cn(box, "bg-secondary text-sm font-semibold text-secondary-foreground")} aria-hidden="true">
       {monogram(company)}
     </div>
   );

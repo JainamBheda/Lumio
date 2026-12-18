@@ -77,7 +77,7 @@ export function GmailConnectionCard() {
         ) : (
           <>
             <p className="flex items-start gap-2">
-              {status.connected ? <MailCheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-emerald-600" /> : null}
+              {status.connected ? <MailCheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" /> : null}
               <span>{gmailStateText(status)}</span>
             </p>
             {status.connected && status.connectedAt ? (
@@ -87,7 +87,7 @@ export function GmailConnectionCard() {
             {status.available ? (
               <div className="rounded-lg border bg-muted/30 p-3 text-xs text-muted-foreground">
                 <p className="flex items-center gap-1.5 font-medium text-foreground">
-                  <ShieldCheckIcon aria-hidden="true" className="size-3.5" />What Lumio can do with your Gmail
+                  <ShieldCheckIcon aria-hidden="true" className="size-3.5" />What Pentalamp can do with your Gmail
                 </p>
                 <ul className="mt-1 list-disc space-y-0.5 pl-5">
                   <li>Send the emails you choose, only after you click Send, one at a time with a pause between each and a daily limit.</li>
@@ -103,7 +103,7 @@ export function GmailConnectionCard() {
                   {pending ? "Opening Google…" : status.reconnect ? "Reconnect Gmail" : "Connect Gmail"}
                 </Button>
                 <p className="text-xs text-muted-foreground">
-                  You&apos;ll leave Lumio to approve with Google. Google lists the permission as “Send email on your behalf”.
+                  You&apos;ll leave Pentalamp to approve with Google. Google lists the permission as “Send email on your behalf”.
                 </p>
               </div>
             ) : null}

@@ -53,7 +53,7 @@ export function ResumeReadiness() {
               <p className="text-3xl font-semibold">{report.total ?? "–"}<span className="text-base font-normal text-muted-foreground"> / 100</span></p>
               <label className="grid gap-1 text-xs text-muted-foreground">
                 Compare with a saved job
-                <select className="h-9 rounded-lg border border-input bg-background px-3 text-sm text-foreground" value={jobId} onChange={(e) => setJobId(e.target.value)}>
+                <select className="h-9 rounded-lg border border-input bg-card px-3 text-sm text-foreground" value={jobId} onChange={(e) => setJobId(e.target.value)}>
                   <option value="">No target job</option>
                   {jobs.map((job) => <option key={job.id} value={job.id}>{job.title} · {job.company}</option>)}
                 </select>

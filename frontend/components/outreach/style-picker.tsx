@@ -47,7 +47,7 @@ export function AiChoice({ options, useAi, consent, onUseAi, onConsent }: {
   options: OutreachOptions | null; useAi: boolean; consent: boolean; onUseAi: (on: boolean) => void; onConsent: (on: boolean) => void;
 }) {
   if (!options?.available) {
-    return <p className="text-xs text-muted-foreground">Emails are written from Lumio&apos;s templates using only your confirmed details. Nothing is shared outside Lumio.</p>;
+    return <p className="text-xs text-muted-foreground">Emails are written from Pentalamp&apos;s templates using only your confirmed details. Nothing is shared outside Pentalamp.</p>;
   }
   return (
     <div className="space-y-2 rounded-lg border p-3">
@@ -58,7 +58,7 @@ export function AiChoice({ options, useAi, consent, onUseAi, onConsent }: {
           <span>Send my name, degree, field, institution, graduation year, experience, employers, roles, confirmed skills, results, project names and each job&apos;s public details to {options.provider} to write these emails. The person you&apos;re writing to is never shared.</span>
         </label>
       ) : null}
-      <p className="text-xs text-muted-foreground">Lumio checks every AI email against your confirmed details and uses a template instead if anything doesn&apos;t match.</p>
+      <p className="text-xs text-muted-foreground">Pentalamp checks every AI email against your confirmed details and uses a template instead if anything doesn&apos;t match.</p>
     </div>
   );
 }
@@ -125,7 +125,7 @@ export function StylePicker({ open, onOpenChange, count, available, onConfirm, t
           )}
           <AiChoice options={options} useAi={useAi} consent={consent} onUseAi={setUseAi} onConsent={setConsent} />
           <p className="text-xs text-muted-foreground">
-            Each email holds 1 credit while Lumio finds a published hiring address and writes it, and spends it only when the email is ready.
+            Each email holds 1 credit while Pentalamp finds a published hiring address and writes it, and spends it only when the email is ready.
             If it can&apos;t be finished, the credit comes back. Nothing is sent until you review the email and click Send in Outreach.
             {short ? ` You have ${available} available, so ${count - (available ?? 0)} of these won't be queued.` : ""}
           </p>

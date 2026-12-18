@@ -26,12 +26,12 @@ export function ReminderSettings() {
     <Card>
       <CardHeader>
         <CardTitle>Reminder notifications</CardTitle>
-        <CardDescription>Shown inside Lumio when a reminder is due. Lumio does not email reminders.</CardDescription>
+        <CardDescription>Shown inside Pentalamp when a reminder is due. Pentalamp does not email reminders.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-2 text-sm">
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={enabled ?? false} disabled={enabled === null} onChange={(e) => void change(e.target.checked)} />
-          Notify me in Lumio
+          Notify me in Pentalamp
         </label>
         {message ? <p role="status" className="text-muted-foreground">{message}</p> : null}
       </CardContent>

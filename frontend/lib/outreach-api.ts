@@ -164,7 +164,7 @@ export function progressText(draft: Pick<OutreachDraft, "status" | "company">): 
 export const SOURCE_TEXT: Record<RecipientSource, string> = {
   JOB_POSTING: "Published in the job listing",
   COMPANY_SITE: "Published on the employer's website",
-  OPERATOR: "Checked by the Lumio team",
+  OPERATOR: "Checked by the Pentalamp team",
   CANDIDATE: "Added by you",
 };
 

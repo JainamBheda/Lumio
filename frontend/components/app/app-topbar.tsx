@@ -8,6 +8,7 @@ import { CreditChip } from "@/components/app/credit-balance";
 import { MobileNav } from "@/components/app/mobile-nav";
 import { ThemeToggle } from "@/components/app/theme-toggle";
 import { SessionActions } from "@/components/auth/session-actions";
+import { BrandMark } from "@/components/common/brand-mark";
 import { Button } from "@/components/ui/button";
 import { useAdminAccess } from "@/components/admin/use-admin-access";
 import { visibleSections } from "@/lib/admin-access";
@@ -28,14 +29,19 @@ export function AppTopbar() {
         <MobileNav />
       </div>
 
-      <div className="min-w-0">
+      {/* Phones have no sidebar, and each page starts with its own title, so the logo goes here. */}
+      <Link href="/" aria-label={`${site.name} home`} className="rounded-md sm:hidden">
+        <BrandMark />
+      </Link>
+
+      <div className="hidden min-w-0 sm:block">
         <p className="text-[0.65rem] font-semibold tracking-[0.18em] text-muted-foreground uppercase">
           Workspace
         </p>
-        <p className="truncate text-sm font-medium">{current?.label ?? "Lumio"}</p>
+        <p className="truncate text-sm font-medium">{current?.label ?? site.name}</p>
       </div>
 
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex items-center gap-1 sm:gap-2">
         <CreditChip className="lg:hidden" />
         <NotificationBell />
         <SessionActions variant="ghost" size="sm" />

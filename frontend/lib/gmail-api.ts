@@ -35,10 +35,10 @@ export function gmailNotice(value: string | string[] | null | undefined): GmailN
       return { tone: "error", title: "Gmail not connected", text: "You didn't give permission, so nothing changed." };
     case "missing-scope":
       return { tone: "error", title: "Gmail not connected",
-        text: "Lumio needs the permission to send email. Connect again and leave “Send email on your behalf” ticked." };
+        text: "Pentalamp needs the permission to send email. Connect again and leave “Send email on your behalf” ticked." };
     case "extra-scope":
       return { tone: "error", title: "Gmail not connected",
-        text: "Google granted more than Lumio asked for, so Lumio turned the connection down. Connect again." };
+        text: "Google granted more than Pentalamp asked for, so Pentalamp turned the connection down. Connect again." };
     case "expired":
       return { tone: "error", title: "Gmail not connected",
         text: "That connection attempt expired or came from another session. Start again from this page." };

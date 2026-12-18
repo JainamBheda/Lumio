@@ -77,7 +77,7 @@ export function ResumeAutofill({
       onDrop={(event) => { event.preventDefault(); void importFile(event.dataTransfer.files.item(0) ?? undefined); }}
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <FileText className="size-6 shrink-0 text-primary" aria-hidden="true" />
+        <FileText className="size-6 shrink-0 text-brand" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium">Fill this in from your resume</p>
           <p className="text-xs text-muted-foreground">

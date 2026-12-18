@@ -1,20 +1,20 @@
 export const site = {
-  name: "Lumio",
+  name: "Pentalamp",
   description:
     "Privacy-conscious job discovery and application workspace for Indian students and fresh graduates.",
   emptyState: "No jobs, applications, or resume data are loaded yet.",
   developmentNotice:
     "Development preview. Job listings appear only from permitted configured sources or links you add yourself.",
   marketing: {
-    eyebrow: "For students and fresh graduates",
-    title: "A focused workspace for your first job search.",
+    eyebrow: "Free for students and fresh graduates in India",
+    title: "Light up your first job search.",
     description:
-      "Keep permitted job listings, your resume, outreach drafts, and application progress organized in one private workspace.",
-    primaryCta: "Open workspace",
-    secondaryCta: "See what you can do",
-    principlesTitle: "Built around clear boundaries",
+      "Find roles that fit your CV, see exactly why they fit, and write to the employers who are hiring. All from one private workspace.",
+    primaryCta: "Create your free account",
+    secondaryCta: "See how it works",
+    principlesTitle: "You stay in charge",
     principlesDescription:
-      "Lumio shows where information came from and leaves every decision to you.",
+      "Pentalamp shows where information came from and leaves every decision to you.",
     footerNote: "Listings retain their source attribution. Drafts stay under your control.",
   },
   appNav: [
