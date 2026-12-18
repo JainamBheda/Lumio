@@ -95,7 +95,7 @@ export function OnboardingChecklist({ applied, appliedLoaded, applying, credits,
                 <p className={cn("text-sm font-medium", step.done && "text-muted-foreground")}>
                   {step.number}. {step.title}
                   {step.key === "apply" ? (
-                    <span className="ml-1.5 inline-block rounded-full border px-1.5 py-0.5 align-middle text-[11px] leading-none font-medium text-muted-foreground">
+                    <span className="ml-1.5 inline-block rounded-full bg-amber px-1.5 py-0.5 align-middle text-[11px] leading-none font-medium text-background">
                       Free credits
                     </span>
                   ) : null}
@@ -115,7 +115,7 @@ export function OnboardingChecklist({ applied, appliedLoaded, applying, credits,
 function StepMark({ step }: { step: ChecklistStep }) {
   return (
     <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-md border text-xs font-semibold",
-      step.done ? "border-success bg-success text-background" : "border-border text-muted-foreground")}>
+      step.done ? "border-amber bg-amber text-background" : "border-border text-muted-foreground")}>
       {step.done ? <CheckIcon aria-hidden="true" className="size-4" strokeWidth={3} /> : <span aria-hidden="true">{step.number}</span>}
       <span className="sr-only">{step.done ? "Done" : "Not done"}</span>
     </span>

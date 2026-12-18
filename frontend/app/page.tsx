@@ -133,7 +133,7 @@ export default function Home() {
                     <span className="block text-sm text-muted-foreground">{item.description}</span>
                   </span>
                   <ArrowRightIcon aria-hidden="true"
-                    className="size-4 shrink-0 text-muted-foreground transition group-hover:text-brand motion-safe:group-hover:translate-x-1" />
+                    className="size-4 shrink-0 text-muted-foreground transition group-hover:text-foreground motion-safe:group-hover:translate-x-1" />
                 </Link>
               </li>
             ))}

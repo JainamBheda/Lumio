@@ -56,7 +56,7 @@ export function CreditPanel() {
       {summary.held > 0 ? (
         <p className="text-xs text-muted-foreground">{creditCount(summary.held)} set aside for drafts in progress</p>
       ) : null}
-      <Link href="/settings#plan" className="inline-block text-xs font-medium text-brand underline-offset-4 hover:underline">
+      <Link href="/settings#plan" className="inline-block text-xs font-medium link-brand">
         Get more credits
       </Link>
     </div>

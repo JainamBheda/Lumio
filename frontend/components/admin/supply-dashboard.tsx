@@ -11,18 +11,18 @@ import { dayLabel, dayTotals, healthSummary, niceMax, percent, type HealthTone }
 
 /*
  * Chart colours, checked with the dataviz palette validator against the card surface in each mode.
- * Added/closed is a categorical pair (amber, blue). Sync results use a quiet neutral for
+ * Added is pumpkin and closed a quiet gray behind it. Sync results use a quiet neutral for
  * successes so only failures stand out; every value is also in the legend totals and the table view.
  */
 const chartColours = `
-.supply-viz { --viz-added: #a65c12; --viz-closed: #017e9a; --viz-ok: #c2bdb5; --viz-failed: #d42325; --viz-grid: oklch(0.91 0.018 85); }
-.dark .supply-viz { --viz-added: #cc8730; --viz-closed: #1f93b8; --viz-ok: #514c46; --viz-failed: #e9504d; --viz-grid: oklch(1 0 0 / 12%); }
+.supply-viz { --viz-added: #d95a00; --viz-closed: #737373; --viz-ok: #c4c4c4; --viz-failed: #c01530; --viz-grid: #e5e5e5; }
+.dark .supply-viz { --viz-added: #f06a10; --viz-closed: #a3a3a3; --viz-ok: #525252; --viz-failed: #f0506a; --viz-grid: rgb(255 255 255 / 14%); }
 `;
 
 const toneDot: Record<HealthTone, string> = {
   critical: "bg-destructive",
-  warning: "bg-warning",
-  good: "bg-success",
+  warning: "bg-amber",
+  good: "bg-foreground",
   neutral: "bg-muted-foreground/40",
 };
 

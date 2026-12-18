@@ -207,7 +207,7 @@ export function DraftsBoard() {
 
       {status && queue ? (
         <div role="status" className={cn("flex flex-wrap items-center gap-3 rounded-xl border p-3 text-sm",
-          queue.paused ? "border-warning/40 bg-warning/10" : "bg-muted/40")}>
+          queue.paused ? "border-amber bg-amber/20" : "bg-muted/40")}>
           <p className="min-w-0 flex-1">{status}</p>
           {queue.paused && needsInbox ? (
             <Button size="sm" variant="outline" asChild><Link href="/settings#inbox">Open Settings</Link></Button>

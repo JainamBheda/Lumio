@@ -6,6 +6,9 @@ import { loadCompanyLogo } from "@/lib/career-api";
 import { monogram } from "@/lib/matches-api";
 import { cn } from "@/lib/utils";
 
+/** The same employer always gets the same tint, so its cards are easy to spot in a list. */
+const TINTS = ["bg-amber/30", "bg-pumpkin/25", "bg-salmon/30"];
+
 /** Object URLs of logos already loaded on this page, shared by every card of the same employer. */
 const loaded = new Map<string, Promise<string | null>>();
 
@@ -50,7 +53,7 @@ export function CompanyLogo({ company, companyId, hasLogo, className }: {
     );
   }
   return (
-    <div className={cn(box, "bg-secondary text-sm font-semibold text-secondary-foreground")} aria-hidden="true">
+    <div className={cn(box, "text-sm font-semibold", TINTS[[...company].reduce((sum, letter) => sum + letter.charCodeAt(0), 0) % TINTS.length])} aria-hidden="true">
       {monogram(company)}
     </div>
   );

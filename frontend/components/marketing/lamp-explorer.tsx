@@ -67,7 +67,7 @@ export function LampExplorer({ children }: { children: React.ReactNode }) {
               </h2>
               <div id={`lamp-step-${index}`} hidden={!open} className="space-y-2 pr-4 pb-4 pl-14 text-sm leading-6 lg:pl-4">
                 <p className="text-foreground/85">{step.text}</p>
-                <Link href={step.href} className="inline-flex items-center gap-1 font-medium text-brand underline-offset-4 hover:underline">
+                <Link href={step.href} className="inline-flex items-center gap-1 font-medium link-brand">
                   {step.action}<ArrowRightIcon className="size-4" aria-hidden="true" />
                 </Link>
               </div>

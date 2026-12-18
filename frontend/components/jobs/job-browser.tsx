@@ -113,13 +113,13 @@ export function JobBrowser() {
             return (
               <li key={job.id} className="flex gap-3 p-4 transition-colors hover:bg-muted/40">
                 <div className="min-w-0 flex-1 space-y-1">
-                  <h2 className="font-medium"><Link className="underline-offset-4 hover:text-brand hover:underline" href={`/jobs/${job.id}`}>{job.title}</Link></h2>
+                  <h2 className="font-medium"><Link className="decoration-pumpkin decoration-2 underline-offset-4 hover:underline" href={`/jobs/${job.id}`}>{job.title}</Link></h2>
                   <p className="text-sm text-muted-foreground">{[job.company, job.location, job.employmentType === "UNKNOWN" ? "" : job.employmentType.replaceAll("_", " ").toLowerCase()].filter(Boolean).join(" · ")}</p>
                   <p className="text-sm"><span className="font-medium">{eligibilityLabel(job.eligibility)}</span> · {scoreLabel(job.compatibilityScore)}</p>
                   <p className={`text-xs ${state.reliable ? "text-muted-foreground" : "text-warning"}`}>{state.label} · {attribution(job).credit} · <a className="underline" href={attribution(job).href} target="_blank" rel="noreferrer">{attribution(job).linkLabel}</a></p>
                 </div>
                 <Button size="sm" variant={job.saved ? "secondary" : "outline"} disabled={pending === job.id} onClick={() => void toggle(job)} aria-pressed={job.saved} aria-label={`${job.saved ? "Remove saved" : "Save"} ${job.title}`}>
-                  <BookmarkIcon aria-hidden="true" className={job.saved ? "animate-pop fill-brand text-brand" : undefined} /><span className="hidden sm:inline">{job.saved ? "Saved" : "Save"}</span>
+                  <BookmarkIcon aria-hidden="true" className={job.saved ? "animate-pop fill-primary text-primary" : undefined} /><span className="hidden sm:inline">{job.saved ? "Saved" : "Save"}</span>
                 </Button>
               </li>
             );
