@@ -105,7 +105,7 @@ export function MatchProfileEditor() {
           <CardTitle>Your matching profile</CardTitle>
           <CardDescription>
             Once you confirm the details read from your resume, they appear here. You can then correct anything
-            Lumio uses to rank jobs for you.
+            Pentalamp uses to rank jobs for you.
           </CardDescription>
         </CardHeader>
       </Card>
@@ -139,7 +139,7 @@ export function MatchProfileEditor() {
       <CardHeader>
         <CardTitle>Your matching profile</CardTitle>
         <CardDescription>
-          Lumio ranks jobs with these details, read from the resume you confirmed. Correct anything that’s wrong;
+          Pentalamp ranks jobs with these details, read from the resume you confirmed. Correct anything that’s wrong;
           your resume itself isn’t changed.
         </CardDescription>
       </CardHeader>
@@ -181,7 +181,7 @@ export function MatchProfileEditor() {
             <div className="space-y-2">
               <label htmlFor="match-level" className="text-sm font-medium">Level</label>
               <p className="text-xs text-muted-foreground">Suggested from your years of experience unless you choose one.</p>
-              <select id="match-level" className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm"
+              <select id="match-level" className="h-8 w-full rounded-lg border border-input bg-card px-2.5 text-sm"
                 value={draft.seniority ?? ""} onChange={(event) => change({ seniority: (event.target.value || null) as Seniority | null })}>
                 <option value="">
                   {profile.seniorityEdited ? "Use the suggested level" : `Suggested: ${seniorityLabel(profile.seniority).replace(/ \(.*\)$/, "")}`}

@@ -16,7 +16,7 @@ import { eligibilityLabel, scoreLabel } from "@/lib/match-labels";
 
 const PAGE_SIZE = 20;
 const initialFilters: JobFilters = { query: "", location: "", employmentType: "", workMode: "", source: "", postedWithinDays: "", experienceMax: "", graduationYear: "", eligibility: "" };
-const selectClass = "h-9 w-full rounded-lg border border-input bg-background px-3 text-sm";
+const selectClass = "h-9 w-full rounded-lg border border-input bg-card px-3 text-sm";
 
 function Select({ label, value, options, onChange }: { label: string; value: string; options: [string, string][]; onChange: (value: string) => void }) {
   return (
@@ -111,15 +111,15 @@ export function JobBrowser() {
           {result?.items.map((job) => {
             const state = freshness(job);
             return (
-              <li key={job.id} className="flex gap-3 p-4">
+              <li key={job.id} className="flex gap-3 p-4 transition-colors hover:bg-muted/40">
                 <div className="min-w-0 flex-1 space-y-1">
-                  <h2 className="font-medium"><Link className="hover:underline" href={`/jobs/${job.id}`}>{job.title}</Link></h2>
+                  <h2 className="font-medium"><Link className="underline-offset-4 hover:text-brand hover:underline" href={`/jobs/${job.id}`}>{job.title}</Link></h2>
                   <p className="text-sm text-muted-foreground">{[job.company, job.location, job.employmentType === "UNKNOWN" ? "" : job.employmentType.replaceAll("_", " ").toLowerCase()].filter(Boolean).join(" · ")}</p>
                   <p className="text-sm"><span className="font-medium">{eligibilityLabel(job.eligibility)}</span> · {scoreLabel(job.compatibilityScore)}</p>
-                  <p className={`text-xs ${state.reliable ? "text-muted-foreground" : "text-amber-700 dark:text-amber-300"}`}>{state.label} · {attribution(job).credit} · <a className="underline" href={attribution(job).href} target="_blank" rel="noreferrer">{attribution(job).linkLabel}</a></p>
+                  <p className={`text-xs ${state.reliable ? "text-muted-foreground" : "text-warning"}`}>{state.label} · {attribution(job).credit} · <a className="underline" href={attribution(job).href} target="_blank" rel="noreferrer">{attribution(job).linkLabel}</a></p>
                 </div>
                 <Button size="sm" variant={job.saved ? "secondary" : "outline"} disabled={pending === job.id} onClick={() => void toggle(job)} aria-pressed={job.saved} aria-label={`${job.saved ? "Remove saved" : "Save"} ${job.title}`}>
-                  <BookmarkIcon aria-hidden="true" /><span className="hidden sm:inline">{job.saved ? "Saved" : "Save"}</span>
+                  <BookmarkIcon aria-hidden="true" className={job.saved ? "animate-pop fill-brand text-brand" : undefined} /><span className="hidden sm:inline">{job.saved ? "Saved" : "Save"}</span>
                 </Button>
               </li>
             );
@@ -154,7 +154,7 @@ function ImportJob({ onAdded }: { onAdded: () => void }) {
     try {
       await importJob(values);
       setValues(emptyImport);
-      setMessage("Added to your private workspace. Lumio did not fetch the page.");
+      setMessage("Added to your private workspace. Pentalamp did not fetch the page.");
       onAdded();
     } catch (problem) {
       setMessage(problem instanceof Error ? problem.message : "Couldn't import this listing.");
@@ -173,7 +173,7 @@ function ImportJob({ onAdded }: { onAdded: () => void }) {
           <Input required maxLength={200} aria-label="Job title" placeholder="Job title" value={values.title} onChange={(e) => setValues({ ...values, title: e.target.value })} />
           <Input required maxLength={180} aria-label="Company name" placeholder="Company" value={values.company} onChange={(e) => setValues({ ...values, company: e.target.value })} />
           <Input maxLength={200} aria-label="Job location" placeholder="Location" value={values.location} onChange={(e) => setValues({ ...values, location: e.target.value })} />
-          <textarea className="min-h-20 rounded-lg border border-input bg-background p-3 text-sm sm:col-span-2" maxLength={12000} aria-label="Job description" placeholder="Optional description copied from the listing" value={values.description} onChange={(e) => setValues({ ...values, description: e.target.value })} />
+          <textarea className="min-h-20 rounded-lg border border-input bg-card p-3 text-sm sm:col-span-2" maxLength={12000} aria-label="Job description" placeholder="Optional description copied from the listing" value={values.description} onChange={(e) => setValues({ ...values, description: e.target.value })} />
           <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
             <Button type="submit" disabled={pending}>{pending ? "Adding…" : "Add job"}</Button>
             {message ? <p role="status" className="text-sm text-muted-foreground">{message}</p> : null}

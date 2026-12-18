@@ -24,10 +24,10 @@ import { cn } from "@/lib/utils";
 const EMPTY: Record<DraftFilter, { title: string; description: string }> = {
   ALL: {
     title: "No emails yet",
-    description: "Choose Auto Apply on a job in Apply Jobs. Lumio writes the email from your confirmed CV to the hiring address the employer published, and you send it from here.",
+    description: "Choose Auto Apply on a job in Apply Jobs. Pentalamp writes the email from your confirmed CV to the hiring address the employer published, and you send it from here.",
   },
   READY: { title: "Nothing ready yet", description: "Emails appear here once they have an address and their text is checked." },
-  NEEDS_YOU: { title: "Nothing needs you", description: "When Lumio can't find a published address, the email waits here for you to add one." },
+  NEEDS_YOU: { title: "Nothing needs you", description: "When Pentalamp can't find a published address, the email waits here for you to add one." },
   IN_PROGRESS: { title: "Nothing in progress", description: "Emails being written or waiting to send show their progress here." },
   SENT: { title: "Nothing sent yet", description: "Emails you send from Gmail, or mark as sent from your own mail app, move here." },
   CLOSED: { title: "Nothing closed", description: "Emails you close move here." },
@@ -192,7 +192,7 @@ export function DraftsBoard() {
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Outreach" title="Your emails"
-        description="Lumio writes each email from your confirmed CV, addressed to a hiring contact the employer published. An email goes out from your Gmail only when you click Send; you can also open it in your mail app or copy it."
+        description="Pentalamp writes each email from your confirmed CV, addressed to a hiring contact the employer published. An email goes out from your Gmail only when you click Send; you can also open it in your mail app or copy it."
         actions={(
           <div className="flex flex-wrap gap-2">
             {connected && ready.length > 0 ? (
@@ -207,7 +207,7 @@ export function DraftsBoard() {
 
       {status && queue ? (
         <div role="status" className={cn("flex flex-wrap items-center gap-3 rounded-xl border p-3 text-sm",
-          queue.paused ? "border-amber-500/40 bg-amber-500/10" : "bg-muted/40")}>
+          queue.paused ? "border-warning/40 bg-warning/10" : "bg-muted/40")}>
           <p className="min-w-0 flex-1">{status}</p>
           {queue.paused && needsInbox ? (
             <Button size="sm" variant="outline" asChild><Link href="/settings#inbox">Open Settings</Link></Button>
@@ -234,7 +234,7 @@ export function DraftsBoard() {
         {FILTERS.map((entry) => (
           <button key={entry.filter} type="button" aria-pressed={filter === entry.filter} onClick={() => choose(entry.filter)}
             className={cn("rounded-full border px-3 py-1 text-sm transition-colors",
-              filter === entry.filter ? "border-brand bg-brand/10 text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
+              filter === entry.filter ? "border-foreground bg-foreground text-background" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
             {entry.label} <span className="ml-1 tabular-nums text-xs">{loading ? "…" : counts[entry.filter]}</span>
           </button>
         ))}

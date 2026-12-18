@@ -5,7 +5,7 @@ import { AuthShell } from "@/components/auth/auth-shell";
 
 export const metadata: Metadata = {
   title: "Create account",
-  description: "Create a Lumio account with your email address and a password.",
+  description: "Create a Pentalamp account with your email address and a password.",
 };
 
 export default function RegisterPage() {

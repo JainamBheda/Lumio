@@ -32,7 +32,7 @@ export function SendAllSheet({ open, onOpenChange, drafts, queue, onConfirm }: {
           <SheetTitle>Send {count} ready {count === 1 ? "email" : "emails"}?</SheetTitle>
           <SheetDescription>
             {queue.fromAddress ? <>From <span className="font-medium text-foreground">{queue.fromAddress}</span>. </> : null}
-            Each goes out exactly as shown, with Lumio&apos;s footer.
+            Each goes out exactly as shown, with Pentalamp&apos;s footer.
           </SheetDescription>
         </SheetHeader>
         <div className="space-y-4 px-4 text-sm">
@@ -45,7 +45,7 @@ export function SendAllSheet({ open, onOpenChange, drafts, queue, onConfirm }: {
             ))}
           </ul>
           <p className="text-xs text-muted-foreground">
-            Lumio sends them one at a time, a minute or two apart, and at most {queue.dailyLimit} in 24 hours
+            Pentalamp sends them one at a time, a minute or two apart, and at most {queue.dailyLimit} in 24 hours
             {count > left ? `, so ${count - left} will wait until there's room` : ""}. You can cancel any email until it goes out.
           </p>
         </div>

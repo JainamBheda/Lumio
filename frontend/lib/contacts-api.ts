@@ -92,7 +92,7 @@ export function requestOptOutLink(email: string): Promise<void> {
 
 export const BADGE_TEXT: Record<ContactBadge, string> = {
   PUBLISHED_BY_EMPLOYER: "Published by employer",
-  CHECKED_BY_LUMIO: "Checked by Lumio team",
+  CHECKED_BY_LUMIO: "Checked by Pentalamp team",
   GENERIC_INBOX: "Generic inbox",
 };
 

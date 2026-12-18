@@ -58,7 +58,7 @@ export function Moderation() {
               <div>
                 <p className="font-medium">Listing: {report.title}</p>
                 <p className="text-muted-foreground">{report.reason.toLowerCase()}{report.note ? ` · ${report.note}` : ""}</p>
-                <a className="text-primary underline" href={report.sourceUrl} target="_blank" rel="noreferrer">Original listing</a>
+                <a className="text-brand underline" href={report.sourceUrl} target="_blank" rel="noreferrer">Original listing</a>
               </div>
               <div className="flex gap-2">
                 <Button size="sm" variant="destructive" onClick={() => void resolve(() => resolveJobReport(report.id, true))}>Close listing</Button>

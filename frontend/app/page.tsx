@@ -2,23 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import {
   ArrowRightIcon,
-  CheckIcon,
-  FileTextIcon,
-  LayoutDashboardIcon,
+  GaugeIcon,
   LockKeyholeIcon,
-  MailIcon,
-  SparklesIcon,
+  MapPinCheckIcon,
+  MousePointerClickIcon,
 } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
+import { BrandMark } from "@/components/common/brand-mark";
+import { LampExplorer } from "@/components/marketing/lamp-explorer";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { site } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -27,224 +19,135 @@ export const metadata: Metadata = {
 
 const principles = [
   {
-    title: "Private by design",
+    title: "Your CV stays private",
     description:
-      "Resume text and secrets are kept out of logs, and unexpected errors return fixed client-safe messages.",
+      "It is stored privately and kept out of logs. Download or delete your data whenever you like.",
     icon: LockKeyholeIcon,
   },
   {
-    title: "Source-aware roles",
+    title: "Every job shows its source",
     description:
-      "Each configured listing shows its source and verification time. Candidate-added links stay private.",
-    icon: LayoutDashboardIcon,
+      "You see where a listing came from and when it was last checked. Links you add stay visible only to you.",
+    icon: MapPinCheckIcon,
   },
   {
-    title: "Candidate-controlled",
+    title: "Nothing is sent without you",
     description:
-      "Outreach stays in draft form. The candidate reviews and sends every message themselves.",
-    icon: MailIcon,
+      "You read every email and click Send yourself. There is no automatic outreach.",
+    icon: MousePointerClickIcon,
   },
   {
-    title: "Deterministic rules",
+    title: "Honest fit scores",
     description:
-      "Hard eligibility is evaluated separately from any compatibility estimate.",
-    icon: FileTextIcon,
+      "Eligibility is checked separately from the score, and every score is labelled as an estimate.",
+    icon: GaugeIcon,
   },
-] as const;
-
-const previewChecks = [
-  "Search jobs by location, batch, experience and eligibility",
-  "See why you qualify, with the line from the listing",
-  "Check your resume and fix what was read wrongly",
-  "Track applications and set follow-up reminders",
 ] as const;
 
 export default function Home() {
   return (
     <div className="flex flex-1 flex-col">
-      <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur">
-        <div className="layout-container flex h-16 items-center gap-4">
-          <Link href="/" className="flex items-center gap-2 rounded-md">
-            <span className="flex size-8 items-center justify-center rounded-lg bg-brand text-brand-foreground">
-              <SparklesIcon className="size-4" aria-hidden="true" />
-            </span>
-            <span className="text-sm font-semibold tracking-tight">
-              {site.name}
-            </span>
-          </Link>
+      <div className="dark ember">
+        <header>
+          <div className="layout-container flex h-16 items-center gap-3">
+            <Link href="/" className="flex items-center gap-2.5 rounded-md">
+              <BrandMark className="size-9" />
+              <span className="text-lg font-semibold tracking-tight">{site.name}</span>
+            </Link>
 
-          <nav aria-label="Primary" className="ml-auto hidden items-center gap-6 md:flex">
-            <Link
-              href="#principles"
-              className="text-sm text-muted-foreground transition-colors hover:text-foreground"
-            >
-              Principles
-            </Link>
-            <Link
-              href="#workspace"
-              className="text-sm text-muted-foreground transition-colors hover:text-foreground"
-            >
-              Sections
-            </Link>
-          </nav>
+            <nav aria-label="Account" className="ml-auto flex items-center gap-1 sm:gap-2">
+              <Button asChild variant="ghost" className="hidden sm:inline-flex">
+                <Link href="/jobs">Open workspace</Link>
+              </Button>
+              <Button asChild variant="ghost">
+                <Link href="/login">Sign in</Link>
+              </Button>
+              <Button asChild className="hidden sm:inline-flex">
+                <Link href="/register">Create account</Link>
+              </Button>
+            </nav>
+          </div>
+        </header>
 
-          <nav aria-label="Account" className="flex items-center gap-3">
-            <Link
-              href="/login"
-              className="text-sm text-muted-foreground transition-colors hover:text-foreground"
-            >
-              Login
-            </Link>
-            <Link
-              href="/register"
-              className="text-sm text-muted-foreground transition-colors hover:text-foreground"
-            >
-              Register
-            </Link>
-          </nav>
+        <main id="main-content">
+          <section className="layout-container pt-8 pb-14 sm:pt-12 sm:pb-20">
+            <LampExplorer>
+              <div className="space-y-6">
+                <p className="text-sm font-medium text-muted-foreground">{site.marketing.eyebrow}</p>
+                <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl lg:text-7xl">
+                  {site.marketing.title}
+                </h1>
+                <p className="max-w-xl text-lg leading-8 text-foreground/85">{site.marketing.description}</p>
+                <div className="flex flex-wrap gap-3">
+                  <Button asChild size="lg">
+                    <Link href="/register">
+                      {site.marketing.primaryCta}
+                      <ArrowRightIcon aria-hidden="true" />
+                    </Link>
+                  </Button>
+                  <Button asChild size="lg" variant="outline">
+                    <Link href="#how-it-works">{site.marketing.secondaryCta}</Link>
+                  </Button>
+                </div>
+              </div>
+            </LampExplorer>
+          </section>
+        </main>
+      </div>
 
-          <Button asChild size="sm">
-            <Link href="/jobs">Open workspace</Link>
-          </Button>
+      <section aria-labelledby="principles-heading" className="layout-container section-space space-y-8">
+        <div className="max-w-2xl space-y-3">
+          <h2 id="principles-heading" className="text-2xl font-semibold tracking-tight sm:text-3xl">
+            {site.marketing.principlesTitle}
+          </h2>
+          <p className="leading-7 text-muted-foreground">{site.marketing.principlesDescription}</p>
         </div>
-      </header>
+        <ul className="grid gap-x-10 gap-y-8 sm:grid-cols-2">
+          {principles.map(({ title, description, icon: Icon }) => (
+            <li key={title} className="flex gap-4">
+              <Icon className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <div className="space-y-1">
+                <h3 className="font-medium">{title}</h3>
+                <p className="text-sm leading-6 text-muted-foreground">{description}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
 
-      <main id="main-content" className="flex flex-1 flex-col">
-        <section className="layout-container section-space grid gap-12 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
-          <div className="space-y-6">
-            <Badge variant="outline" className="border-brand/30 text-brand">
-              {site.marketing.eyebrow}
-            </Badge>
-            <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl lg:text-6xl">
-              {site.marketing.title}
-            </h1>
-            <p className="max-w-2xl text-lg leading-8 text-muted-foreground">
-              {site.marketing.description}
-            </p>
-            <div className="flex flex-wrap gap-3">
-              <Button asChild size="lg">
-                <Link href="/jobs">
-                  {site.marketing.primaryCta}
-                  <ArrowRightIcon aria-hidden="true" />
-                </Link>
-              </Button>
-              <Button asChild size="lg" variant="outline">
-                <Link href="#foundation">{site.marketing.secondaryCta}</Link>
-              </Button>
-            </div>
-          </div>
-
-          <Card id="foundation" className="scroll-mt-24 shadow-sm">
-            <CardHeader>
-              <CardTitle>What you can do</CardTitle>
-              <CardDescription>
-                Free for students and fresh graduates.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <ul className="space-y-3">
-                {previewChecks.map((check) => (
-                  <li key={check} className="flex items-start gap-3 text-sm">
-                    <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-success/12 text-success">
-                      <CheckIcon className="size-3" aria-hidden="true" />
-                    </span>
-                    <span className="text-foreground/80">{check}</span>
-                  </li>
-                ))}
-              </ul>
-            </CardContent>
-          </Card>
-        </section>
-
-        <section
-          id="principles"
-          aria-labelledby="principles-heading"
-          className="border-y bg-muted/30 scroll-mt-16"
-        >
-          <div className="layout-container section-space space-y-8">
-            <div className="max-w-2xl space-y-3">
-              <p className="text-xs font-semibold tracking-[0.16em] text-brand uppercase">
-                Product boundaries
-              </p>
-              <h2
-                id="principles-heading"
-                className="text-2xl font-semibold tracking-tight sm:text-3xl"
-              >
-                {site.marketing.principlesTitle}
-              </h2>
-              <p className="text-sm leading-6 text-muted-foreground">
-                {site.marketing.principlesDescription}
-              </p>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {principles.map(({ title, description, icon: Icon }) => (
-                <Card key={title} size="sm" className="h-full">
-                  <CardHeader>
-                    <span className="mb-2 flex size-8 items-center justify-center rounded-lg bg-brand/10 text-brand">
-                      <Icon className="size-4" aria-hidden="true" />
-                    </span>
-                    <CardTitle>{title}</CardTitle>
-                    <CardDescription>{description}</CardDescription>
-                  </CardHeader>
-                </Card>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section
-          id="workspace"
-          aria-labelledby="workspace-heading"
-          className="layout-container section-space space-y-8"
-        >
+      <section aria-labelledby="workspace-heading" className="border-y bg-muted/60">
+        <div className="layout-container section-space space-y-8">
           <div className="max-w-2xl space-y-3">
-            <p className="text-xs font-semibold tracking-[0.16em] text-brand uppercase">
-              Workspace
-            </p>
-            <h2
-              id="workspace-heading"
-              className="text-2xl font-semibold tracking-tight sm:text-3xl"
-            >
-              Everything in one place
+            <h2 id="workspace-heading" className="text-2xl font-semibold tracking-tight sm:text-3xl">
+              Go straight to what you need
             </h2>
-            <p className="text-sm leading-6 text-muted-foreground">
-              Explore roles, manage your resume, track follow-ups, and review source health.
-            </p>
+            <p className="leading-7 text-muted-foreground">Already have an account? Jump to any part of your workspace.</p>
           </div>
 
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {site.appNav.filter((item) => item.href !== "/admin").map((item) => (
               <li key={item.href}>
-                <Link
-                  href={item.href}
-                  className="flex h-full flex-col gap-1 rounded-xl border bg-card p-4 transition-colors hover:border-brand/40 hover:bg-accent/40 focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-ring/50"
-                >
-                  <span className="text-sm font-medium">{item.label}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {item.description}
+                <Link href={item.href} className="lift group flex h-full items-center gap-3 rounded-xl border bg-card p-4">
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium">{item.label}</span>
+                    <span className="block text-sm text-muted-foreground">{item.description}</span>
                   </span>
+                  <ArrowRightIcon aria-hidden="true"
+                    className="size-4 shrink-0 text-muted-foreground transition group-hover:text-brand motion-safe:group-hover:translate-x-1" />
                 </Link>
               </li>
             ))}
           </ul>
-        </section>
-      </main>
-
-      <footer className="border-t">
-        <div className="layout-container flex flex-col gap-3 py-8 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
-          <p>
-            {site.name}. {site.marketing.footerNote}
-          </p>
-          <div className="flex gap-4">
-            <Link href="/opt-out" className="transition-colors hover:text-foreground">
-              Stop emails from Lumio users
-            </Link>
-            <Link href="/jobs" className="transition-colors hover:text-foreground">
-              Open workspace
-            </Link>
-          </div>
         </div>
+      </section>
+
+      <footer className="layout-container flex flex-col gap-3 py-8 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+        <p>
+          {site.name}. {site.marketing.footerNote}
+        </p>
+        <Link href="/opt-out" className="transition-colors hover:text-foreground">
+          Stop emails from {site.name} users
+        </Link>
       </footer>
     </div>
   );

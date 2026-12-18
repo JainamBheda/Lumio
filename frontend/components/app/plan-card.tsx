@@ -14,7 +14,7 @@ export function PlanCard() {
       <CardHeader>
         <CardTitle>Plan and credits</CardTitle>
         <CardDescription>
-          One credit is used when an outreach email is ready for you to review. If Lumio can’t finish a draft, the
+          One credit is used when an outreach email is ready for you to review. If Pentalamp can’t finish a draft, the
           credit goes back to you.
         </CardDescription>
       </CardHeader>
@@ -52,7 +52,7 @@ export function PlanCard() {
                         <p className="truncate">{item.reason}</p>
                         <p className="text-xs text-muted-foreground">{dateFormat.format(new Date(item.at))}</p>
                       </div>
-                      <span className={item.delta > 0 ? "font-medium text-emerald-700 dark:text-emerald-400" : "font-medium"}>
+                      <span className={item.delta > 0 ? "font-medium text-success" : "font-medium"}>
                         {activityAmount(item)}
                       </span>
                     </li>

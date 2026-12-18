@@ -11,7 +11,7 @@ import { dayLabel, dayTotals, healthSummary, niceMax, percent, type HealthTone }
 
 /*
  * Chart colours, checked with the dataviz palette validator against the card surface in each mode.
- * Added/closed is a categorical pair (brand amber, info blue). Sync results use a quiet neutral for
+ * Added/closed is a categorical pair (amber, blue). Sync results use a quiet neutral for
  * successes so only failures stand out; every value is also in the legend totals and the table view.
  */
 const chartColours = `

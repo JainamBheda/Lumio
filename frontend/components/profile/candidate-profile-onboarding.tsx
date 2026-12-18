@@ -125,7 +125,7 @@ export function CandidateProfileOnboarding() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <header className="space-y-2">
-        <p className="text-sm font-medium text-brand">{editing ? "Your profile" : "Candidate onboarding"}</p>
+        <p className="text-sm font-medium text-muted-foreground">{editing ? "Your profile" : "Candidate onboarding"}</p>
         <h1 className="font-heading text-2xl font-semibold">{editing ? "Edit your candidate profile" : "Build your candidate profile"}</h1>
         <p className="text-sm text-muted-foreground">Your profile helps organize relevant roles. You can update it later.</p>
       </header>
@@ -161,7 +161,7 @@ export function CandidateProfileOnboarding() {
             <div className="space-y-5">
               <div className="space-y-1.5">{label("targetRoles", "Target roles")}<Input id="targetRoles" maxLength={809} value={rolesText} placeholder="e.g. Product analyst, UX researcher" onChange={(event) => { setRolesText(event.target.value); change("targetRoles", parseTargetRoles(event.target.value)); }} aria-invalid={Boolean(fieldErrors.targetRoles)} /><p className="text-xs text-muted-foreground">Separate up to 10 roles with commas.</p>{errorText("targetRoles")}</div>
               <fieldset className="space-y-2"><legend className="text-sm font-medium">Employment types</legend><div className="grid gap-2 sm:grid-cols-2">{EMPLOYMENT_OPTIONS.map(([value, title]) => <label key={value} className="flex items-center gap-2 text-sm"><Checkbox checked={profile.employmentTypes.includes(value)} onCheckedChange={(checked) => toggle("employmentTypes", value, checked === true)} />{title}</label>)}</div>{errorText("employmentTypes")}</fieldset>
-              <div className="space-y-1.5"><Label htmlFor="experienceBand">Experience band</Label><select id="experienceBand" className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm" value={profile.experienceBand} onChange={(event) => change("experienceBand", event.target.value)} aria-invalid={Boolean(fieldErrors.experienceBand)}><option value="">Choose a band</option>{EXPERIENCE_OPTIONS.map(([value, title]) => <option key={value} value={value}>{title}</option>)}</select>{errorText("experienceBand")}</div>
+              <div className="space-y-1.5"><Label htmlFor="experienceBand">Experience band</Label><select id="experienceBand" className="h-9 w-full rounded-lg border border-input bg-card px-3 text-sm" value={profile.experienceBand} onChange={(event) => change("experienceBand", event.target.value)} aria-invalid={Boolean(fieldErrors.experienceBand)}><option value="">Choose a band</option>{EXPERIENCE_OPTIONS.map(([value, title]) => <option key={value} value={value}>{title}</option>)}</select>{errorText("experienceBand")}</div>
               <fieldset className="space-y-2"><legend className="text-sm font-medium">Preferred work modes</legend><div className="flex flex-wrap gap-4">{WORK_MODE_OPTIONS.map(([value, title]) => <label key={value} className="flex items-center gap-2 text-sm"><Checkbox checked={profile.preferredWorkModes.includes(value)} onCheckedChange={(checked) => toggle("preferredWorkModes", value, checked === true)} />{title}</label>)}</div>{errorText("preferredWorkModes")}</fieldset>
             </div>
           ) : null}

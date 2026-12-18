@@ -22,10 +22,10 @@ import { cn } from "@/lib/utils";
 export type Sender = { gmail: GmailState; from: string | null; send: (ids: string[]) => Promise<boolean> };
 
 const TONES: Record<ReturnType<typeof statusLabel>["tone"], string> = {
-  ready: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-  attention: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300",
-  failed: "border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300",
-  progress: "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300",
+  ready: "border-success/40 bg-success/10 text-success",
+  attention: "border-warning/40 bg-warning/10 text-warning",
+  failed: "border-destructive/40 bg-destructive/10 text-destructive",
+  progress: "border-info/40 bg-info/10 text-info",
   done: "border-border bg-muted/40 text-muted-foreground",
 };
 
@@ -49,7 +49,7 @@ export function EmailDraftCard({ draft, live, styles, options, pending, run, sen
   return (
     <article className="rounded-xl border bg-card p-4 shadow-xs sm:p-5" aria-labelledby={`draft-${draft.id}`} aria-busy={inProgress}>
       <div className="flex gap-3 sm:gap-4">
-        <div className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-brand/10 text-sm font-semibold text-brand" aria-hidden="true">
+        <div className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-secondary text-sm font-semibold text-secondary-foreground" aria-hidden="true">
           {monogram(draft.company)}
         </div>
         <div className="min-w-0 flex-1 space-y-1">
@@ -85,7 +85,7 @@ export function EmailDraftCard({ draft, live, styles, options, pending, run, sen
             </div>
           </div>
         ) : null}
-        {draft.notice && !inProgress ? <p role="status" className="text-sm text-amber-700 dark:text-amber-300">{draft.notice}</p> : null}
+        {draft.notice && !inProgress ? <p role="status" className="text-sm text-warning">{draft.notice}</p> : null}
         {editable || sending || finished ? <Contact draft={draft} editable={editable} pending={pending} run={run} /> : null}
         {editable ? (
           <Editor key={`${draft.id}:${draft.updatedAt}`} draft={draft} live={live} styles={styles} options={options} pending={pending}
@@ -126,7 +126,7 @@ function Progress({ draft, live }: { draft: OutreachDraft; live: string | undefi
         <div className="rounded-lg border bg-muted/30 p-3 text-sm">
           {preview.subject ? <p className="font-medium">{preview.subject}</p> : null}
           <p className="mt-2 whitespace-pre-wrap text-muted-foreground">{preview.body}</p>
-          <p className="mt-2 text-xs text-muted-foreground">Lumio checks this against your details when it&apos;s done.</p>
+          <p className="mt-2 text-xs text-muted-foreground">Pentalamp checks this against your details when it&apos;s done.</p>
         </div>
       ) : (
         <div className="space-y-2" aria-hidden="true">
@@ -169,7 +169,7 @@ function Contact({ draft, editable, pending, run }: { draft: OutreachDraft; edit
       <section className="space-y-2 rounded-lg border border-dashed p-3" aria-label="Who this email goes to">
         <p className="text-sm font-medium">Add who this email goes to</p>
         <p className="text-xs text-muted-foreground">
-          Use an address the employer published or gave you. Lumio checks it can receive mail and that the person hasn&apos;t asked not to be contacted.
+          Use an address the employer published or gave you. Pentalamp checks it can receive mail and that the person hasn&apos;t asked not to be contacted.
           {charged ? "" : " Adding it makes this email ready and spends 1 credit."}
         </p>
         {form}
@@ -233,7 +233,7 @@ function Editor({ draft, live, styles, options, pending, run, sender }: {
   async function copy() {
     try {
       await navigator.clipboard.writeText(`Subject: ${subject}\n\n${fullText(draft, content)}`);
-      setCopied("Copied with Lumio's footer.");
+      setCopied("Copied with Pentalamp's footer.");
     } catch {
       setCopied("Select the text and copy it.");
     }
@@ -252,7 +252,7 @@ function Editor({ draft, live, styles, options, pending, run, sender }: {
       <label className="grid gap-1 text-sm">Email
         <Textarea rows={12} maxLength={8000} value={content} onChange={(e) => setContent(e.target.value)} />
       </label>
-      <p className={cn("text-xs", range && (words < range.minWords || words > range.maxWords) ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>
+      <p className={cn("text-xs", range && (words < range.minWords || words > range.maxWords) ? "text-warning" : "text-muted-foreground")}>
         {words} words{range ? ` · ${STYLE_COPY[range.id].label} aims for ${range.minWords}–${range.maxWords}` : ""}
       </p>
       {draft.footer ? (
@@ -287,7 +287,7 @@ function Editor({ draft, live, styles, options, pending, run, sender }: {
             {sender?.from ? <> from <span className="font-medium break-all">{sender.from}</span></> : null}?
           </p>
           <p className="text-xs text-muted-foreground">
-            It goes out exactly as shown, with Lumio&apos;s footer, usually within a few minutes. You can cancel until then.
+            It goes out exactly as shown, with Pentalamp&apos;s footer, usually within a few minutes. You can cancel until then.
           </p>
           <div className="flex gap-2">
             <Button size="sm" disabled={sendBusy || pending} onClick={() => void send()}>{sendBusy ? "Adding…" : "Send"}</Button>
@@ -338,8 +338,8 @@ function Bounce({ draft, pending, run }: { draft: OutreachDraft; pending: boolea
   }
   return (
     <div className="basis-full space-y-2 rounded-lg border p-3 text-sm" role="group" aria-label="Mark as bounced">
-      <p>Did this email come back undelivered? Lumio won&apos;t send to <span className="font-medium break-all">{draft.recipient?.email}</span> for you again.</p>
-      <p className="text-xs text-muted-foreground">When more than one person reports the same address, Lumio stops all email to it.</p>
+      <p>Did this email come back undelivered? Pentalamp won&apos;t send to <span className="font-medium break-all">{draft.recipient?.email}</span> for you again.</p>
+      <p className="text-xs text-muted-foreground">When more than one person reports the same address, Pentalamp stops all email to it.</p>
       <div className="flex gap-2">
         <Button size="sm" variant="destructive" disabled={pending}
           onClick={() => void run(() => markBounced(draft.id), "Marked as bounced.").then((ok) => { if (ok) setConfirming(false); })}>

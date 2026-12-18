@@ -3,8 +3,8 @@ import test from "node:test";
 
 import { site } from "../lib/site.ts";
 
-test("product copy names Lumio and documents empty local state", () => {
-  assert.equal(site.name, "Lumio");
+test("product copy names Pentalamp and documents empty local state", () => {
+  assert.equal(site.name, "Pentalamp");
   assert.match(site.emptyState, /No jobs, applications, or resume data/);
 });
 

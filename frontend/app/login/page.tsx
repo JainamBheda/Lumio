@@ -7,7 +7,7 @@ import { OidcStatusFromSearchParams } from "@/components/auth/oidc-status-from-s
 
 export const metadata: Metadata = {
   title: "Sign in",
-  description: "Sign in to your Lumio account.",
+  description: "Sign in to your Pentalamp account.",
 };
 
 type LoginPageProps = {

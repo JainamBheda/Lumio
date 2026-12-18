@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { ArrowRightIcon } from "lucide-react";
 
 import { ErrorState } from "@/components/common/error-state";
 import { PageHeader } from "@/components/common/page-header";
@@ -38,11 +39,11 @@ export default function DashboardPage() {
   const applications = metrics.data ? applicationCount(metrics.data) : null;
   const step = readiness.data && applications !== null ? nextStep(readiness.data, applications) : null;
   const failed = [readiness, metrics].find((section) => section.error);
-  const stats: { label: string; section: Loaded<unknown>; value: number | string | undefined }[] = [
-    { label: "Applications", section: metrics, value: applications ?? undefined },
-    { label: "Saved jobs", section: metrics, value: metrics.data?.savedJobs },
-    { label: "Open reminders", section: metrics, value: metrics.data?.remindersOpen },
-    { label: "Resume readiness", section: readiness, value: readiness.data?.report?.total ?? "Not checked" },
+  const stats: { label: string; href: string; section: Loaded<unknown>; value: number | string | undefined }[] = [
+    { label: "Applications", href: "/applications", section: metrics, value: applications ?? undefined },
+    { label: "Saved jobs", href: "/jobs?tab=saved", section: metrics, value: metrics.data?.savedJobs },
+    { label: "Open reminders", href: "/applications", section: metrics, value: metrics.data?.remindersOpen },
+    { label: "Resume readiness", href: "/resume", section: readiness, value: readiness.data?.report?.total ?? "Not checked" },
   ];
 
   return (
@@ -51,9 +52,9 @@ export default function DashboardPage() {
       {failed ? <ErrorState title="Summary unavailable" description={failed.error} /> : null}
 
       {step ? (
-        <Card>
-          <CardHeader><CardTitle>{step.title}</CardTitle><CardDescription>{step.text}</CardDescription></CardHeader>
-          <CardContent><Button asChild><Link href={step.href}>{step.label}</Link></Button></CardContent>
+        <Card className="dark ember-soft ring-0">
+          <CardHeader><CardTitle className="text-lg font-semibold">{step.title}</CardTitle><CardDescription>{step.text}</CardDescription></CardHeader>
+          <CardContent><Button asChild><Link href={step.href}>{step.label}<ArrowRightIcon aria-hidden="true" /></Link></Button></CardContent>
         </Card>
       ) : failed ? null : (
         <Card aria-busy="true">
@@ -91,8 +92,9 @@ export default function DashboardPage() {
         ) : (
           <ul className="divide-y rounded-xl border bg-card">
             {matches.data.items.map((job) => (
-              <li key={job.id} className="space-y-1 p-4">
-                <Link className="font-medium hover:underline" href={`/jobs/${job.id}`}>{job.title}</Link>
+              <li key={job.id} className="group relative space-y-1 p-4 pr-12 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-muted/50">
+                <Link className="font-medium underline-offset-4 after:absolute after:inset-0 group-hover:text-brand hover:underline" href={`/jobs/${job.id}`}>{job.title}</Link>
+                <ArrowRightIcon aria-hidden="true" className="absolute top-1/2 right-4 size-4 -translate-y-1/2 text-muted-foreground transition group-hover:text-brand motion-safe:group-hover:translate-x-1" />
                 <p className="text-sm text-muted-foreground">{job.company}{job.location ? ` · ${job.location}` : ""}</p>
                 <p className="text-sm">{eligibilityLabel(job.eligibility)} · {scoreLabel(job.score)}</p>
                 <p className="text-xs text-muted-foreground">{freshness(job).label}</p>
@@ -102,10 +104,10 @@ export default function DashboardPage() {
         )}
       </section>
 
-      <dl className="grid gap-4 sm:grid-cols-4" aria-busy={pending(metrics) || pending(readiness)}>
-        {stats.map(({ label, section, value }) => (
-          <div key={label} className="rounded-xl border bg-card p-4">
-            <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4" aria-busy={pending(metrics) || pending(readiness)}>
+        {stats.map(({ label, href, section, value }) => (
+          <div key={label} className="lift relative rounded-xl border bg-card p-4">
+            <dt className="text-xs text-muted-foreground"><Link className="after:absolute after:inset-0 after:rounded-xl" href={href}>{label}</Link></dt>
             <dd className="mt-1 text-2xl font-semibold">
               {pending(section) ? <Skeleton className="h-8 w-12" /> : section.error ? "—" : value}
             </dd>

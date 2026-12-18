@@ -14,7 +14,7 @@ export default function GlobalError({
   return (
     <html lang="en" suppressHydrationWarning>
       <body className="flex min-h-dvh flex-col bg-background text-foreground">
-        <title>Something went wrong | Lumio</title>
+        <title>Something went wrong | Pentalamp</title>
         <main id="main-content" className="flex flex-1 items-center">
           <ErrorState retry={<RetryButton onRetry={retry} />} />
         </main>

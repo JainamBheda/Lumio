@@ -98,7 +98,7 @@ test("oidcStatusMessage renders fixed copy for allowlisted statuses", () => {
   );
   assert.equal(
     oidcStatusMessage("login", "link-required"),
-    "That Google address already has a Lumio account. Sign in with your password (use Forgot password if you need to), then link Google from Settings.",
+    "That Google address already has a Pentalamp account. Sign in with your password (use Forgot password if you need to), then link Google from Settings.",
   );
   assert.equal(oidcStatusMessage("login", undefined), undefined);
 });

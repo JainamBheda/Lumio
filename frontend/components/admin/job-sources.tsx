@@ -177,7 +177,7 @@ export function JobSources({ onChanged }: { onChanged: () => void }) {
           <summary className="cursor-pointer font-medium">Add a source</summary>
           <form onSubmit={add} className="mt-3 grid gap-3 sm:grid-cols-2">
             <Input required maxLength={200} aria-label="Company name" placeholder="Company name" value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} />
-            <select aria-label="Platform" className="h-9 rounded-lg border border-input bg-background px-3" value={form.provider} onChange={(e) => setForm({ ...form, provider: e.target.value })}>
+            <select aria-label="Platform" className="h-9 rounded-lg border border-input bg-card px-3" value={form.provider} onChange={(e) => setForm({ ...form, provider: e.target.value })}>
               {PLATFORMS.map(([value, label]) => (
                 <option key={value} value={value}>{label}</option>
               ))}
@@ -249,7 +249,7 @@ function SourceRow({ source, busy, run }: {
             {source.lastVerifiedCount === null ? "" : ` (${source.lastVerifiedCount} postings)`}
           </p>
           {blocker && !syncing ? <p className="text-xs text-muted-foreground">Sync unavailable: {blocker}</p> : null}
-          {source.careersUrl ? <a className="text-primary underline" href={source.careersUrl} target="_blank" rel="noreferrer">Careers page</a> : null}
+          {source.careersUrl ? <a className="text-brand underline" href={source.careersUrl} target="_blank" rel="noreferrer">Careers page</a> : null}
         </div>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" disabled={busy} onClick={() => act(async () => {

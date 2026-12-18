@@ -21,7 +21,7 @@ const LOGIN_MESSAGES: Readonly<Record<OidcStatus, string>> = {
   failed:
     "Google sign-in couldn't be completed. Please try again or use your password.",
   "link-required":
-    "That Google address already has a Lumio account. Sign in with your password (use Forgot password if you need to), then link Google from Settings.",
+    "That Google address already has a Pentalamp account. Sign in with your password (use Forgot password if you need to), then link Google from Settings.",
   linked: "Google account linked. You can continue to your workspace.",
   unavailable: "Google sign-in isn't set up yet. Use your email and password.",
 };

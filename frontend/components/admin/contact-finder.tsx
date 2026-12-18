@@ -15,7 +15,7 @@ import {
 } from "@/lib/contacts-api";
 
 const toneIcon = {
-  good: <CircleCheckIcon className="size-4 text-emerald-600" aria-hidden="true" />,
+  good: <CircleCheckIcon className="size-4 text-success" aria-hidden="true" />,
   quiet: <CircleMinusIcon className="size-4 text-muted-foreground" aria-hidden="true" />,
   bad: <CircleAlertIcon className="size-4 text-destructive" aria-hidden="true" />,
 };
@@ -78,7 +78,7 @@ export function ContactFinder() {
           <CardTitle>Contact finder</CardTitle>
           <CardDescription>
             Runs the contact search for one listing and shows each step. Addresses come only from the listing, the
-            employer&apos;s own site or the Lumio team. Nothing is guessed.
+            employer&apos;s own site or the Pentalamp team. Nothing is guessed.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4 text-sm">
@@ -178,7 +178,7 @@ function ContactRow({ contact }: { contact: ContactView }) {
         {contact.fromThisListing ? " · in this listing" : ""}
       </p>
       {contact.evidence ? <p className="italic text-muted-foreground">“{contact.evidence}”</p> : null}
-      <a className="inline-flex items-center gap-1 text-primary underline" href={contact.sourceUrl} target="_blank" rel="noreferrer">
+      <a className="inline-flex items-center gap-1 text-brand underline" href={contact.sourceUrl} target="_blank" rel="noreferrer">
         Where it was published <ExternalLinkIcon className="size-3" aria-hidden="true" />
       </a>
     </div>
@@ -219,7 +219,7 @@ function DomainEditor({ result, onChanged }: { result: Discovery; onChanged: (do
       <Button type="submit" size="sm" variant="outline" disabled={saving}>Set domain</Button>
       {result.domainSource === "OPERATOR" ? (
         <Button type="button" size="sm" variant="ghost" disabled={saving}
-          onClick={() => void run(() => clearCompanyDomain(result.companyId), "Cleared. Lumio will work it out again.")}>
+          onClick={() => void run(() => clearCompanyDomain(result.companyId), "Cleared. Pentalamp will work it out again.")}>
           Clear
         </Button>
       ) : null}

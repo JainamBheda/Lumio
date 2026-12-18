@@ -72,7 +72,7 @@ test("no label calls an address verified", () => {
   for (const text of [...Object.values(BADGE_TEXT), ...Object.values(FLAG_TEXT), ...Object.values(TYPE_TEXT)]) {
     assert.doesNotMatch(text, /verif/i);
   }
-  assert.equal(BADGE_TEXT.CHECKED_BY_LUMIO, "Checked by Lumio team");
+  assert.equal(BADGE_TEXT.CHECKED_BY_LUMIO, "Checked by Pentalamp team");
 });
 
 test("contacts read as a person or a mailbox, with an estimated confidence", () => {

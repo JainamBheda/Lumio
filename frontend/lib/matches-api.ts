@@ -246,9 +246,9 @@ export function checklistSteps(state: { resumeConfirmed: boolean; applied: numbe
   }[gmail];
   const applyDetail = applied >= target ? `${target} of ${target} emails drafted. Review and send them in Outreach.`
     : applied > 0 ? `${applied} of ${target} emails drafted. You review each one before it's sent.`
-    : "Lumio drafts an email for each with your free credits. You review each one before it's sent.";
+    : "Pentalamp drafts an email for each with your free credits. You review each one before it's sent.";
   return [
-    { key: "cv", number: 1, title: "Add your CV", detail: state.resumeConfirmed ? "Matches use the details you confirmed." : "Upload your CV and confirm what Lumio read.", done: state.resumeConfirmed, href: "/resume" },
+    { key: "cv", number: 1, title: "Add your CV", detail: state.resumeConfirmed ? "Matches use the details you confirmed." : "Upload your CV and confirm what Pentalamp read.", done: state.resumeConfirmed, href: "/resume" },
     { key: "gmail", number: 2, title: gmail === "RECONNECT" ? "Reconnect your Gmail" : "Connect your Gmail", detail: gmailDetail, done: gmail === "CONNECTED", href: gmail === "OFF" ? null : "/settings#inbox" },
     { key: "apply", number: 3, title: `Apply to your top ${target} matches`, detail: applyDetail, done: applied >= target, href: "/outreach" },
   ];

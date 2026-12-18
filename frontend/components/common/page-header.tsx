@@ -25,7 +25,7 @@ export function PageHeader({
       )}
     >
       <div className="min-w-0 space-y-2">
-        <p className="text-xs font-semibold tracking-[0.16em] text-brand uppercase">
+        <p className="text-xs font-semibold tracking-[0.16em] text-muted-foreground uppercase">
           {eyebrow}
         </p>
         <h1 className="text-2xl font-semibold tracking-tight text-balance sm:text-3xl">

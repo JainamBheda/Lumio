@@ -28,6 +28,18 @@ email/password identity forms, candidate onboarding, private resume management, 
 The signed-out account pages share `components/auth/auth-shell.tsx`: a card on
 phones, and from 768px wide a brand panel on the left with the form on the right.
 
+## Brand and colors
+
+The product name people see is Pentalamp; Lumio stays the internal name in code, packages and API identifiers. The
+palette is midnight navy, cream and ember, taken from the logo, and lives only in `app/globals.css`:
+
+- Ember (`--primary`, `--brand`) marks what can be clicked or where the person is. Use one solid ember button per card or
+  panel, for its main action, and `outline` or `ghost` for the rest. Don't use ember for decoration.
+- Status uses `success`, `info`, `warning` and `destructive`, never raw Tailwind colors.
+- Add the `dark` class to a panel to make it navy inside the light theme (the sidebar, Get started, the landing page
+  hero). `ember` and `ember-soft` add the glow behind the brand, `lift` the hover state for cards that lead somewhere.
+- `components/common/brand-mark.tsx` is the logo. `tests/theme.test.ts` fails when a color drops below 4.5:1 contrast.
+
 The workspace routes live in `frontend/app/(app)`. The route group shares one
 sidebar/topbar layout and does not add a URL segment.
 

@@ -1,21 +1,19 @@
 import Link from "next/link";
-import { SparklesIcon } from "lucide-react";
 
 import { AppNav } from "@/components/app/app-nav";
 import { CreditPanel } from "@/components/app/credit-balance";
+import { BrandMark } from "@/components/common/brand-mark";
 import { site } from "@/lib/site";
 
 export function AppSidebar() {
   return (
-    <aside className="sticky top-0 hidden h-dvh w-[var(--sidebar-width)] shrink-0 flex-col border-r border-sidebar-border bg-sidebar lg:flex">
+    <aside className="dark sticky top-0 hidden h-dvh w-[var(--sidebar-width)] shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex">
       <div className="flex h-14 shrink-0 items-center gap-2 border-b border-sidebar-border px-4">
-        <span className="flex size-8 items-center justify-center rounded-lg bg-brand text-brand-foreground">
-          <SparklesIcon className="size-4" aria-hidden="true" />
-        </span>
+        <BrandMark />
         <div className="min-w-0">
           <Link
             href="/"
-            className="block truncate text-sm font-semibold tracking-tight"
+            className="block truncate font-semibold tracking-tight"
           >
             {site.name}
           </Link>

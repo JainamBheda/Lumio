@@ -30,7 +30,7 @@ export function MobileNav() {
           <MenuIcon aria-hidden="true" />
         </Button>
       </SheetTrigger>
-      <SheetContent side="left" className="w-[min(20rem,85vw)] p-0">
+      <SheetContent side="left" className="dark w-[min(20rem,85vw)] bg-sidebar p-0 text-sidebar-foreground">
         <SheetHeader className="border-b p-4">
           <SheetTitle>Workspace navigation</SheetTitle>
           <SheetDescription>

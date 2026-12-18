@@ -167,7 +167,7 @@ export function ResumeManager() {
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
       <div className="space-y-2">
-        <p className="text-sm font-medium text-primary">Your documents</p>
+        <p className="text-sm font-medium text-brand">Your documents</p>
         <h1 className="text-3xl font-semibold tracking-tight text-foreground">Resume</h1>
         <p className="max-w-2xl text-sm leading-6 text-muted-foreground">
           Keep one current resume ready for your job search. Your file is private
@@ -195,7 +195,7 @@ export function ResumeManager() {
             <ResumeFileCard resume={resume} onDownload={download} />
           ) : (
             <div className="rounded-xl border border-dashed border-border bg-muted/30 px-5 py-8 text-center">
-              <div className="mx-auto mb-3 flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <div className="mx-auto mb-3 flex size-11 items-center justify-center rounded-xl bg-primary/10 text-brand">
                 <Upload className="size-5" aria-hidden="true" />
               </div>
               <h2 className="font-medium text-foreground">Start with your latest resume</h2>
@@ -243,7 +243,7 @@ export function ResumeManager() {
           {selectedFile && (
             <div className="rounded-lg border bg-background p-4">
               <div className="flex min-w-0 items-center gap-3">
-                <FileText className="size-5 shrink-0 text-primary" aria-hidden="true" />
+                <FileText className="size-5 shrink-0 text-brand" aria-hidden="true" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-foreground">{selectedFile.name}</p>
                   <p className="text-xs text-muted-foreground">{formatFileSize(selectedFile.size)}</p>
@@ -306,7 +306,7 @@ export function ResumeManager() {
 
       <Card size="sm" className="border-primary/15 bg-primary/[0.03]">
         <CardContent className="flex gap-3 py-4">
-          <ShieldCheck className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
+          <ShieldCheck className="mt-0.5 size-5 shrink-0 text-brand" aria-hidden="true" />
           <div className="space-y-1">
             <p className="text-sm font-medium text-foreground">Private file storage</p>
             <p className="text-sm leading-5 text-muted-foreground">
@@ -330,7 +330,7 @@ function ResumeFileCard({
 }) {
   return (
     <div className="flex flex-col gap-4 rounded-xl border bg-background p-4 sm:flex-row sm:items-center">
-      <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+      <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-brand">
         <FileText className="size-5" aria-hidden="true" />
       </div>
       <div className="min-w-0 flex-1">
@@ -343,7 +343,7 @@ function ResumeFileCard({
           {extractionMessage(resume.extractionStatus)}
         </p>
         {resume.malwareScanStatus === "CLEAN" && (
-          <p className="mt-2 flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400">
+          <p className="mt-2 flex items-center gap-1.5 text-xs text-success">
             <Check className="size-3.5" aria-hidden="true" /> Security scan complete
           </p>
         )}
