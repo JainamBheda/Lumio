@@ -78,8 +78,10 @@ UI: `/resume` → "Your matching profile" (`components/profile/match-profile-edi
 - `analyzed_at` moves only when the analysis changes. Incremental match refreshes read it.
 - Filter columns: `max_experience_years`, `seniority` (`INTERN`, `ENTRY`, `JUNIOR`, `MID`, `SENIOR`, from
   `jobs/domain/JobLevel`) and `role_family`.
-- `JobLevel` reads the title's level word first, then employment type (internship), then the years asked. Titles that
-  lead people or a function (head, director, chief, VP, team leader) count as senior; "Executive Assistant to Director",
+- `JobLevel` reads the title's level first, then employment type (internship), then the years asked (from the
+  description or, when it states none, the title: "Exp: 5-8 yrs"). "Sr" and "Jr" count, as do numbered levels: II or 2
+  is mid, III or higher is senior. Titles that lead people or a function (head, director, chief, VP, team leader,
+  engineering or general manager, area to national manager, solutions or software architect) count as senior; "Executive Assistant to Director",
   "Lead Generation Executive" and "Staff Nurse" don't. "Manager" is not a level. With nothing to go on, the level is
   left empty.
 - Rows without a stored analysis are filled in by the existing backfill.
@@ -91,8 +93,15 @@ Engineer" meet:
 
 - Levels (SDE-1, II, Senior, Intern) and generic words (engineer, specialist, executive) are set aside.
 - Common short forms are expanded: SDE/SWE/MTS → software engineer, SRE → DevOps, SDET → QA, UI/UX → design, ML/AI.
+- Titles typed as one word are split ("SoftwareEngineer"), and "SW", "S/W" and "SFW" read as software. In a
+  candidate's own titles only, one slip in a common role word is corrected ("Software Enginer"); listings are compared
+  as the employer wrote them. Before 2026-12-18 such a title matched nothing and Matches was empty without saying why.
+- A title no family fits is returned in `status.unknownTitles`, and an empty Matches page names it and links to the
+  matching profile. The title field suggests common titles while typing.
 - Each title gets a family: software, backend, frontend, full stack, mobile, data analyst, data science, data
   engineering, QA, DevOps, security, embedded, design, product, marketing, sales, HR, finance, operations or support.
+- "Platform", "cloud" and "infrastructure" mean DevOps except for an analyst, manager or director, and "frontend" or
+  "backend" in a loan collections title is a collection stage, not engineering.
 - Related families score partly, for example backend ↔ full stack, data science ↔ data engineering, marketing ↔ sales.
 
 Fit is the better of word coverage and family: 0.8 for the same family, 0.6 for a related one. A listing whose family

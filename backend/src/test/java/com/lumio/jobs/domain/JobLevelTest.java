@@ -22,6 +22,15 @@ class JobLevelTest {
 	}
 
 	@Test
+	void numberedLevelsAndManagersOfAreasAreReadFromTheTitle() {
+		assertThat(JobLevel.of("level 2", "FULL_TIME", null)).isEqualTo(JobLevel.MID);
+		assertThat(JobLevel.of("level 3", "FULL_TIME", 1)).isEqualTo(JobLevel.SENIOR);
+		assertThat(JobLevel.of("engineering manager", "FULL_TIME", null)).isEqualTo(JobLevel.SENIOR);
+		assertThat(JobLevel.of("solutions architect", "FULL_TIME", null)).isEqualTo(JobLevel.SENIOR);
+		assertThat(JobLevel.of("manager", "FULL_TIME", null)).isNull();
+	}
+
+	@Test
 	void internshipsAreInternRolesWhateverTheTitle() {
 		assertThat(JobLevel.of(null, "INTERNSHIP", null)).isEqualTo(JobLevel.INTERN);
 	}

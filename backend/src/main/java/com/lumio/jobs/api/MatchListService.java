@@ -96,10 +96,11 @@ public class MatchListService {
 	/**
 	 * What matching has to go on, so the page can say why Matches is empty. {@code defaultLevel} is the level Matches
 	 * uses when none is chosen (FRESHER or ANY); {@code aboveLevel} counts the matches left out because only
-	 * fresher-friendly ones are shown, so nothing is held back without saying so.
+	 * fresher-friendly ones are shown, so nothing is held back without saying so. {@code unknownTitles} are target
+	 * titles Lumio can't tie to a kind of work, usually a slip in typing.
 	 */
 	public record Status(boolean hasSkills, boolean hasTargetTitles, String scoreVersion, String defaultLevel,
-			long aboveLevel) { }
+			long aboveLevel, List<String> unknownTitles) { }
 
 	public record MatchPage(List<MatchCard> items, String nextCursor, Counts counts, Status status) { }
 
@@ -140,7 +141,8 @@ public class MatchListService {
 				? matches.count(user, Tab.MATCHES, filter.withLevel(null)) - counts.matches() : 0;
 		Status status = new Status(!facts.listedSkills().isEmpty() || !facts.appliedSkills().isEmpty(),
 				!facts.targetRoles().isEmpty(), matching.scoreVersion(),
-				defaultLevel == null ? ANY_LEVEL : defaultLevel, Math.max(0, aboveLevel));
+				defaultLevel == null ? ANY_LEVEL : defaultLevel, Math.max(0, aboveLevel),
+				facts.targetRoles().stream().filter(title -> !TitleAliases.recognised(title)).toList());
 		return new MatchPage(cards, next, counts, status);
 	}
 

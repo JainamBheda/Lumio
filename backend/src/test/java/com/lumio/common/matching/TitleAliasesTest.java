@@ -19,6 +19,59 @@ class TitleAliasesTest {
 	}
 
 	@Test
+	void titlesTypedAsOneWordOrShortenedAreStillUnderstood() {
+		for (String typed : List.of("SoftwareEngineer", "softwaredeveloper", "SoftwareDevelopmentEngineer", "sw engineer",
+				"S/W Developer", "sfw", "Software Enginer", "Sofware Engineer", "Software Engineeer", "Sotfware Developer")) {
+			var fit = TitleAliases.fit("Software Engineer", List.of(typed));
+			assertThat(fit.level()).as(typed).isEqualTo("STRONG");
+			assertThat(fit.target()).as(typed).isEqualTo(typed);
+			assertThat(TitleAliases.recognised(typed)).as(typed).isTrue();
+		}
+		assertThat(TitleAliases.family("DataScientist")).isEqualTo(Family.DATA_SCIENCE);
+		assertThat(TitleAliases.family("JavaDeveloper")).isEqualTo(Family.BACKEND);
+		assertThat(TitleAliases.family("BusinessAnalyst")).isEqualTo(Family.DATA_ANALYST);
+		assertThat(TitleAliases.family("FullStackDeveloper")).isEqualTo(Family.FULL_STACK);
+		assertThat(TitleAliases.fit("Digital Marketing Executive", List.of("SoftwareEngineer")).level())
+				.isEqualTo("OFF_TARGET");
+	}
+
+	/** The titles offered while typing (COMMON_TITLES in frontend/lib/match-profile-api.ts) must all be understood. */
+	@Test
+	void everySuggestedTitleIsRecognised() {
+		for (String title : List.of("Software Engineer", "Full Stack Developer", "Frontend Developer", "Backend Developer",
+				"Java Developer", "Python Developer", "Android Developer", "Data Analyst", "Business Analyst",
+				"Data Scientist", "Machine Learning Engineer", "Data Engineer", "QA Engineer", "DevOps Engineer",
+				"Cybersecurity Analyst", "Embedded Engineer", "UI/UX Designer", "Product Manager",
+				"Digital Marketing Executive", "Business Development Executive", "HR Executive", "Accountant",
+				"Operations Executive", "Customer Support Executive")) {
+			assertThat(TitleAliases.recognised(title)).as(title).isTrue();
+		}
+	}
+
+	@Test
+	void platformAndFrontendDoNotMakeEveryRoleTechnical() {
+		assertThat(TitleAliases.family("Business Analyst - Customer Platform")).isEqualTo(Family.DATA_ANALYST);
+		assertThat(TitleAliases.family("Product Manager - Platform")).isEqualTo(Family.PRODUCT);
+		assertThat(TitleAliases.family("Platform Engineer")).isEqualTo(Family.DEVOPS);
+		assertThat(TitleAliases.family("Cloud Intern")).isEqualTo(Family.DEVOPS);
+		assertThat(TitleAliases.family("Area Collection Manager - Lending Collections (Frontend)")).isNull();
+		assertThat(TitleAliases.inRange(TitleAliases.fit("Area Collection Manager - Lending Collections ( Frontend)",
+				List.of("Software Engineer")))).isFalse();
+		assertThat(TitleAliases.family("Frontend Engineer")).isEqualTo(Family.FRONTEND);
+	}
+
+	@Test
+	void onlyTheCandidatesOwnSpellingIsCorrected() {
+		assertThat(TitleAliases.corrected("Backend Enginer")).isEqualTo("Backend engineer");
+		assertThat(TitleAliases.corrected("Product Analyst")).isEqualTo("Product Analyst");
+		assertThat(TitleAliases.corrected("Designers")).isEqualTo("Designers");
+		assertThat(TitleAliases.words("Softwere")).containsExactly("softwere");
+		assertThat(TitleAliases.recognised("xyzzy")).isFalse();
+		assertThat(TitleAliases.recognised("Engineer")).isFalse();
+		assertThat(TitleAliases.recognised(null)).isFalse();
+	}
+
+	@Test
 	void titlesFallIntoFamilies() {
 		assertThat(TitleAliases.family("SDE 1")).isEqualTo(Family.SOFTWARE);
 		assertThat(TitleAliases.family("Backend Engineer (Java)")).isEqualTo(Family.BACKEND);
