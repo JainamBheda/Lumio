@@ -30,11 +30,21 @@ import com.lumio.common.skills.SkillCatalog;
 @Service
 public class JobDescriptionAnalysisService {
 
-	public static final String VERSION = "job-analysis-v5";
+	public static final String VERSION = "job-analysis-v6";
 
 	/** Titles that lead people or a function; not the person such a leader is assisted by, or their office. */
 	private static final Pattern LEADERSHIP = Pattern.compile(
 			"(?i)(?<!\\bto )(?<!\\bto the )\\b(team leader|head|director|chief|vice president|[ase]?vp)\\b(?!['’]s|\\s+office)");
+
+	/** Managers of an area or of other managers, and architects of systems. */
+	private static final Pattern SENIOR_ROLE = Pattern.compile("(?i)\\b(?:(?:engineering|general|group product) manager"
+			+ "|(?:area|zonal|national|regional|cluster|state)\\s+(?:\\p{L}+\\s+){0,2}manager"
+			+ "|(?:solutions?|software|enterprise|cloud|data|security|technical|systems?) architect)\\b");
+
+	/** "SDE-II", "Engineer 3": the number is a level unless it counts years. */
+	private static final Pattern NUMBERED = Pattern.compile(
+			"(?i)\\b(?:sde|swe|sdet|mts|engineer|developer|programmer|analyst|scientist|designer)\\s*[-–,(]?\\s*(ii|iii|iv|v|[2-5])\\b"
+					+ "(?!\\s*(?:\\+|[-–]\\s*\\d|to\\s+\\d|years?|yrs?))");
 
 	/** "Lead" as a sales lead and "staff" as in staff nurse name the work, not a level. */
 	private static final Pattern NOT_A_LEVEL = Pattern.compile(
@@ -142,7 +152,7 @@ public class JobDescriptionAnalysisService {
 		return new Analysis(VERSION,
 				roleFamily == null ? null : new Fact(roleFamily, title, 0.7),
 				seniority == null ? null : new Fact(seniority, title, 0.7),
-				experience(sentences),
+				experience(title, sentences),
 				graduation(sentences),
 				facts(skills, Importance.REQUIRED),
 				facts(skills, Importance.PREFERRED),
@@ -210,6 +220,16 @@ public class JobDescriptionAnalysisService {
 		if (REQUIRED_CUE.matcher(sentence.text()).find()) return Importance.REQUIRED;
 		if (sentence.section() == Section.PREFERRED) return Importance.PREFERRED;
 		return sentence.section() == Section.REQUIRED ? Importance.REQUIRED : Importance.MENTIONED;
+	}
+
+	/** Years stated in the description or, when it states none, in the title ("Product Management | Exp: 5-8 yrs"). */
+	private static Experience experience(String title, List<Sentence> sentences) {
+		Experience described = experience(sentences);
+		if (described != null) return described;
+		Matcher matcher = YEARS.matcher(title);
+		if (!matcher.find() || Integer.parseInt(matcher.group(1)) > 30) return null;
+		return new Experience(Integer.parseInt(matcher.group(1)),
+				matcher.group(2) == null ? null : Integer.parseInt(matcher.group(2)), true, clip(title), 0.85);
 	}
 
 	private static Experience experience(List<Sentence> sentences) {
@@ -304,14 +324,21 @@ public class JobDescriptionAnalysisService {
 				.toList();
 	}
 
-	/** The level word of a title, if it has one. "Manager" comes last: it says the least about level. */
+	/** The level a title states, if any. "Manager" comes last: it says the least about level. */
 	private static String seniority(String fullTitle) {
 		String title = NOT_A_LEVEL.matcher(fullTitle).replaceAll(" ");
 		String word = firstWord(title, List.of("intern", "internship", "trainee", "fresher", "graduate", "entry level",
 				"entry-level", "junior", "senior", "staff", "lead", "principal"));
 		if (word != null) return word;
+		if (firstWord(title, List.of("sr")) != null) return "senior";
+		if (firstWord(title, List.of("jr")) != null) return "junior";
 		Matcher leadership = LEADERSHIP.matcher(title);
-		return leadership.find() ? leadership.group().toLowerCase(Locale.ROOT) : firstWord(title, List.of("manager"));
+		if (leadership.find()) return leadership.group().toLowerCase(Locale.ROOT);
+		Matcher seniorRole = SENIOR_ROLE.matcher(title);
+		if (seniorRole.find()) return seniorRole.group().toLowerCase(Locale.ROOT);
+		Matcher numbered = NUMBERED.matcher(title);
+		if (numbered.find()) return Set.of("2", "ii").contains(numbered.group(1).toLowerCase(Locale.ROOT)) ? "level 2" : "level 3";
+		return firstWord(title, List.of("manager"));
 	}
 
 	private static String firstWord(String title, List<String> candidates) {

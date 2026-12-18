@@ -37,9 +37,13 @@ export type MatchCard = {
   aboveLevel: boolean;
 };
 export type MatchCounts = { matches: number; saved: number; hidden: number };
-/** `defaultLevel` is what Matches shows when no level is chosen; `aboveLevel` counts the matches that leaves out. */
+/**
+ * `defaultLevel` is what Matches shows when no level is chosen; `aboveLevel` counts the matches that leaves out.
+ * `unknownTitles` are target titles Lumio can't tie to a kind of work, usually a slip in typing.
+ */
 export type MatchStatus = {
   hasSkills: boolean; hasTargetTitles: boolean; scoreVersion: string; defaultLevel: "FRESHER" | "ANY"; aboveLevel: number;
+  unknownTitles?: string[];
 };
 export type MatchPage = { items: MatchCard[]; nextCursor: string | null; counts: MatchCounts; status: MatchStatus };
 
@@ -139,6 +143,16 @@ export function metaLine(card: Pick<MatchCard, "location" | "workMode" | "employ
   const type = TYPES[card.employmentType];
   const level = levelText(card.level);
   return [card.location, MODES[card.workMode], type, level === type ? null : level].filter(Boolean).join(" · ");
+}
+
+/** What to tell a candidate whose target titles Lumio doesn't know, or null when it knows them. */
+export function unknownTitlesNotice(titles: string[] | undefined): { title: string; description: string } | null {
+  if (!titles?.length) return null;
+  const named = titles.slice(0, 3).map((title) => `“${title}”`).join(", ");
+  return {
+    title: `Pentalamp doesn’t recognise ${named}`,
+    description: `Check the spelling of ${titles.length === 1 ? "this job title" : "these job titles"}, or pick a common one such as Software Engineer or Data Analyst.`,
+  };
 }
 
 /** Up to two initials for a company without a logo. */

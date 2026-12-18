@@ -2,6 +2,8 @@ package com.lumio.jobs.analysis;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
 import com.lumio.common.skills.SkillCatalog;
@@ -16,7 +18,7 @@ class JobDescriptionAnalysisServiceTest {
 		var result = service.analyze("Software Engineer Intern", "Remote", "INTERNSHIP",
 				"Requirements: Java and SQL. 0-2 years experience. Must be graduating in 2026 batch.\nNice to have: AWS.");
 
-		assertThat(result.schemaVersion()).isEqualTo("job-analysis-v5");
+		assertThat(result.schemaVersion()).isEqualTo("job-analysis-v6");
 		assertThat(result.experience().minimumYears()).isZero();
 		assertThat(result.experience().maximumYears()).isEqualTo(2);
 		assertThat(result.graduation().years()).containsExactly(2026);
@@ -52,6 +54,41 @@ class JobDescriptionAnalysisServiceTest {
 		assertThat(level("Senior Lead Generation Specialist")).isEqualTo("senior");
 		assertThat(level("Lead Software Engineer")).isEqualTo("lead");
 		assertThat(level("Staff Engineer")).isEqualTo("staff");
+	}
+
+	@Test
+	void shortFormsAndNumberedLevelsAreRead() {
+		assertThat(level("Sr Backend Engineer - AI")).isEqualTo("senior");
+		assertThat(level("Jr. Java Developer")).isEqualTo("junior");
+		for (String title : List.of("SDE-III", "SDE 3 - Payments", "Software Development Engineer 3, Governance", "Data Scientist III")) {
+			assertThat(level(title)).as(title).isEqualTo("level 3");
+		}
+		assertThat(level("Technical Support Engineer II")).isEqualTo("level 2");
+		assertThat(level("SDE2")).isEqualTo("level 2");
+		// The first level, a range that starts there, and a count of years are not a higher level.
+		for (String title : List.of("SDE-1", "Software Development Engineer I", "Technical Support Engineer I/II",
+				"Java Developer 2-4 years", "Data Analyst 3+ yrs")) {
+			assertThat(level(title)).as(title).isNull();
+		}
+	}
+
+	@Test
+	void managersOfAnAreaAndSystemArchitectsAreSeniorRoles() {
+		assertThat(level("Engineering Manager - MLOps")).isEqualTo("engineering manager");
+		assertThat(level("National Collection Manager- Delhi")).isEqualTo("national collection manager");
+		assertThat(level("Area Sales Manager")).isEqualTo("area sales manager");
+		assertThat(level("Solutions Architect")).isEqualTo("solutions architect");
+		assertThat(level("Associate Product Manager")).isEqualTo("manager");
+		assertThat(level("Architect")).isNull();
+	}
+
+	@Test
+	void yearsInTheTitleCountWhenTheDescriptionStatesNone() {
+		var titled = service.analyze("Product Management - UPI Product | Experience : 3- 6 Years", null, "FULL_TIME", "Join our team.");
+		assertThat(titled.experience().minimumYears()).isEqualTo(3);
+		assertThat(titled.experience().maximumYears()).isEqualTo(6);
+		var described = service.analyze("Java Developer 5 years", null, "FULL_TIME", "Requirements: 2+ years of experience in Java.");
+		assertThat(described.experience().minimumYears()).isEqualTo(2);
 	}
 
 	private String level(String title) {

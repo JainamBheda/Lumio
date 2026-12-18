@@ -4,7 +4,7 @@ import test from "node:test";
 import { clearCsrfTokenCache } from "../lib/auth-api.ts";
 import {
   activeFilters, appendPage, applyChange, checklistSteps, clearedFilters, EMPTY_FILTERS, getMatches, getTopMatches, hideMatch,
-  labelText, levelNotice, levelOptions, matchesQuery, metaLine, monogram, postedAgo, selectedLevel, signalTone, skillChips, tabFromParam, tabParam, TOP_MATCHES, topMatchesToApply,
+  labelText, levelNotice, levelOptions, matchesQuery, metaLine, monogram, postedAgo, selectedLevel, signalTone, skillChips, tabFromParam, tabParam, TOP_MATCHES, topMatchesToApply, unknownTitlesNotice,
   type MatchCard, type MatchCounts,
 } from "../lib/matches-api.ts";
 
@@ -173,6 +173,14 @@ test("Matches says what the fresher default leaves out and offers the way back",
   assert.equal(levelNotice("MATCHES", "SENIOR", status), null);
   assert.equal(levelNotice("SAVED", "", status), null);
   assert.equal(levelNotice("MATCHES", "ANY", { defaultLevel: "ANY", aboveLevel: 0 }), null);
+});
+
+test("a job title Lumio doesn't know is named, so the candidate can fix it", () => {
+  assert.equal(unknownTitlesNotice([]), null);
+  assert.equal(unknownTitlesNotice(undefined), null);
+  assert.match(unknownTitlesNotice(["xyzzy"])?.title ?? "", /“xyzzy”/);
+  assert.match(unknownTitlesNotice(["xyzzy"])?.description ?? "", /this job title/);
+  assert.match(unknownTitlesNotice(["a", "b"])?.description ?? "", /these job titles/);
 });
 
 test("filters count only what is set", () => {

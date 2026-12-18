@@ -9,15 +9,15 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api-client";
 import {
-  addEntries, cleanList, fieldMessages, formatMonths, getMatchProfile, LIMITS, monthsToYears, saveMatchProfile,
+  addEntries, cleanList, COMMON_TITLES, fieldMessages, formatMonths, getMatchProfile, LIMITS, monthsToYears, saveMatchProfile,
   SENIORITY_OPTIONS, seniorityLabel, toInput, WORK_MODE_OPTIONS, yearsToMonths,
   type MatchProfile, type MatchProfileInput, type Seniority, type WorkMode,
 } from "@/lib/match-profile-api";
 
 /** A list of short entries with a field to add more. Each entry has its own remove button. */
-function ChipField({ id, label, hint, values, max, maxLength, onChange, describe }: {
+function ChipField({ id, label, hint, values, max, maxLength, suggestions, onChange, describe }: {
   id: string; label: string; hint: string; values: string[]; max: number; maxLength: number;
-  onChange: (values: string[]) => void; describe?: (value: string) => string | null;
+  suggestions?: readonly string[]; onChange: (values: string[]) => void; describe?: (value: string) => string | null;
 }) {
   const [typed, setTyped] = useState("");
   const full = values.length >= max;
@@ -48,10 +48,15 @@ function ChipField({ id, label, hint, values, max, maxLength, onChange, describe
         </ul>
       ) : null}
       <div className="flex gap-2">
-        <Input id={id} value={typed} maxLength={maxLength * 4} disabled={full}
+        <Input id={id} value={typed} maxLength={maxLength * 4} disabled={full} list={suggestions ? `${id}-options` : undefined}
           placeholder={full ? `Limit of ${max} reached` : "Type and press Enter; commas add several"}
           onChange={(event) => setTyped(event.target.value)}
           onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); add(); } }} />
+        {suggestions ? (
+          <datalist id={`${id}-options`}>
+            {suggestions.filter((option) => !values.includes(option)).map((option) => <option key={option} value={option} />)}
+          </datalist>
+        ) : null}
         <Button type="button" variant="outline" size="sm" onClick={add} disabled={full || !typed.trim()}>Add</Button>
       </div>
     </div>
@@ -146,7 +151,7 @@ export function MatchProfileEditor() {
       <CardContent>
         <form className="space-y-6" onSubmit={(event) => void submit(event)}>
           <ChipField id="match-titles" label="Job titles you want" hint="Matching also recognises common alternatives for these titles."
-            values={draft.targetTitles} max={LIMITS.titles} maxLength={LIMITS.titleLength}
+            values={draft.targetTitles} max={LIMITS.titles} maxLength={LIMITS.titleLength} suggestions={COMMON_TITLES}
             onChange={(targetTitles) => change({ targetTitles })} />
 
           <ChipField id="match-skills" label="Skills" hint="Time shown is from dated roles on your resume. Remove anything you don’t want to be matched on."

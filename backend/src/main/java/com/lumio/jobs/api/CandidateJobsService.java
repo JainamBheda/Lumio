@@ -140,13 +140,20 @@ public class CandidateJobsService {
 			kept.add(row.id());
 		}
 		if (sort.equals("BEST_MATCH")) {
-			// Listings the candidate cannot apply to go last; unscored ones follow scored ones.
+			// Listings the candidate cannot apply to go last, then the kinds of work they didn't ask for; unscored
+			// ones follow scored ones.
 			kept.sort(Comparator
 					.comparing((UUID id) -> fits.get(id).eligibility().equals("NOT_ELIGIBLE"))
+					.thenComparing(id -> outsideTitles(fits.get(id)))
 					.thenComparing(id -> fits.get(id).score(), Comparator.nullsLast(Comparator.reverseOrder())));
 		}
 		List<UUID> page = kept.stream().skip(offset).limit(request.size()).toList();
 		return new JobPage(cards(load(page), viewer, fits), kept.size(), request.page(), request.size(), truncated);
+	}
+
+	/** The title was compared with the candidate's target titles and is another kind of work. */
+	private static boolean outsideTitles(MatchAssessment fit) {
+		return fit.signals() != null && List.of("WEAK", "OFF_TARGET").contains(fit.signals().title().fit());
 	}
 
 	@Transactional(readOnly = true)

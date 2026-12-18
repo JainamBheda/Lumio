@@ -233,11 +233,23 @@ class JobIngestionFlowIT {
 	}
 
 	@Test
-	void registryImportAddsOnlyVerifiedBoardsAwaitingReview() {
+	void registryImportAddsOnlyVerifiedBoardsAwaitingReview() throws Exception {
+		var boards = new java.util.ArrayList<String>();
+		int unverified = 0;
+		for (var entry : new tools.jackson.databind.json.JsonMapper()
+				.readTree(getClass().getResourceAsStream("/job-source-registry.json").readAllBytes()).path("sources")) {
+			if ("VERIFIED".equals(entry.path("status").asString(""))) {
+				boards.add((entry.path("platform").asString("") + ":" + entry.path("boardId").asString("")).toLowerCase());
+				assertThat(entry.path("company").asString("")).isNotBlank();
+			}
+			else unverified++;
+		}
+		assertThat(boards).isNotEmpty().doesNotHaveDuplicates();
+
 		var result = operations.importRegistry("operator@example.com");
 
-		assertThat(result.added()).isEqualTo(21);
-		assertThat(result.skipped()).isEqualTo(8);
+		assertThat(result.added()).isEqualTo(boards.size());
+		assertThat(result.skipped()).isEqualTo(unverified);
 		assertThat(operations.list()).filteredOn(source -> !source.id().equals(sourceId))
 				.allSatisfy(source -> {
 					assertThat(source.policyStatus()).isEqualTo("PENDING");

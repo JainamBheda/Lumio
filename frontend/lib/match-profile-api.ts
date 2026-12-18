@@ -18,6 +18,15 @@ export type MatchProfileInput = {
   locations: string[]; workModes: WorkMode[]; hiddenAchievements: string[]; addedAchievements: string[];
 };
 
+/** Offered while a candidate types a job title, so it is spelled the way matching knows it. Any other title may be typed. */
+export const COMMON_TITLES = [
+  "Software Engineer", "Full Stack Developer", "Frontend Developer", "Backend Developer", "Java Developer", "Python Developer",
+  "Android Developer", "Data Analyst", "Business Analyst", "Data Scientist", "Machine Learning Engineer", "Data Engineer",
+  "QA Engineer", "DevOps Engineer", "Cybersecurity Analyst", "Embedded Engineer", "UI/UX Designer", "Product Manager",
+  "Digital Marketing Executive", "Business Development Executive", "HR Executive", "Accountant", "Operations Executive",
+  "Customer Support Executive",
+] as const;
+
 export const LIMITS = { titles: 10, titleLength: 80, skills: 80, skillLength: 60, locations: 5, locationLength: 80, achievements: 10, achievementLength: 300, maxYears: 60 } as const;
 
 export const SENIORITY_OPTIONS: { value: Seniority; label: string }[] = [

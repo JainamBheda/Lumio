@@ -20,7 +20,7 @@ import {
 } from "@/lib/outreach-api";
 import {
   activeFilters, appendPage, applyChange, clearedFilters, EMPTY_FILTERS, getMatches, getTopMatches, hideMatch, levelNotice,
-  refreshMatches, tabFromParam, tabParam, TOP_MATCHES, topMatchesToApply, unhideMatch,
+  refreshMatches, tabFromParam, tabParam, TOP_MATCHES, topMatchesToApply, unhideMatch, unknownTitlesNotice,
   type LevelChoice, type MatchCard as Card, type MatchChange, type MatchCounts, type MatchFilters as Filters, type MatchSort,
   type MatchStatus, type MatchTab,
 } from "@/lib/matches-api";
@@ -375,6 +375,11 @@ function Empty({ tab, status, filtered, emailOnly, aboveLevel, onClear, onEveryL
   if (status && !status.hasTargetTitles) {
     return <EmptyState title="Add the job titles you want" description="Titles keep Matches to the roles you're after. Add them in your matching profile."
       action={<Button asChild><Link href="/resume#matching-profile">Edit matching profile</Link></Button>} />;
+  }
+  const unknown = unknownTitlesNotice(status?.unknownTitles);
+  if (unknown) {
+    return <EmptyState title={unknown.title} description={unknown.description}
+      action={<Button asChild><Link href="/resume#matching-profile">Edit job titles</Link></Button>} />;
   }
   return <EmptyState title="No matches yet" description="Pentalamp checks new listings after every sync. You can also search every listing yourself."
     action={<Button asChild variant="outline"><Link href="/jobs/search">Search all jobs</Link></Button>} />;

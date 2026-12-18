@@ -1,6 +1,6 @@
 # Job sources
 
-The machine-readable registry is `backend/src/main/resources/job-source-registry.json`. It holds the company, platform, board identifier, careers URL, API endpoint, last successful verification, status and policy review status of every source considered. This page summarises it as of 2026-12-04.
+The machine-readable registry is `backend/src/main/resources/job-source-registry.json`. It holds the company, platform, board identifier, careers URL, API endpoint, last successful verification, status and policy review status of every source considered. The first boards were checked on 2026-12-04 and more were added on 2026-12-18; each entry holds its own date.
 
 `VERIFIED` means only that the public API answered and a posting page was reachable. It says nothing about permission.
 
@@ -42,10 +42,122 @@ Imported sources keep only listings in India, or remote roles whose stated regio
 | [SigNoz](https://jobs.ashbyhq.com/signoz) | Ashby | `signoz` | 15 | 14 |  |
 | [Composio](https://jobs.ashbyhq.com/composio) | Ashby | `composio` | 31 | 4 |  |
 | [Plane](https://jobs.ashbyhq.com/plane) | Ashby | `plane` | 35 | 12 |  |
+| [Okta](https://job-boards.greenhouse.io/okta) | Greenhouse | `okta` | 334 | 94 | Added 2026-12-18. |
+| [Zscaler](https://job-boards.greenhouse.io/zscaler) | Greenhouse | `zscaler` | 345 | 80 | Added 2026-12-18. |
+| [Everpure](https://job-boards.greenhouse.io/purestorage) | Greenhouse | `purestorage` | 472 | 71 | Added 2026-12-18. |
+| [Databricks](https://job-boards.greenhouse.io/databricks) | Greenhouse | `databricks` | 752 | 48 | Added 2026-12-18. |
+| [Stripe](https://job-boards.greenhouse.io/stripe) | Greenhouse | `stripe` | 741 | 47 | Added 2026-12-18. |
+| [Sigmoid](https://job-boards.greenhouse.io/sigmoid) | Greenhouse | `sigmoid` | 47 | 43 | Added 2026-12-18. |
+| [Point72](https://job-boards.greenhouse.io/point72) | Greenhouse | `point72` | 200 | 42 | Added 2026-12-18. |
+| [Hevo Data](https://jobs.lever.co/hevodata) | Lever | `hevodata` | 39 | 39 | Added 2026-12-18. |
+| [Extreme Networks](https://jobs.lever.co/extremenetworks) | Lever | `extremenetworks` | 68 | 37 | Added 2026-12-18. |
+| [InMobi](https://job-boards.greenhouse.io/inmobi) | Greenhouse | `inmobi` | 57 | 34 | Added 2026-12-18. |
+| [HighRadius](https://job-boards.greenhouse.io/highradius) | Greenhouse | `highradius` | 62 | 33 | Added 2026-12-18. |
+| [Zeta Global](https://job-boards.greenhouse.io/zetaglobal) | Greenhouse | `zetaglobal` | 94 | 33 | Added 2026-12-18. |
+| [Tekion](https://jobs.ashbyhq.com/tekion) | Ashby | `tekion` | 56 | 31 | Added 2026-12-18. |
+| [TTEC Digital](https://jobs.lever.co/ttecdigital) | Lever | `ttecdigital` | 52 | 31 | Added 2026-12-18. |
+| [AlphaSense](https://job-boards.greenhouse.io/alphasense) | Greenhouse | `alphasense` | 162 | 29 | Added 2026-12-18. |
+| [Smartsheet](https://job-boards.greenhouse.io/smartsheet) | Greenhouse | `smartsheet` | 78 | 29 | Added 2026-12-18. |
+| [Zenoti](https://job-boards.greenhouse.io/zenoti) | Greenhouse | `zenoti` | 51 | 29 | Added 2026-12-18. |
+| [Tide](https://job-boards.greenhouse.io/tide) | Greenhouse | `tide` | 91 | 26 | Added 2026-12-18. |
+| [OneTrust](https://job-boards.greenhouse.io/onetrust) | Greenhouse | `onetrust` | 108 | 25 | Added 2026-12-18. |
+| [Celonis](https://job-boards.greenhouse.io/celonis) | Greenhouse | `celonis` | 251 | 24 | Added 2026-12-18. |
+| [Fivetran](https://job-boards.greenhouse.io/fivetran) | Greenhouse | `fivetran` | 169 | 23 | Added 2026-12-18. |
+| [Razorpay](https://job-boards.greenhouse.io/razorpaysoftwareprivatelimited) | Greenhouse | `razorpaysoftwareprivatelimited` | 25 | 22 | Added 2026-12-18. |
+| [Squarepoint Capital](https://job-boards.greenhouse.io/squarepointcapital) | Greenhouse | `squarepointcapital` | 84 | 22 | Added 2026-12-18. |
+| [Five9](https://job-boards.greenhouse.io/five9) | Greenhouse | `five9` | 97 | 19 | Added 2026-12-18. |
+| [JumpCloud](https://jobs.lever.co/jumpcloud) | Lever | `jumpcloud` | 31 | 19 | Added 2026-12-18. |
+| [HackerRank](https://job-boards.greenhouse.io/hackerrank) | Greenhouse | `hackerrank` | 29 | 17 | Added 2026-12-18. |
+| [Airwallex](https://jobs.ashbyhq.com/airwallex) | Ashby | `airwallex` | 523 | 15 | Added 2026-12-18. |
+| [Lyzr](https://jobs.ashbyhq.com/lyzr) | Ashby | `lyzr` | 22 | 15 | Added 2026-12-18. |
+| [IMC](https://job-boards.greenhouse.io/imc) | Greenhouse | `imc` | 135 | 15 | Added 2026-12-18. |
+| [Netskope](https://job-boards.greenhouse.io/netskope) | Greenhouse | `netskope` | 131 | 15 | Added 2026-12-18. |
+| [Nium](https://jobs.lever.co/nium) | Lever | `nium` | 40 | 15 | Added 2026-12-18. |
+| [GitLab](https://job-boards.greenhouse.io/gitlab) | Greenhouse | `gitlab` | 229 | 14 | Added 2026-12-18. |
+| [CRED](https://jobs.lever.co/cred) | Lever | `cred` | 14 | 14 | Added 2026-12-18. |
+| [Ema](https://jobs.ashbyhq.com/ema) | Ashby | `ema` | 41 | 13 | Added 2026-12-18. |
+| [CloudSEK](https://job-boards.greenhouse.io/cloudsek) | Greenhouse | `cloudsek` | 16 | 13 | Added 2026-12-18. |
+| [Scopely](https://job-boards.greenhouse.io/scopely) | Greenhouse | `scopely` | 153 | 13 | Added 2026-12-18. |
+| [Kong](https://jobs.ashbyhq.com/kong) | Ashby | `kong` | 131 | 12 | Added 2026-12-18. |
+| [OpenAI](https://jobs.ashbyhq.com/openai) | Ashby | `openai` | 900 | 12 | Added 2026-12-18. |
+| [Appian](https://job-boards.greenhouse.io/appian) | Greenhouse | `appian` | 153 | 12 | Added 2026-12-18. |
+| [Glance](https://job-boards.greenhouse.io/glance) | Greenhouse | `glance` | 25 | 12 | Added 2026-12-18. |
+| [Tower Research Capital](https://job-boards.greenhouse.io/towerresearchcapital) | Greenhouse | `towerresearchcapital` | 89 | 12 | Added 2026-12-18. |
+| [Bolna AI](https://jobs.ashbyhq.com/bolna) | Ashby | `bolna` | 11 | 11 | Added 2026-12-18. |
+| [Snowflake](https://jobs.ashbyhq.com/snowflake) | Ashby | `snowflake` | 403 | 11 | Added 2026-12-18. |
+| [Toast](https://job-boards.greenhouse.io/toast) | Greenhouse | `toast` | 297 | 11 | Added 2026-12-18. |
+| [Zocdoc](https://job-boards.greenhouse.io/zocdoc) | Greenhouse | `zocdoc` | 59 | 11 | Added 2026-12-18. |
+| [Commvault](https://job-boards.greenhouse.io/commvault) | Greenhouse | `commvault` | 54 | 10 | Added 2026-12-18. |
+| [Elastic](https://job-boards.greenhouse.io/elastic) | Greenhouse | `elastic` | 315 | 10 | Added 2026-12-18. |
+| [Twilio](https://job-boards.greenhouse.io/twilio) | Greenhouse | `twilio` | 107 | 10 | Added 2026-12-18. |
+| [ClickHouse](https://jobs.ashbyhq.com/clickhouse) | Ashby | `clickhouse` | 228 | 9 | Added 2026-12-18. |
+| [UiPath](https://jobs.ashbyhq.com/uipath) | Ashby | `uipath` | 107 | 9 | Added 2026-12-18. |
+| [New Relic](https://job-boards.greenhouse.io/newrelic) | Greenhouse | `newrelic` | 39 | 9 | Added 2026-12-18. |
+| [Sauce Labs](https://job-boards.greenhouse.io/saucelabs) | Greenhouse | `saucelabs` | 12 | 9 | Added 2026-12-18. |
+| [Fam](https://jobs.lever.co/fampay) | Lever | `fampay` | 9 | 9 | Added 2026-12-18. |
+| [6sense](https://job-boards.greenhouse.io/6sense) | Greenhouse | `6sense` | 34 | 8 | Added 2026-12-18. |
+| [Airbnb](https://job-boards.greenhouse.io/airbnb) | Greenhouse | `airbnb` | 181 | 8 | Added 2026-12-18. |
+| [Anthropic](https://job-boards.greenhouse.io/anthropic) | Greenhouse | `anthropic` | 720 | 8 | Added 2026-12-18. |
+| [Zuora](https://job-boards.greenhouse.io/zuora) | Greenhouse | `zuora` | 46 | 8 | Added 2026-12-18. |
+| [ElevenLabs](https://jobs.ashbyhq.com/elevenlabs) | Ashby | `elevenlabs` | 92 | 7 | Added 2026-12-18. |
+| [SpotDraft](https://jobs.ashbyhq.com/spotdraft) | Ashby | `spotdraft` | 10 | 7 | Added 2026-12-18. |
+| [Flexport](https://job-boards.greenhouse.io/flexport) | Greenhouse | `flexport` | 228 | 7 | Added 2026-12-18. |
+| [WorldQuant](https://job-boards.greenhouse.io/worldquant) | Greenhouse | `worldquant` | 79 | 7 | Added 2026-12-18. |
+| [Harvey](https://jobs.ashbyhq.com/harvey) | Ashby | `harvey` | 315 | 6 | Added 2026-12-18. |
+| [Agoda](https://job-boards.greenhouse.io/agoda) | Greenhouse | `agoda` | 301 | 6 | Added 2026-12-18. |
+| [Datadog](https://job-boards.greenhouse.io/datadog) | Greenhouse | `datadog` | 395 | 6 | Added 2026-12-18. |
+| [Harness](https://job-boards.greenhouse.io/harnessinc) | Greenhouse | `harnessinc` | 58 | 6 | Added 2026-12-18. |
+| [SingleStore](https://job-boards.greenhouse.io/singlestore) | Greenhouse | `singlestore` | 36 | 6 | Added 2026-12-18. |
+| [Taboola](https://job-boards.greenhouse.io/taboola) | Greenhouse | `taboola` | 29 | 6 | Added 2026-12-18. |
+| [Atlan](https://jobs.ashbyhq.com/atlan) | Ashby | `atlan` | 9 | 5 | Added 2026-12-18. |
+| [AppsFlyer](https://job-boards.greenhouse.io/appsflyer) | Greenhouse | `appsflyer` | 49 | 5 | Added 2026-12-18. |
+| [Coinbase](https://job-boards.greenhouse.io/coinbase) | Greenhouse | `coinbase` | 223 | 5 | Added 2026-12-18. |
+| [Komodo Health](https://job-boards.greenhouse.io/komodohealth) | Greenhouse | `komodohealth` | 17 | 5 | Added 2026-12-18. |
+| [Samsara](https://job-boards.greenhouse.io/samsara) | Greenhouse | `samsara` | 308 | 5 | Added 2026-12-18. |
+| [Tenstorrent](https://job-boards.greenhouse.io/tenstorrent) | Greenhouse | `tenstorrent` | 140 | 5 | Added 2026-12-18. |
+| [YugabyteDB](https://job-boards.greenhouse.io/yugabyte) | Greenhouse | `yugabyte` | 20 | 5 | Added 2026-12-18. |
+| [Outreach](https://jobs.lever.co/outreach) | Lever | `outreach` | 15 | 5 | Added 2026-12-18. |
+| [Gainsight](https://jobs.ashbyhq.com/gainsight) | Ashby | `gainsight` | 28 | 4 | Added 2026-12-18. |
+| [Mixpanel](https://job-boards.greenhouse.io/mixpanel) | Greenhouse | `mixpanel` | 37 | 4 | Added 2026-12-18. |
+| [project44](https://job-boards.greenhouse.io/project44) | Greenhouse | `project44` | 8 | 4 | Added 2026-12-18. |
+| [Roku](https://job-boards.greenhouse.io/roku) | Greenhouse | `roku` | 90 | 4 | Added 2026-12-18. |
+| [Starburst](https://job-boards.greenhouse.io/starburst) | Greenhouse | `starburst` | 31 | 4 | Added 2026-12-18. |
+| [Turing](https://job-boards.greenhouse.io/turing) | Greenhouse | `turing` | 29 | 4 | Added 2026-12-18. |
+| [FourKites](https://job-boards.greenhouse.io/fourkites) | Greenhouse | `fourkites` | 12 | 3 | Added 2026-12-18. |
+| [MinIO](https://job-boards.greenhouse.io/minio) | Greenhouse | `minio` | 40 | 3 | Added 2026-12-18. |
+| [Neo4j](https://job-boards.greenhouse.io/neo4j) | Greenhouse | `neo4j` | 54 | 3 | Added 2026-12-18. |
+| [Observe.AI](https://job-boards.greenhouse.io/observeai) | Greenhouse | `observeai` | 7 | 3 | Added 2026-12-18. |
+| [Waymo](https://job-boards.greenhouse.io/waymo) | Greenhouse | `waymo` | 320 | 3 | Added 2026-12-18. |
+| [Wrike](https://job-boards.greenhouse.io/wrike) | Greenhouse | `wrike` | 57 | 3 | Added 2026-12-18. |
+| [Crypto.com](https://jobs.lever.co/crypto) | Lever | `crypto` | 102 | 3 | Added 2026-12-18. |
+| [Sonatype](https://jobs.lever.co/sonatype) | Lever | `sonatype` | 15 | 3 | Added 2026-12-18. |
+| [Redis](https://jobs.ashbyhq.com/redis) | Ashby | `redis` | 24 | 2 | Added 2026-12-18. |
+| [Smallest](https://jobs.ashbyhq.com/smallest) | Ashby | `smallest` | 2 | 2 | Added 2026-12-18. |
+| [Temporal Technologies](https://jobs.ashbyhq.com/temporal) | Ashby | `temporal` | 102 | 2 | Added 2026-12-18. |
+| [Figma](https://job-boards.greenhouse.io/figma) | Greenhouse | `figma` | 156 | 2 | Added 2026-12-18. |
+| [Pocket Entertainment Corp](https://jobs.lever.co/pocketfm) | Lever | `pocketfm` | 10 | 2 | Added 2026-12-18. |
+| [Spreetail](https://jobs.lever.co/spreetail) | Lever | `spreetail` | 36 | 2 | Added 2026-12-18. |
+| [Deepgram](https://jobs.ashbyhq.com/deepgram) | Ashby | `deepgram` | 38 | 1 | Added 2026-12-18. |
+| [Demandbase](https://jobs.ashbyhq.com/demandbase) | Ashby | `demandbase` | 11 | 1 | Added 2026-12-18. |
+| [Giga](https://jobs.ashbyhq.com/gigaml) | Ashby | `gigaml` | 32 | 1 | Added 2026-12-18. |
+| [Notion](https://jobs.ashbyhq.com/notion) | Ashby | `notion` | 172 | 1 | Added 2026-12-18. |
+| [Skydio](https://jobs.ashbyhq.com/skydio) | Ashby | `skydio` | 195 | 1 | Added 2026-12-18. |
+| [Thoughtworks](https://jobs.ashbyhq.com/thoughtworks) | Ashby | `thoughtworks` | 54 | 1 | Added 2026-12-18. |
+| [Bloomreach](https://job-boards.greenhouse.io/bloomreach) | Greenhouse | `bloomreach` | 53 | 1 | Added 2026-12-18. |
+| [C3 AI](https://job-boards.greenhouse.io/c3iot) | Greenhouse | `c3iot` | 89 | 1 | Added 2026-12-18. |
+| [Duolingo](https://job-boards.greenhouse.io/duolingo) | Greenhouse | `duolingo` | 60 | 1 | Added 2026-12-18. |
+| [Fastly](https://job-boards.greenhouse.io/fastly) | Greenhouse | `fastly` | 48 | 1 | Added 2026-12-18. |
+| [Labelbox](https://job-boards.greenhouse.io/labelbox) | Greenhouse | `labelbox` | 15 | 1 | Added 2026-12-18. |
+| [Nirmata](https://job-boards.greenhouse.io/nirmata) | Greenhouse | `nirmata` | 2 | 1 | Added 2026-12-18. |
+| [Salesloft](https://job-boards.greenhouse.io/salesloft) | Greenhouse | `salesloft` | 18 | 1 | Added 2026-12-18. |
+| [Scale AI](https://job-boards.greenhouse.io/scaleai) | Greenhouse | `scaleai` | 153 | 1 | Added 2026-12-18. |
+| [The Trade Desk](https://job-boards.greenhouse.io/thetradedesk) | Greenhouse | `thetradedesk` | 153 | 1 | Added 2026-12-18. |
 
 Counts are from the verification request and change daily. India counts there use a short city list and can differ slightly from ingestion.
 
 Ownership was checked by the name the board declares (Greenhouse board record or hosted page title). No company website was checked for a link back to its board.
+
+The boards added on 2026-12-18 were found by trying the names of employers that hire in India against the three public board APIs, at most one request a second to each. A board was added only if its API answered, it had a listing in India, it named its employer, and a posting page opened. They sync like any other source: India-only, and only once approved, which `LUMIO_JOB_APPROVED_PROVIDERS` does for these three providers where the operator has set it. LinkedIn, Naukri and Indeed are not read.
 
 ## Job feeds
 
