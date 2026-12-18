@@ -8,6 +8,8 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -30,7 +32,9 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 public class JobRequirementsIndexer {
 
+	private static final Logger log = LoggerFactory.getLogger(JobRequirementsIndexer.class);
 	private static final int BACKFILL_BATCH = 200;
+	private static final String OUTDATED = "(requirements_version IS DISTINCT FROM ? OR analysis IS NULL)";
 
 	private final JobDescriptionAnalysisService analysis;
 	private final JdbcTemplate jdbc;
@@ -108,23 +112,55 @@ public class JobRequirementsIndexer {
 		}
 	}
 
-	/** Reads listings stored before this analyser version or without a stored analysis, including users' own imports. */
+	/**
+	 * Reads listings stored before this analyser version or without a stored analysis, including users' own imports.
+	 *
+	 * <p>Job syncs may already be writing, so every listing gets its own transaction: the backfill never holds one
+	 * listing while waiting for another, which is what a deadlock needs. A listing that fails is logged and left for
+	 * its next sync or the next start, and nothing here stops the application.
+	 */
 	@EventListener(ApplicationReadyEvent.class)
 	public void backfill() {
-		while (Boolean.TRUE.equals(transaction.execute(status -> backfillBatch()))) {
-			// Continue until nothing is out of date.
+		int indexed = 0;
+		int failed = 0;
+		try {
+			UUID after = new UUID(0, 0);
+			List<UUID> batch;
+			do {
+				batch = jdbc.queryForList("SELECT id FROM jobs WHERE " + OUTDATED + " AND id > ? ORDER BY id LIMIT ?",
+						UUID.class, JobDescriptionAnalysisService.VERSION, after, BACKFILL_BATCH);
+				for (UUID id : batch) {
+					try {
+						if (Boolean.TRUE.equals(transaction.execute(status -> backfillOne(id)))) indexed++;
+					}
+					catch (RuntimeException exception) {
+						failed++;
+						log.warn("Listing could not be analysed again (jobId={}, failure={})", id, exception.getClass().getName());
+					}
+					after = id;
+				}
+			}
+			while (batch.size() == BACKFILL_BATCH);
+		}
+		catch (RuntimeException exception) {
+			log.error("Listing analysis backfill stopped early ({})", exception.getClass().getName(), exception);
+		}
+		if (indexed > 0 || failed > 0) {
+			log.info("Listings analysed again (version={}, indexed={}, failed={})", JobDescriptionAnalysisService.VERSION,
+					indexed, failed);
 		}
 	}
 
-	private boolean backfillBatch() {
-		record Row(UUID id, String title, String location, String workMode, String type, String description) { }
-		List<Row> rows = jdbc.query("SELECT id,title,location,work_mode,employment_type,description FROM jobs "
-						+ "WHERE requirements_version IS DISTINCT FROM ? OR analysis IS NULL LIMIT ?",
-				(rs, n) -> new Row(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4),
-						rs.getString(5), rs.getString(6)),
-				JobDescriptionAnalysisService.VERSION, BACKFILL_BATCH);
-		rows.forEach(row -> index(row.id(), row.title(), row.location(), row.workMode(), row.type(), row.description(), true));
-		return rows.size() == BACKFILL_BATCH;
+	/** Reads the listing under its row lock, so one a sync has just analysed is left alone, not overwritten. */
+	private boolean backfillOne(UUID id) {
+		record Row(String title, String location, String workMode, String type, String description) { }
+		List<Row> rows = jdbc.query("SELECT title,location,work_mode,employment_type,description FROM jobs WHERE id=? AND "
+						+ OUTDATED + " FOR NO KEY UPDATE",
+				(rs, n) -> new Row(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5)),
+				id, JobDescriptionAnalysisService.VERSION);
+		if (rows.isEmpty()) return false;
+		Row row = rows.getFirst();
+		return index(id, row.title(), row.location(), row.workMode(), row.type(), row.description(), true);
 	}
 
 	/** Everything that changes the analysis or a match: the analyser version and the fields it reads. */

@@ -117,7 +117,7 @@ Override the connection for another environment with `-Dflyway.url`, `-Dflyway.u
 
 V13 adds source policy review, verification and region settings to `job_sources`; `website` and `industry` to `companies`; `compensation` to `jobs`; and the `job_source_audit`, `job_status_history` (written by a trigger) and `job_skills` tables. Existing reviewed sources are marked approved.
 
-V14 adds a generated full-text column and requirement columns to `jobs` (filled at ingestion and backfilled at startup when the analyser version changes), `readiness_rubrics`, `readiness_dismissals`, `reminder_preferences` and `reminder_notifications`.
+V14 adds a generated full-text column and requirement columns to `jobs` (filled at ingestion and backfilled at startup when the analyser version changes; the backfill runs next to job syncs, so it commits one listing at a time and logs a listing that fails instead of stopping the application), `readiness_rubrics`, `readiness_dismissals`, `reminder_preferences` and `reminder_notifications`.
 
 ### Search timing
 
