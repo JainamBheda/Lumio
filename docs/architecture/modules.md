@@ -5,7 +5,7 @@ Each module is a package under `com.lumio`. Product behavior stays in its owning
 | Module | Responsibility |
 | --- | --- |
 | auth | Registration, email/password login, Google OIDC sign-in and account linking, and account security |
-| profile | Candidate preferences and the matching profile (years of experience, seniority and achievements derived from confirmed resume facts, plus the candidate's changes) |
+| profile | Candidate preferences and the matching profile (years of experience, seniority and achievements derived from confirmed resume facts, plus the candidate's changes), and saved application answers. See [autofill.md](../autofill.md) |
 | credits | Credit balance, ledger and reservations (reserve, commit, release) for metered work |
 | resume | Private resume files and extracted fields |
 | company | Canonical companies, their web domain, and operator-checked public hiring contacts with evidence |

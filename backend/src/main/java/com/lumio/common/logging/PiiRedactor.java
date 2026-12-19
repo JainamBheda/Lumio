@@ -60,6 +60,14 @@ public final class PiiRedactor {
 	private static final Pattern INDIAN_MOBILE = Pattern.compile(
 			"(?<![A-Za-z0-9-])(?:\\+?91[-\\s]?)?[6-9]\\d{4}[-\\s]?\\d{5}(?![A-Za-z0-9-])");
 
+	/** Phone numbers written with a country code, as in saved application answers: "+1 415-555-0100". */
+	private static final Pattern INTERNATIONAL_PHONE = Pattern.compile(
+			"(?<![A-Za-z0-9+])\\+\\d{1,3}[-\\s]?(?:\\(\\d{1,4}\\)[-\\s]?)?\\d(?:[-\\s]?\\d){5,12}(?![A-Za-z0-9])");
+
+	/** Saved application answers named in a log line: pay, notice period and where the candidate may work. */
+	private static final Pattern ANSWER_ASSIGNMENT = Pattern.compile(
+			"(?i)\\b(expected_?pay|current_?pay|notice_?period|work_?countries)(\\s*[=:]\\s*)[^,;\\n]+");
+
 	private static final Pattern CONTROL_CHARACTERS = Pattern.compile("[\\p{Cntrl}]+");
 
 	private PiiRedactor() {
@@ -88,6 +96,8 @@ public final class PiiRedactor {
 		result = SPELLED_EMAIL.matcher(result).replaceAll(REDACTED);
 		result = SPELLED_EMAIL_CAPS.matcher(result).replaceAll(REDACTED);
 		result = INDIAN_MOBILE.matcher(result).replaceAll(REDACTED);
+		result = INTERNATIONAL_PHONE.matcher(result).replaceAll(REDACTED);
+		result = ANSWER_ASSIGNMENT.matcher(result).replaceAll("$1$2" + REDACTED);
 		return CONTROL_CHARACTERS.matcher(result).replaceAll(" ");
 	}
 

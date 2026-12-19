@@ -34,6 +34,9 @@ public class AccountDataService {
 		SECTIONS.put("account", "SELECT id, email, email_verified_at, created_at FROM users WHERE id=?");
 		SECTIONS.put("externalIdentities", "SELECT provider, created_at FROM external_identities WHERE user_id=?");
 		SECTIONS.put("profile", "SELECT * FROM candidate_profiles WHERE user_id=?");
+		SECTIONS.put("applicationAnswers", "SELECT phone, linkedin_url, github_url, portfolio_url, notice_period, expected_pay, "
+				+ "current_pay, work_countries, willing_to_relocate, created_at, updated_at FROM application_answers WHERE user_id=?");
+		SECTIONS.put("savedAnswers", "SELECT question, answer, created_at, updated_at FROM saved_answers WHERE user_id=?");
 		SECTIONS.put("resume", "SELECT original_filename, mime_type, file_size, extraction_status, extracted_text, created_at, updated_at FROM resumes WHERE user_id=?");
 		SECTIONS.put("resumeReviews", "SELECT extraction_status, review_status, extracted_data, review_data, confirmed_data, confirmed_at FROM resume_extractions WHERE owner_id=?");
 		SECTIONS.put("savedJobs", "SELECT s.job_id, j.title, j.source_url, s.created_at FROM saved_jobs s JOIN jobs j ON j.id=s.job_id WHERE s.user_id=?");
@@ -126,7 +129,8 @@ public class AccountDataService {
 		jdbc.update("UPDATE contact_reports SET note=NULL WHERE user_id=?", id);
 		jdbc.update("UPDATE job_source_audit SET actor='deleted account' WHERE actor=?", user.email());
 		// Waiting background work for this account (match refreshes and the send queue are keyed by account id).
-		// Matches, match state, hidden listings, the Gmail connection, sends and the send queue go with the account row.
+		// Matches, match state, hidden listings, saved application answers, the Gmail connection, sends and the send queue
+		// go with the account row.
 		jdbc.update("DELETE FROM background_tasks WHERE dedupe_key=? AND status<>'RUNNING'", id.toString());
 		jdbc.update("DELETE FROM users WHERE id=?", id);
 		sessions.revokeAll(user.email());
