@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.lumio.auth.api.AuthService;
 import com.lumio.auth.api.AuthSessionService;
-import com.lumio.auth.api.GoogleOidcLinkService;
+import com.lumio.auth.api.OidcLinkService;
 import com.lumio.auth.infrastructure.AuthRateLimitProperties;
 import com.lumio.auth.infrastructure.InMemoryAuthRateLimiter;
 import com.lumio.common.error.ErrorCodes;
@@ -55,7 +55,7 @@ class RequestValidationTest {
 	private AuthSessionService authSessionService;
 
 	@MockitoBean
-	private GoogleOidcLinkService googleOidcLinkService;
+	private OidcLinkService googleOidcLinkService;
 
 	@MockitoBean
 	private CsrfTokenRepository csrfTokenRepository;

@@ -21,6 +21,7 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
@@ -35,6 +36,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import com.lumio.auth.api.AuthProperties;
 import com.lumio.auth.api.AuthSessionService;
 import com.lumio.auth.api.GoogleOidcProperties;
+import com.lumio.auth.api.LinkedInOidcProperties;
 import com.lumio.common.security.AdminAuthorizationService;
 
 /** Session-cookie authentication with CSRF protection for the JSON API. */
@@ -115,17 +117,19 @@ public class SecurityConfig {
 			CorsConfigurationSource corsConfigurationSource,
 			RestAuthenticationEntryPoint authenticationEntryPoint,
 			RestAccessDeniedHandler accessDeniedHandler,
-			GoogleOidcAuthenticationHandler googleOidcHandler,
+			OidcAuthenticationHandler oidcHandler,
+			OAuth2AuthorizationRequestResolver oidcAuthorizationRequests,
 			AuthSessionService sessions,
 			AuthRateLimitFilter rateLimit,
 			AuthProperties authProperties,
 			GoogleOidcProperties google,
+			LinkedInOidcProperties linkedIn,
 			AdminAuthorizationService admins) throws Exception {
 		http
 				// After CORS, so a browser on another origin can read a "too many requests" reply.
 				.addFilterAfter(rateLimit, CorsFilter.class)
 				.addFilterAfter(new SessionRevocationFilter(sessions), SecurityContextHolderFilter.class)
-				.addFilterBefore(new GoogleOidcAvailabilityFilter(google, authProperties),
+				.addFilterBefore(new OidcAvailabilityFilter(google, linkedIn, authProperties),
 						OAuth2AuthorizationRequestRedirectFilter.class)
 				// RFC 8058 one-click opt-out: mail providers POST without cookies or a token; the signed link is the proof.
 				.csrf(csrf -> csrf.csrfTokenRepository(csrfTokenRepository).ignoringRequestMatchers(ONE_CLICK_OPT_OUT))
@@ -136,7 +140,8 @@ public class SecurityConfig {
 						// An async dispatch continues a request already authorised (the outreach event stream).
 						.dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
 						.requestMatchers(HttpMethod.GET, "/api/v1/auth/me").authenticated()
-						.requestMatchers(HttpMethod.POST, "/api/v1/auth/google/link/start").authenticated()
+						.requestMatchers(HttpMethod.POST, "/api/v1/auth/google/link/start",
+								"/api/v1/auth/linkedin/link/start").authenticated()
 						.requestMatchers("/api/v1/auth/**").permitAll()
 						.requestMatchers("/oauth2/authorization/**", "/login/oauth2/code/**").permitAll()
 						.requestMatchers(HttpMethod.GET, "/api/v1/health", "/api/v1/openapi",
@@ -153,10 +158,11 @@ public class SecurityConfig {
 								new AuthorizationDecision(isAdmin(admins, authentication.get())))
 						.anyRequest().authenticated())
 				.oauth2Login(oauth2 -> oauth2
-						.authorizationEndpoint(endpoint -> endpoint.baseUri("/oauth2/authorization"))
+						// The token client, user service and ID token decoder come from OidcClientConfig's beans.
+						.authorizationEndpoint(endpoint -> endpoint.authorizationRequestResolver(oidcAuthorizationRequests))
 						.redirectionEndpoint(endpoint -> endpoint.baseUri("/login/oauth2/code/*"))
-						.successHandler(googleOidcHandler)
-						.failureHandler(googleOidcHandler))
+						.successHandler(oidcHandler)
+						.failureHandler(oidcHandler))
 				.exceptionHandling(exceptions -> exceptions
 						.authenticationEntryPoint(authenticationEntryPoint)
 						.accessDeniedHandler(accessDeniedHandler))

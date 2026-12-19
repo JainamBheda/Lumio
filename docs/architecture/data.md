@@ -97,6 +97,10 @@ V9 adds company and source-board configuration, normalized jobs, private saved j
 - The one-email-per-listing index no longer counts follow-ups; another allows each follow-up number once unless it was closed.
 - `email_sends` gains `cv_object_key` (the stored CV approved with the click) and `message_id_header`.
 
+`V28__linkedin_link_requests.sql`:
+
+- `oidc_link_requests.provider` also accepts `linkedin`. `external_identities` already accepted any provider, so signing in with LinkedIn needed no change.
+
 ## Creating a migration
 
 1. Add `backend/src/main/resources/db/migration/V<n>__short_snake_case_description.sql`, using the next integer after the highest committed version. For example, `V3__resume_documents.sql`.

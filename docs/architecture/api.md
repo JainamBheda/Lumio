@@ -61,6 +61,16 @@ signature, expiry, state, and nonce are checked before an account is created or
 linked. Console setup and account rules are in
 [docs/google-oidc.md](../google-oidc.md).
 
+### LinkedIn OpenID Connect
+
+The same flow with the `openid` and `email` scopes, at
+`GET /oauth2/authorization/linkedin`, `GET /login/oauth2/code/linkedin` and
+`POST /api/v1/auth/linkedin/link/start`. Its redirects carry `provider=linkedin`
+next to `oidc`, for example `/login?oidc=link-required&provider=linkedin`; a
+redirect without `provider` is about Google. LinkedIn supports neither nonce nor
+PKCE, a registered email is never linked without the password, and an account made
+with LinkedIn has no proven address. See [docs/linkedin-oidc.md](../linkedin-oidc.md).
+
 ## Candidate profile
 
 | Method | Path | Request | Success |

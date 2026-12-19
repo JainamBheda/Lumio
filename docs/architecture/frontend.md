@@ -17,7 +17,7 @@ email/password identity forms, candidate onboarding, private resume management, 
 | `/resume` | Private resume upload, replacement, download, and delete; the matching profile editor once the resume is confirmed |
 | `/applications` | Candidate-owned application stages and history |
 | `/outreach` | Styled emails with filter chips (`?filter=READY`, `NEEDS_YOU`, `IN_PROGRESS`, `SENT`, `CLOSED`; `?draft=<id>` scrolls to and outlines one email), live progress and the send queue from `GET /api/v1/outreach/stream` (`EventSource` with credentials, `lib/outreach-api.ts`), the address and where it was published, edit, rewrite, copy, open in the mail app, mark as sent; with Gmail connected, "Send from Gmail" (confirmation naming both addresses), "Send all ready (N)" (a sheet listing every recipient and the daily limit), cancel while waiting, resume a paused queue, and mark a sent email as bounced; older draft types under "Write something else" |
-| `/settings` | Profile link, plan and credits (`#plan`), email style, connected inbox (`#inbox`: connect, reconnect or disconnect Gmail; the result of Google's consent page arrives as `?gmail=`), Google linking, reminders, account data |
+| `/settings` | Profile link, plan and credits (`#plan`), email style, connected inbox (`#inbox`: connect, reconnect or disconnect Gmail; the result of Google's consent page arrives as `?gmail=`), Google and LinkedIn linking, reminders, account data |
 | `/register` | Create an account and sign in |
 | `/login` | Start a server-side session |
 | `/forgot-password` | Request reset instructions |

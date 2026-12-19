@@ -10,10 +10,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 
 /** Verifies the defense-in-depth claim checks applied after provider validation. */
-class GoogleOidcClaimsValidatorTest {
+class OidcClaimsValidatorTest {
 
-	private final GoogleOidcClaimsValidator validator = new GoogleOidcClaimsValidator(
-			GoogleOidcTestFixtures.properties(), Clock.fixed(GoogleOidcTestFixtures.NOW, ZoneOffset.UTC));
+	private final OidcClaimsValidator validator = new OidcClaimsValidator(
+			Clock.fixed(GoogleOidcTestFixtures.NOW, ZoneOffset.UTC));
 
 	@Test
 	void acceptsValidGoogleClaims() {
@@ -74,6 +74,32 @@ class GoogleOidcClaimsValidatorTest {
 				.satisfies(exception -> org.assertj.core.api.Assertions.assertThat(
 						((OAuth2AuthenticationException) exception).getError().getErrorCode())
 						.isEqualTo("invalid_oidc_response"));
+	}
+
+	@Test
+	void acceptsLinkedInClaimsWithoutANonceAndWithATextVerifiedFlag() {
+		for (Object verified : new Object[] {"true", true}) {
+			assertThatCode(() -> validator.validate(GoogleOidcTestFixtures.linkedInUser(verified),
+					GoogleOidcTestFixtures.linkedInRegistration())).doesNotThrowAnyException();
+		}
+	}
+
+	@Test
+	void rejectsLinkedInWhenTheEmailIsNotVerified() {
+		for (Object verified : new Object[] {"false", false, null}) {
+			assertThatThrownBy(() -> validator.validate(GoogleOidcTestFixtures.linkedInUser(verified),
+					GoogleOidcTestFixtures.linkedInRegistration()))
+					.isInstanceOf(OAuth2AuthenticationException.class);
+		}
+	}
+
+	@Test
+	void rejectsOneProvidersTokenForTheOther() {
+		assertThatThrownBy(() -> validator.validate(
+				GoogleOidcTestFixtures.oidcUser(GoogleOidcTestFixtures.idToken()),
+				GoogleOidcTestFixtures.linkedInRegistration())).isInstanceOf(OAuth2AuthenticationException.class);
+		assertThatThrownBy(() -> validator.validate(GoogleOidcTestFixtures.linkedInUser("true"),
+				GoogleOidcTestFixtures.registration())).isInstanceOf(OAuth2AuthenticationException.class);
 	}
 
 }

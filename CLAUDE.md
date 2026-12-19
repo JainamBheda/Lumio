@@ -91,7 +91,7 @@ The package tree does not fully match the module list:
 - `admin`, `feedback`, `metrics`, `applications/reminders` and `jobs/analysis` keep classes outside the three-layer split.
 Request conventions:
 
-- Sessions are server-side `HttpSession` for both password and Google sign-in. Controllers take `@AuthenticationPrincipal UserDetails`, whose username is the email, and pass it to the service. The service resolves the owner UUID (`AccountIdentityService.requireUserId`) and scopes repository queries to it.
+- Sessions are server-side `HttpSession` for password, Google and LinkedIn sign-in. LinkedIn (`openid email` only) never proves an address or links to a registered email by itself; its departures from the standard (no PKCE, no nonce) are handled in `auth/infrastructure/OidcClientConfig`. Controllers take `@AuthenticationPrincipal UserDetails`, whose username is the email, and pass it to the service. The service resolves the owner UUID (`AccountIdentityService.requireUserId`) and scopes repository queries to it.
 - Everything not explicitly permitted in `auth/infrastructure/SecurityConfig` requires authentication. State-changing requests need `X-CSRF-TOKEN`. CORS allows only GET, POST, PUT, DELETE and OPTIONS.
 - An administrator is an allowlisted (`LUMIO_ADMIN_EMAILS`) account whose address is proven. `SecurityConfig.ADMIN_PATHS` (`/api/v1/admin/**`, `/api/v1/contacts/admin/**`) are refused in the security chain to everyone else, unknown paths included; controllers also call `AdminAuthorizationService.requireAdmin`. Put new admin endpoints under those paths. The frontend shows `/admin` and its nav link only when `/api/v1/auth/me` says `admin: true` (`components/admin/admin-gate.tsx`).
 - Expected failures throw `common.error.ApiException` with a code from `ErrorCodes` and a fixed client-safe detail; responses are RFC 9457 problem JSON.
@@ -130,4 +130,4 @@ Spring imports the root `.env` when run from `backend/`. New settings go in `app
 
 ## Further docs
 
-`docs/architecture/` (API contract, data, modules, logging, frontend), `docs/deployment.md`, `docs/google-oidc.md`. LinkedIn sign-in is not implemented (`docs/linkedin-oidc-spike.md`). Record major dependency upgrades in `docs/dependencies.md`.
+`docs/architecture/` (API contract, data, modules, logging, frontend), `docs/deployment.md`, `docs/google-oidc.md`, `docs/linkedin-oidc.md`. Record major dependency upgrades in `docs/dependencies.md`.

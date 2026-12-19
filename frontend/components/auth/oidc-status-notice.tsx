@@ -3,15 +3,17 @@ import {
   AlertDescription,
   AlertTitle,
 } from "@/components/ui/alert";
+import type { OidcProvider } from "@/lib/auth-api";
 import {
   oidcStatusNoticeCopy,
   type OidcPage,
   type OidcStatus,
-} from "@/lib/google-oidc";
+} from "@/lib/oidc";
 
 type OidcStatusNoticeProps = {
   page: OidcPage;
   status?: OidcStatus;
+  provider: OidcProvider;
   className?: string;
 };
 
@@ -19,9 +21,10 @@ type OidcStatusNoticeProps = {
 export function OidcStatusNotice({
   page,
   status,
+  provider,
   className,
 }: OidcStatusNoticeProps) {
-  const copy = oidcStatusNoticeCopy(page, status);
+  const copy = oidcStatusNoticeCopy(page, status, provider);
   if (!copy) {
     return null;
   }

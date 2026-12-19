@@ -54,7 +54,7 @@ class IdentitySchemaMigrationIT {
 				WHERE success = true
 				ORDER BY installed_rank
 				""")).contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17",
-						"18", "19", "20", "21", "22", "23", "24", "25", "26", "27");
+						"18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28");
 	}
 
 	@Test
@@ -791,6 +791,9 @@ class IdentitySchemaMigrationIT {
 			assertThatThrownBy(() -> insertLinkRequest(connection, userId, "other", "e".repeat(64)))
 					.isInstanceOf(SQLException.class)
 					.hasMessageContaining("oidc_link_requests_provider_check");
+			insertLinkRequest(connection, userId, "google", "1".repeat(64));
+			insertLinkRequest(connection, userId, "linkedin", "2".repeat(64));
+			assertThat(countLinkRequests(connection, userId)).isEqualTo(2);
 			assertThatThrownBy(() -> insertLinkRequest(connection, userId, "google", "short"))
 					.isInstanceOf(SQLException.class)
 					.hasMessageContaining("oidc_link_requests_token_hash_check");

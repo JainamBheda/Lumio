@@ -41,6 +41,9 @@ lumio:
       client-secret: ${LUMIO_GOOGLE_CLIENT_SECRET}
       redirect-uri: ${LUMIO_GOOGLE_REDIRECT_URI}
       link-token-minutes: ${LUMIO_GOOGLE_LINK_TOKEN_MINUTES:10}
+    linkedin:
+      # Required once the LinkedIn credentials are set; startup fails without it.
+      redirect-uri: ${LUMIO_LINKEDIN_REDIRECT_URI:}
     rate-limit:
       enabled: true
   resume:

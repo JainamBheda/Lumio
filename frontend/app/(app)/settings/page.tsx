@@ -11,8 +11,8 @@ import { GmailConnectionCard } from "@/components/app/gmail-connection-card";
 import { GmailNoticeFromSearchParams } from "@/components/app/gmail-notice-from-search-params";
 import { PlanCard } from "@/components/app/plan-card";
 import { ReminderSettings } from "@/components/app/reminder-settings";
-import { GoogleLinkCard } from "@/components/auth/google-link-card";
 import { OidcStatusFromSearchParams } from "@/components/auth/oidc-status-from-search-params";
+import { ProviderLinkCard } from "@/components/auth/provider-link-card";
 import { PageHeader } from "@/components/common/page-header";
 
 export const metadata: Metadata = {
@@ -20,7 +20,11 @@ export const metadata: Metadata = {
 };
 
 type SettingsPageProps = {
-  searchParams: Promise<{ oidc?: string | string[]; gmail?: string | string[] }>;
+  searchParams: Promise<{
+    oidc?: string | string[];
+    provider?: string | string[];
+    gmail?: string | string[];
+  }>;
 };
 
 export default function SettingsPage({ searchParams }: SettingsPageProps) {
@@ -52,7 +56,8 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
       <PlanCard />
       <EmailStyleSettings />
       <GmailConnectionCard />
-      <GoogleLinkCard />
+      <ProviderLinkCard provider="google" />
+      <ProviderLinkCard provider="linkedin" />
       <ReminderSettings />
       <AccountData />
     </div>
