@@ -54,6 +54,7 @@ public class SecurityConfig {
 
 	/** The only path that takes a state-changing request without a CSRF token. */
 	static final String ONE_CLICK_OPT_OUT = "/api/v1/opt-out/one-click";
+	static final String ONE_CLICK_STOP_ALERTS = "/api/v1/job-alerts/one-click";
 
 	/** Signed in by the extension key, never by the session. */
 	static final String EXTENSION_PATH = "/api/v1/extension/**";
@@ -170,8 +171,9 @@ public class SecurityConfig {
 				.addFilterAfter(new SessionRevocationFilter(sessions), SecurityContextHolderFilter.class)
 				.addFilterBefore(new OidcAvailabilityFilter(google, linkedIn, authProperties),
 						OAuth2AuthorizationRequestRedirectFilter.class)
-				// RFC 8058 one-click opt-out: mail providers POST without cookies or a token; the signed link is the proof.
-				.csrf(csrf -> csrf.csrfTokenRepository(csrfTokenRepository).ignoringRequestMatchers(ONE_CLICK_OPT_OUT))
+				// RFC 8058 one-click unsubscribe: mail providers POST without cookies or a token; the link is the proof.
+				.csrf(csrf -> csrf.csrfTokenRepository(csrfTokenRepository)
+						.ignoringRequestMatchers(ONE_CLICK_OPT_OUT, ONE_CLICK_STOP_ALERTS))
 				.cors(cors -> cors.configurationSource(corsConfigurationSource))
 				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
 				.securityContext(context -> context.securityContextRepository(securityContextRepository))
@@ -189,6 +191,8 @@ public class SecurityConfig {
 						.requestMatchers("/error").permitAll()
 						// Recipients of outreach email opt out without an account (signed link or emailed link).
 						.requestMatchers("/api/v1/opt-out", "/api/v1/opt-out/request", ONE_CLICK_OPT_OUT).permitAll()
+						// Candidates stop job alerts from the email, signed in or not.
+						.requestMatchers(ONE_CLICK_STOP_ALERTS).permitAll()
 						// Google returns here after Gmail consent; the state kept in the session proves the request.
 						.requestMatchers(HttpMethod.GET, "/api/v1/gmail/callback").permitAll()
 						// Role check in the chain, before any controller runs, for every admin path (unknown ones too).

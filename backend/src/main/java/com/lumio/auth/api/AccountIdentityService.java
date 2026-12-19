@@ -1,5 +1,6 @@
 package com.lumio.auth.api;
 
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -14,6 +15,11 @@ public class AccountIdentityService {
 	private final UserAccountRepository users;
 
 	public AccountIdentityService(UserAccountRepository users) { this.users = users; }
+
+	/** The address an account signs in with; empty once the account is gone. */
+	public Optional<String> email(UUID userId) {
+		return users.findById(userId).map(user -> user.email());
+	}
 
 	public UUID requireUserId(String authenticatedEmail) {
 		if (authenticatedEmail == null) {

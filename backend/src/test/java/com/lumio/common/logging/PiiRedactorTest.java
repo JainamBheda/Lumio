@@ -72,6 +72,12 @@ class PiiRedactorTest {
 	}
 
 	@Test
+	void redactsLinksThatStopJobAlerts() {
+		assertThat(PiiRedactor.redact("POST /one-click?t=ja1." + "aB3_-c".repeat(7) + "Z 200"))
+				.isEqualTo("POST /one-click?t=[REDACTED] 200");
+	}
+
+	@Test
 	void redactsOptOutTokens() {
 		String token = "o1." + "A".repeat(43) + "." + "b_-".repeat(14) + "c";
 		String redacted = PiiRedactor.redact("GET /opt-out?t=" + token + " 200");

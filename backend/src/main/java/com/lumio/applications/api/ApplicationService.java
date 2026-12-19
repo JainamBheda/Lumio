@@ -22,6 +22,8 @@ public class ApplicationService {
 	@Transactional public void recordFormSubmitted(UUID owner,UUID jobId){recordApplied(owner,jobId,"Added when you said you submitted the application form.","Moved when you said you submitted the application form.");}
 	/** Where a job is in the candidate's tracker; empty when it isn't there. */
 	@Transactional(readOnly=true) public java.util.Optional<String> stage(UUID owner,UUID jobId){return applications.findByUserIdAndJobId(owner,jobId).map(a->a.stage().name());}
+	/** Listings the candidate tracks, at any stage. */
+	@Transactional(readOnly=true) public List<UUID> trackedJobs(UUID owner){return applications.findByUserIdOrderByUpdatedAtDesc(owner).stream().map(ApplicationEntity::jobId).toList();}
 	private void recordApplied(UUID owner,UUID jobId,String added,String moved){
 		var existing=applications.findByUserIdAndJobId(owner,jobId);
 		if(existing.isEmpty()){

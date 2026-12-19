@@ -25,4 +25,10 @@ class JobSourceTypeTest {
 	void noIntervalIsShorterThanTheHourEverySourceMustKeep() {
 		for (JobSourceType type : JobSourceType.values()) assertThat(type.defaultIntervalSeconds()).isGreaterThanOrEqualTo(3600);
 	}
+
+	@ParameterizedTest
+	@EnumSource(JobSourceType.class)
+	void everyFeedAndOnlyAFeedIsCredited(JobSourceType type) {
+		assertThat(type.credit() != null).isEqualTo(type.feed());
+	}
 }

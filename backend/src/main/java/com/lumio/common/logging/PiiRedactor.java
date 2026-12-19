@@ -42,6 +42,10 @@ public final class PiiRedactor {
 	private static final Pattern OPT_OUT_TOKEN = Pattern.compile(
 			"(?<![A-Za-z0-9_-])o1\\.[A-Za-z0-9_-]{43}\\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])");
 
+	/** Links that stop a candidate's job alerts ({@code ja1.<random>}): anyone holding one can turn the alerts off. */
+	private static final Pattern STOP_ALERTS_TOKEN = Pattern.compile(
+			"(?<![A-Za-z0-9_-])ja1\\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])");
+
 	/**
 	 * Google OAuth credentials for the Gmail connection: access tokens ({@code ya29.}), refresh tokens ({@code 1//}) and
 	 * authorization codes ({@code 4/}), and Lumio's sealed copies of them ({@code gt1.<key id>.<sealed>}).
@@ -96,6 +100,7 @@ public final class PiiRedactor {
 		result = RESUME_ASSIGNMENT.matcher(result).replaceAll("$1$2" + REDACTED);
 		result = JWT.matcher(result).replaceAll(REDACTED);
 		result = OPT_OUT_TOKEN.matcher(result).replaceAll(REDACTED);
+		result = STOP_ALERTS_TOKEN.matcher(result).replaceAll(REDACTED);
 		result = GOOGLE_OAUTH.matcher(result).replaceAll(REDACTED);
 		result = EXTENSION_KEY.matcher(result).replaceAll(REDACTED);
 		result = LINKEDIN_OAUTH.matcher(result).replaceAll(REDACTED);

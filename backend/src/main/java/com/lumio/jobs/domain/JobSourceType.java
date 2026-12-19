@@ -15,6 +15,17 @@ public enum JobSourceType {
 		return this == JOBICY || this == REMOTE_OK || this == ADZUNA || this == JOOBLE;
 	}
 
+	/** How a feed asks to be credited, beside a link to the listing on its site; null for an employer's own board. */
+	public String credit() {
+		return switch (this) {
+			case JOBICY -> "via Jobicy";
+			case REMOTE_OK -> "via Remote OK";
+			case ADZUNA -> "Jobs by Adzuna";
+			case JOOBLE -> "via Jooble";
+			default -> null;
+		};
+	}
+
 	/** Applicant tracking systems whose boards the Common Crawl search can find. */
 	public boolean discoverable() {
 		return switch (this) {

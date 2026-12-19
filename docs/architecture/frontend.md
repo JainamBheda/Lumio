@@ -24,6 +24,7 @@ email/password identity forms, candidate onboarding, private resume management, 
 | `/reset-password` | Choose a new password from an email link |
 | `/admin` | Operators only: job supply, sources, moderation, the contact finder with its step trace and hit rates |
 | `/opt-out` | Public, no account: someone who received email through Lumio stops it and can delete what Lumio holds. Takes `?t=` from the email's link, or emails a link to the address. Not indexed, no referrer |
+| `/job-alerts/stop` | Public page the stop link in every job alert opens (`?t=` token); stops only when the button is pressed |
 
 The signed-out account pages share `components/auth/auth-shell.tsx`: a card on
 phones, and from 768px wide a brand panel on the left with the form on the right.
