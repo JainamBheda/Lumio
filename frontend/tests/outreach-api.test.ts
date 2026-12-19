@@ -5,11 +5,13 @@ import { clearCsrfTokenCache } from "../lib/auth-api.ts";
 import {
   applyDelta, appliedJobs, attachCv, batchSummary, cancelSend, closeDraft, confidenceText, cvProblem, cvSummary, draftedEmail, emailOffer,
   failureText, filterCounts, filterFromParam, followUpDue, followUpsFirst, fullText, getDraftedJobs, getSendQueue, getStyles, inFilter, listDrafts, livePreview, mailtoLink, markBounced, markDraftSent,
-  markReplied, mergeDrafts, openDraftStream, outreachHref, progressText, queueDrafts, queueText, removeDraft, resumeSending, retryDraft, rewriteDraft,
+  markReplied, mergeDrafts, openDraftStream, outreachHref, prepareDrafts, progressText, queueDrafts, queueText, removeDraft, resumeSending, retryDraft, rewriteDraft,
   rewriteLabel, saveDraftText, saveStyle, sendable, sendDrafts, sendSummary, SEND_SKIP_TEXT, setRecipient, SKIP_TEXT, SOURCE_TEXT,
   statusLabel, STYLE_COPY, STYLE_ORDER, upsertDraft, wordCount, writeFollowUp,
   type DraftedJob, type OutreachDraft, type SendQueue,
 } from "../lib/outreach-api.ts";
+import { beingWritten, createDraftStore, queuedDraft } from "../lib/outreach-store.ts";
+import { groupProgress, groupText, nextTip, typedCount, TYPING_MS, WRITING_TIPS, writingSteps } from "../lib/writing-progress.ts";
 
 function draft(overrides: Partial<OutreachDraft> = {}): OutreachDraft {
   return {
@@ -219,6 +221,144 @@ test("a loaded list keeps an email that changed over the live stream while it wa
   assert.equal(merged[0].status, "READY");
   assert.equal(merged[1].content, "New text");
   assert.deepEqual(mergeDrafts([], [stale]), [stale]);
+});
+
+const inProgress = (id: string, overrides: Partial<OutreachDraft> = {}) =>
+  draft({ id, status: "FINDING_CONTACT", group: "IN_PROGRESS", content: "", updatedAt: "2026-12-07T10:00:00Z", ...overrides });
+
+test("an email queued on Apply Jobs is on Outreach at once and gives way to the server's copy", () => {
+  const store = createDraftStore();
+  let changes = 0;
+  const stop = store.subscribe(() => { changes += 1; });
+  const queued = queuedDraft("d9", { id: "j9", title: "Data Analyst", company: "Acme Retail" }, "FOUR_LINES");
+  assert.equal(queued.style, "FOUR_LINES");
+
+  store.queued([queued]);
+  assert.equal(store.getSnapshot().loaded, false);
+  assert.equal(store.getSnapshot().drafts[0].jobTitle, "Data Analyst");
+  assert.equal(beingWritten(store.getSnapshot().drafts[0]), true);
+  assert.equal(statusLabel(queued).text, statusLabel({ status: "QUEUED" }).text);
+
+  // Whatever the browser's clock says, the server's copy is newer.
+  store.load([inProgress("d9", { jobTitle: "Senior Data Analyst" }), draft({ id: "old" })]);
+  assert.equal(store.getSnapshot().loaded, true);
+  assert.deepEqual(store.getSnapshot().drafts.map((d) => d.id), ["d9", "old"]);
+  assert.equal(store.getSnapshot().drafts[0].jobTitle, "Senior Data Analyst");
+  assert.equal(changes, 2);
+
+  stop();
+  store.reset();
+  assert.deepEqual(store.getSnapshot().drafts, []);
+  assert.equal(store.getSnapshot().loaded, false);
+  assert.equal(changes, 2);
+});
+
+test("only an email finished or rewritten while the candidate looks on is shown arriving, once", () => {
+  const store = createDraftStore();
+  store.load([inProgress("a"), draft({ id: "b", updatedAt: "2026-12-07T10:00:00Z" })]);
+  assert.deepEqual(store.getSnapshot().arrived, {});
+
+  store.put(draft({ id: "a", updatedAt: "2026-12-07T10:00:05Z" }));
+  assert.deepEqual(store.getSnapshot().arrived, { a: "2026-12-07T10:00:05Z" });
+  store.shown("a");
+  assert.deepEqual(store.getSnapshot().arrived, {});
+
+  // Saving an edit is not an arrival; a rewrite is, whichever of the stream and the response comes first.
+  store.put(draft({ id: "b", content: "Edited", updatedAt: "2026-12-07T10:00:06Z" }));
+  assert.deepEqual(store.getSnapshot().arrived, {});
+  const finished = store.rewriting("b");
+  store.put(draft({ id: "b", content: "Rewritten", updatedAt: "2026-12-07T10:00:07Z" }));
+  store.put(draft({ id: "b", content: "Rewritten", updatedAt: "2026-12-07T10:00:07Z" }));
+  finished();
+  assert.deepEqual(store.getSnapshot().arrived, { b: "2026-12-07T10:00:07Z" });
+  store.shown("b");
+  store.put(draft({ id: "b", content: "Edited again", updatedAt: "2026-12-07T10:00:08Z" }));
+  assert.deepEqual(store.getSnapshot().arrived, {});
+
+  // An email that failed has no text to show.
+  store.load([inProgress("c")]);
+  store.put(draft({ id: "c", status: "FAILED", group: "NEEDS_YOU", content: "", updatedAt: "2026-12-07T10:00:09Z" }));
+  assert.deepEqual(store.getSnapshot().arrived, {});
+});
+
+test("a group of emails is followed until it is finished, and the next group counts from zero", () => {
+  const store = createDraftStore();
+  const progress = () => groupProgress(store.getSnapshot().drafts, store.getSnapshot().watched);
+  store.load([draft({ id: "old" }), inProgress("a"), inProgress("b", { status: "QUEUED" }), inProgress("c", { status: "QUEUED" })]);
+  assert.deepEqual(progress(), { total: 3, done: 0, needYou: 0, percent: 0, current: "Backend Engineer at Northwind Labs" });
+  assert.equal(groupText(progress()!), "Writing your emails: 0 of 3 done");
+  store.unwatch();
+  assert.equal(progress()?.total, 3);
+
+  store.put(draft({ id: "a", updatedAt: "2026-12-07T10:00:05Z" }));
+  store.put(draft({ id: "b", status: "NEEDS_USER", group: "NEEDS_YOU", updatedAt: "2026-12-07T10:00:06Z" }));
+  assert.equal(groupText(progress()!), "Writing your emails: 2 of 3 done");
+  assert.equal(progress()?.percent, 67);
+  store.put(draft({ id: "c", updatedAt: "2026-12-07T10:00:07Z" }));
+  assert.equal(groupText(progress()!), "3 emails finished: 2 ready, 1 needs you");
+  assert.equal(groupText({ ...progress()!, needYou: 0 }), "All 3 emails are ready to read");
+
+  // One more email on its own is not a group; waiting to be sent is not being written.
+  store.put(inProgress("d", { updatedAt: "2026-12-07T10:01:00Z" }));
+  assert.equal(progress(), null);
+  store.put(draft({ id: "d", updatedAt: "2026-12-07T10:01:05Z" }));
+  store.put(draft({ id: "a", status: "SENDING", group: "IN_PROGRESS", updatedAt: "2026-12-07T10:02:00Z" }));
+  assert.deepEqual(store.getSnapshot().watched, ["d"]);
+  store.unwatch();
+  assert.deepEqual(store.getSnapshot().watched, []);
+});
+
+test("the steps shown are the ones really done, whichever comes first", () => {
+  const states = (overrides: Partial<OutreachDraft>, live?: string) =>
+    writingSteps({ status: "QUEUED", company: "Acme", content: "", ...overrides }, live).map((step) => step.state);
+
+  assert.deepEqual(states({}), ["waiting", "waiting"]);
+  assert.deepEqual(states({ status: "FINDING_CONTACT" }), ["waiting", "active"]);
+  assert.deepEqual(states({ status: "FINDING_CONTACT", content: "Hello" }), ["done", "active"]);
+  assert.deepEqual(states({ status: "DRAFTING" }), ["active", "done"]);
+  assert.deepEqual(states({ status: "DRAFTING" }, "Subject: Hi"), ["active", "done"]);
+  assert.match(writingSteps({ status: "FINDING_CONTACT", company: "Acme", content: "" })[1].label, /at Acme$/);
+});
+
+test("typing always moves on, never passes the end and never takes longer than its limit", () => {
+  for (const total of [1, 40, 900, 8000]) {
+    let shown = 0;
+    let elapsed = 0;
+    while (shown < total) {
+      const next = typedCount(shown, total, 16);
+      assert.ok(next > shown && next <= total);
+      shown = next;
+      elapsed += 16;
+    }
+    assert.ok(elapsed <= TYPING_MS + 16, `${total} characters took ${elapsed} ms`);
+  }
+  assert.equal(typedCount(50, 20, 16), 20);
+  assert.equal(typedCount(0, 100, -5), 1);
+  const seen = new Set<number>();
+  for (let tip = 0; !seen.has(tip); tip = nextTip(tip)) seen.add(tip);
+  assert.equal(seen.size, WRITING_TIPS.length);
+});
+
+test("preparing addresses sends the listings with the CSRF token and expects no answer", async () => {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    calls.push({ url: String(url), init });
+    if (String(url).endsWith("/auth/csrf")) return Response.json({ token: "csrf-1", headerName: "X-CSRF-TOKEN", parameterName: "_csrf" });
+    return new Response(null, { status: 202 });
+  }) as typeof fetch;
+  try {
+    clearCsrfTokenCache();
+    assert.equal(await prepareDrafts(["j1", "j2"]), undefined);
+  } finally {
+    globalThis.fetch = original;
+    clearCsrfTokenCache();
+  }
+  const sent = calls.at(-1)!;
+  assert.match(sent.url, /\/api\/v1\/outreach\/prepare$/);
+  assert.equal(sent.init?.method, "POST");
+  assert.equal(new Headers(sent.init?.headers).get("X-CSRF-TOKEN"), "csrf-1");
+  assert.deepEqual(JSON.parse(String(sent.init?.body)), { jobIds: ["j1", "j2"] });
 });
 
 test("streamed text builds up per draft and starts again on a reset", () => {

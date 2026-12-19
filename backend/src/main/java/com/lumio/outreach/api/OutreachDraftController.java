@@ -81,6 +81,13 @@ public final class OutreachDraftController {
 		return emails.draftedJobs(email(user));
 	}
 
+	/** Starts looking for published hiring addresses while the candidate chooses a style. Holds no credit, drafts nothing. */
+	@PostMapping("/prepare")
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	public void prepare(@AuthenticationPrincipal UserDetails user, @Valid @RequestBody OutreachRequests.PrepareRequest request) {
+		batches.prepare(email(user), request.jobIds());
+	}
+
 	/** Queues styled emails for several listings; one credit is held for each draft queued. */
 	@PostMapping("/batches")
 	@ResponseStatus(HttpStatus.ACCEPTED)

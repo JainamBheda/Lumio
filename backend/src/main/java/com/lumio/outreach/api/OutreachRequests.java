@@ -24,6 +24,9 @@ public final class OutreachRequests {
 	public record BatchRequest(@NotEmpty @Size(max = 50) List<@NotNull UUID> jobIds, @NotBlank @Size(max = 32) String style,
 			boolean useAi, boolean consent) { }
 
+	/** Listings the candidate is choosing an email style for. */
+	public record PrepareRequest(@NotEmpty @Size(max = 50) List<@NotNull UUID> jobIds) { }
+
 	/** An address the candidate found themselves. */
 	public record RecipientRequest(@NotBlank @Size(max = 254) String email, @Size(max = 160) String name) { }
 

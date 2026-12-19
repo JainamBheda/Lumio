@@ -67,10 +67,14 @@ success states, and the topbar offers logout for an authenticated session.
 - `useAdminAccess` reads `sharedSession()` from `lib/auth-api.ts`: components that mount together share one
   `/auth/me` request. Nothing is kept once it settles, so a later sign-in never sees an earlier account's answer.
 - The sign-in and sign-up forms fetch the CSRF token and prefetch their destination while the form is filled in.
-  A successful sign-in or sign-up calls `creditStore.reset()`, since another account may have used the tab.
+  A successful sign-in or sign-up calls `creditStore.reset()` and `draftStore.reset()`, since another account may have
+  used the tab.
   Sign-up goes straight to `/onboarding`.
 - The dashboard loads its sections independently and shows each as soon as it arrives. Its best matches are the
   first five of the precomputed Apply Jobs list (`lib/dashboard.ts`).
+- Outreach keeps its emails in `lib/outreach-store.ts`, shared with Apply Jobs, which adds the ones it just queued so
+  the page opens on them. The list is the page's first request. Opening the style picker starts the address search
+  (`prepareDrafts`) for listings without a known address.
 
 ## Design system
 

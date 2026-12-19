@@ -28,6 +28,7 @@ import com.lumio.common.privacy.EmailHash;
 import com.lumio.common.tasks.TaskQueue;
 import com.lumio.contacts.api.AddressCheckService;
 import com.lumio.contacts.api.ContactDiscoveryService;
+import com.lumio.contacts.api.ContactPrefetchService;
 import com.lumio.credits.api.CreditService;
 import com.lumio.jobs.api.JobCatalogService;
 import com.lumio.outreach.domain.DraftStatus;
@@ -55,6 +56,7 @@ public class DraftBatchService {
 	private final CreditService credits;
 	private final TaskQueue tasks;
 	private final ContactDiscoveryService discovery;
+	private final ContactPrefetchService prefetch;
 	private final AddressCheckService addresses;
 	private final OutreachFactsReader factsReader;
 	private final StyledDraftWriter writer;
@@ -69,8 +71,8 @@ public class DraftBatchService {
 	private final Duration stuck;
 
 	public DraftBatchService(DraftStore store, AccountIdentityService identity, JobCatalogService jobs, CreditService credits,
-			TaskQueue tasks, ContactDiscoveryService discovery, AddressCheckService addresses, OutreachFactsReader factsReader,
-			StyledDraftWriter writer, MatchProfileService profiles, DraftViews views, OutreachStream stream,
+			TaskQueue tasks, ContactDiscoveryService discovery, ContactPrefetchService prefetch, AddressCheckService addresses,
+			OutreachFactsReader factsReader, StyledDraftWriter writer, MatchProfileService profiles, DraftViews views, OutreachStream stream,
 			ProductEvents events, PlatformTransactionManager transactionManager, Clock clock,
 			@Value("${lumio.outreach.batch-max:20}") int batchMax,
 			@Value("${lumio.outreach.hold-minutes:120}") int holdMinutes,
@@ -81,6 +83,7 @@ public class DraftBatchService {
 		this.credits = credits;
 		this.tasks = tasks;
 		this.discovery = discovery;
+		this.prefetch = prefetch;
 		this.addresses = addresses;
 		this.factsReader = factsReader;
 		this.writer = writer;
@@ -150,6 +153,15 @@ public class DraftBatchService {
 		}
 		log.info("Outreach batch queued (batchId={}, queued={}, skipped={})", batchId, queued.size(), skipped.size());
 		return new OutreachResponses.Batch(batchId, queued, skipped);
+	}
+
+	/**
+	 * Starts the address search for listings the candidate is about to draft for. Reading an employer's site is the
+	 * slowest part of a draft, and choosing a style takes a few seconds. The draft runs its own search either way; it
+	 * then finds the site already read.
+	 */
+	public void prepare(String email, List<UUID> jobIds) {
+		prefetch.prepare(identity.requireUserId(email), jobIds.stream().distinct().limit(batchMax).toList());
 	}
 
 	/** The skip for a listing that already has a styled email, naming that email so the candidate can open it. */
