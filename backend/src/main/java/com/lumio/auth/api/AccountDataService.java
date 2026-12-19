@@ -37,6 +37,8 @@ public class AccountDataService {
 		SECTIONS.put("applicationAnswers", "SELECT phone, linkedin_url, github_url, portfolio_url, notice_period, expected_pay, "
 				+ "current_pay, work_countries, willing_to_relocate, created_at, updated_at FROM application_answers WHERE user_id=?");
 		SECTIONS.put("savedAnswers", "SELECT question, answer, created_at, updated_at FROM saved_answers WHERE user_id=?");
+		// When the browser extension was connected; its key is kept only as a hash and never exported.
+		SECTIONS.put("browserExtension", "SELECT created_at, last_used_at FROM extension_keys WHERE user_id=?");
 		SECTIONS.put("resume", "SELECT original_filename, mime_type, file_size, extraction_status, extracted_text, created_at, updated_at FROM resumes WHERE user_id=?");
 		SECTIONS.put("resumeReviews", "SELECT extraction_status, review_status, extracted_data, review_data, confirmed_data, confirmed_at FROM resume_extractions WHERE owner_id=?");
 		SECTIONS.put("savedJobs", "SELECT s.job_id, j.title, j.source_url, s.created_at FROM saved_jobs s JOIN jobs j ON j.id=s.job_id WHERE s.user_id=?");

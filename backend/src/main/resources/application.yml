@@ -247,6 +247,12 @@ lumio:
     token-encryption-key: ${LUMIO_TOKEN_ENCRYPTION_KEY:}
     # Keys used before, comma-separated, kept until every stored token has been sealed again with the current one.
     old-token-encryption-keys: ${LUMIO_TOKEN_ENCRYPTION_OLD_KEYS:}
+  extension:
+    # The browser extension in extension/ that fills application forms with the candidate's answers when they click it.
+    # Off hides it in Settings and refuses its keys. The store address is shown once the extension is published
+    # (https://chromewebstore.google.com/...).
+    enabled: ${LUMIO_EXTENSION_ENABLED:false}
+    store-url: ${LUMIO_EXTENSION_STORE_URL:}
   # This backend's public address, for links that must reach it directly (the one-click opt-out in email headers).
   public-api-url: ${LUMIO_PUBLIC_API_URL:http://localhost:8080}
   tasks:

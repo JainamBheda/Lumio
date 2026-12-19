@@ -15,6 +15,7 @@ Each module is a package under `com.lumio`. Product behavior stays in its owning
 | outreach | Styled application emails drafted in batches in the background (published contact, grounded template or AI text, credit spent when ready, live progress over server-sent events), plus editable drafts written on request. Sends only the emails the candidate clicks Send for, through their Gmail, one at a time with limits (`EmailSendService`, `GMAIL_SEND` tasks); see [job-outreach.md](../job-outreach.md#drafting-phase-4) |
 | gmail | Connecting a candidate's Gmail with the send-only permission (OAuth with PKCE, sealed tokens, revocation on disconnect and account deletion) and sending one prepared message through the Gmail API. See [gmail-sending.md](../gmail-sending.md) |
 | applications | Candidate-owned stages and history |
+| autofill | The browser extension's API: the candidate's own answers for the form they have open, their CV file, keeping an answer they ticked and recording an application they say they sent. It stores nothing itself; keys live in `auth`. See [autofill.md](../autofill.md) |
 | reminders | Candidate-owned in-app follow-up reminders |
 | feedback | Candidate match ratings and feedback provenance |
 | metrics | Candidate-private product-use totals |

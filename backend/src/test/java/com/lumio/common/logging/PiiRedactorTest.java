@@ -67,6 +67,11 @@ class PiiRedactorTest {
 	}
 
 	@Test
+	void redactsExtensionKeys() {
+		assertThat(PiiRedactor.redact("refused plx_" + "Ab3_-".repeat(8) + "xyz today")).isEqualTo("refused [REDACTED] today");
+	}
+
+	@Test
 	void redactsOptOutTokens() {
 		String token = "o1." + "A".repeat(43) + "." + "b_-".repeat(14) + "c";
 		String redacted = PiiRedactor.redact("GET /opt-out?t=" + token + " 200");

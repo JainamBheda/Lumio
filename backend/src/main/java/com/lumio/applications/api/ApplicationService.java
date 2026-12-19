@@ -17,17 +17,22 @@ public class ApplicationService {
 		events.save(new ApplicationEventEntity(UUID.randomUUID(),entity.id(),null,stage.name(),"Application created.")); analytics.record(owner,com.lumio.common.analytics.ProductEvents.Name.APPLICATION_CREATED); return response(entity);
 	}
 	/** The candidate sent an application email: the job is tracked as applied. One already applied to, or further on, is left as it is. */
-	@Transactional public void recordEmailSent(UUID owner,UUID jobId){
+	@Transactional public void recordEmailSent(UUID owner,UUID jobId){recordApplied(owner,jobId,"Added when you sent your application email.","Moved when you sent your application email.");}
+	/** The candidate said they submitted the employer's form. The same rule: a later stage is never moved back. */
+	@Transactional public void recordFormSubmitted(UUID owner,UUID jobId){recordApplied(owner,jobId,"Added when you said you submitted the application form.","Moved when you said you submitted the application form.");}
+	/** Where a job is in the candidate's tracker; empty when it isn't there. */
+	@Transactional(readOnly=true) public java.util.Optional<String> stage(UUID owner,UUID jobId){return applications.findByUserIdAndJobId(owner,jobId).map(a->a.stage().name());}
+	private void recordApplied(UUID owner,UUID jobId,String added,String moved){
 		var existing=applications.findByUserIdAndJobId(owner,jobId);
 		if(existing.isEmpty()){
 			var entity=new ApplicationEntity(UUID.randomUUID(),owner,jobId,ApplicationStage.APPLIED,null);applications.save(entity);
-			events.save(new ApplicationEventEntity(UUID.randomUUID(),entity.id(),null,ApplicationStage.APPLIED.name(),"Added when you sent your application email."));
+			events.save(new ApplicationEventEntity(UUID.randomUUID(),entity.id(),null,ApplicationStage.APPLIED.name(),added));
 			analytics.record(owner,com.lumio.common.analytics.ProductEvents.Name.APPLICATION_CREATED);return;
 		}
 		var entity=existing.get();var before=entity.stage();
 		if(before!=ApplicationStage.SAVED&&before!=ApplicationStage.PREPARING)return;
 		entity.change(ApplicationStage.APPLIED,null);
-		events.save(new ApplicationEventEntity(UUID.randomUUID(),entity.id(),before.name(),ApplicationStage.APPLIED.name(),"Moved when you sent your application email."));
+		events.save(new ApplicationEventEntity(UUID.randomUUID(),entity.id(),before.name(),ApplicationStage.APPLIED.name(),moved));
 	}
 	@Transactional(readOnly=true) public List<ApplicationResponses.Application> list(String email){UUID owner=identity.requireUserId(email);return applications.findByUserIdOrderByUpdatedAtDesc(owner).stream().map(this::response).toList();}
 	@Transactional public ApplicationResponses.Application update(String email,UUID id,ApplicationRequests.UpdateRequest request){

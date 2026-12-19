@@ -68,6 +68,7 @@ Start PostgreSQL and Mailpit, the API, and the frontend, then:
 ```bash
 cd frontend
 npx playwright install chromium
+npx playwright test e2e/extension.spec.ts   # the browser extension alone; needs no stack
 npm run e2e          # E2E_BASE_URL and E2E_MAILPIT_URL override the defaults
 ```
 

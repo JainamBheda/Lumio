@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8" /><title>Backend Engineer @ Acme</title></head>
+  <!-- The structure of an Ashby form (jobs.ashbyhq.com): no form element, hashed class names, and its own CV reader above. -->
+  <body>
+    <div id="form">
+      <div class="ashby-application-form-autofill-pane"><input id="site-autofill" type="file" tabindex="-1" style="position:absolute;width:1px;height:1px" /><button>Upload file</button></div>
+      <div class="_jobPostingForm_1 ashby-application-form-container">
+        <div class="_fieldEntry_1 ashby-application-form-field-entry"><label class="_required_1 ashby-application-form-question-title" for="_systemfield_name">Name</label><div><input placeholder="Type here..." name="_systemfield_name" required id="_systemfield_name" type="text" /></div></div>
+        <div class="_fieldEntry_1 ashby-application-form-field-entry"><label class="_required_1 ashby-application-form-question-title" for="_systemfield_email">Email</label><div><input placeholder="hello@example.com..." name="_systemfield_email" required id="_systemfield_email" type="email" /></div></div>
+        <div class="_fieldEntry_1 ashby-application-form-field-entry"><label class="ashby-application-form-question-title" for="phone">Phone Number</label><div><input name="phone" id="phone" type="tel" /></div></div>
+        <div class="_fieldEntry_1 ashby-application-form-field-entry"><label class="_required_1 ashby-application-form-question-title" for="_systemfield_resume">Resume</label><div role="presentation"><input type="file" tabindex="-1" id="_systemfield_resume" required style="position:absolute;width:1px;height:1px" /><button>Upload File</button></div></div>
+        <div class="_fieldEntry_1 ashby-application-form-field-entry"><label class="_required_1 ashby-application-form-question-title" for="_systemfield_location">Location</label><div><input placeholder="Start typing..." role="combobox" aria-autocomplete="list" aria-expanded="false" id="_systemfield_location" type="text" /></div></div>
+        <div class="_fieldEntry_1 ashby-application-form-field-entry"><label class="_required_1 ashby-application-form-question-title" for="relocate">Are you willing to relocate to Bengaluru?</label><div class="_container_1 _yesno_1"><button class="_option_1">Yes</button><button class="_option_1">No</button><input type="checkbox" tabindex="-1" name="relocate" style="opacity:0" /></div></div>
+        <div class="_fieldEntry_1 ashby-application-form-field-entry"><label class="_required_1 ashby-application-form-question-title" for="sponsor">Do you need visa sponsorship to work in India?</label><div class="_container_1 _yesno_1"><button class="_option_1">Yes</button><button class="_option_1">No</button><input type="checkbox" tabindex="-1" name="sponsor" style="opacity:0" /></div></div>
+        <div class="_fieldEntry_1 ashby-application-form-field-entry"><label class="ashby-application-form-question-title" for="veteran">Are you a veteran?</label><div class="_container_1 _yesno_1"><button class="_option_1">Yes</button><button class="_option_1">No</button><input type="checkbox" tabindex="-1" name="veteran" style="opacity:0" /></div></div>
+        <button class="ashby-application-form-submit-button" id="send"><span>Submit Application</span></button>
+      </div>
+    </div>
+    <script>
+      window.submits = 0;
+      window.changes = {};
+      document.getElementById("send").addEventListener("click", () => { window.submits++; });
+      for (const input of document.querySelectorAll("#_systemfield_name, #_systemfield_email, #phone")) {
+        input.addEventListener("input", () => { window.changes[input.id] = input.value; });
+      }
+      for (const pair of document.querySelectorAll("._yesno_1")) {
+        pair.addEventListener("click", (event) => {
+          const button = event.target.closest("button");
+          if (!button) return;
+          pair.querySelectorAll("button").forEach((other) => other.classList.toggle("_active_1", other === button));
+          window.changes[pair.querySelector("input").name] = button.textContent;
+        });
+      }
+      const place = document.getElementById("_systemfield_location");
+      // The list is drawn at the end of the page, not beside the box.
+      place.addEventListener("input", () => setTimeout(() => {
+        document.getElementById("places")?.remove();
+        if (!place.value) return;
+        const list = document.createElement("div");
+        list.id = "places";
+        list.setAttribute("role", "listbox");
+        const option = document.createElement("div");
+        option.setAttribute("role", "option");
+        option.textContent = "Pune, Maharashtra, India";
+        option.addEventListener("click", () => {
+          place.value = option.textContent;
+          window.changes[place.id] = place.value;
+          list.remove();
+        });
+        list.append(option);
+        document.body.append(list);
+        place.setAttribute("aria-controls", "places");
+      }, 300));
+    </script>
+  </body>
+</html>

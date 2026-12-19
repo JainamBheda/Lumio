@@ -10,6 +10,8 @@ import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -24,6 +26,7 @@ import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequest
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
@@ -34,6 +37,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import com.lumio.auth.api.AuthProperties;
 import com.lumio.auth.api.AuthSessionService;
+import com.lumio.auth.api.ExtensionKeyService;
 import com.lumio.auth.api.GoogleOidcProperties;
 import com.lumio.common.security.AdminAuthorizationService;
 
@@ -48,6 +52,9 @@ public class SecurityConfig {
 
 	/** The only path that takes a state-changing request without a CSRF token. */
 	static final String ONE_CLICK_OPT_OUT = "/api/v1/opt-out/one-click";
+
+	/** Signed in by the extension key, never by the session. */
+	static final String EXTENSION_PATH = "/api/v1/extension/**";
 
 	@Bean
 	public PasswordEncoder passwordEncoder() {
@@ -106,6 +113,38 @@ public class SecurityConfig {
 		FilterRegistrationBean<AuthRateLimitFilter> registration = new FilterRegistrationBean<>(filter);
 		registration.setEnabled(false);
 		return registration;
+	}
+
+	/**
+	 * The browser extension's API: signed in by its key alone, one request at a time. The session cookie means nothing
+	 * here, so no CSRF token is needed, and the key means nothing to the rest of the API. Browsers send an extension's
+	 * own address as the origin; any extension may ask, but only one holding a candidate's key gets an answer.
+	 */
+	@Bean
+	@Order(1)
+	public SecurityFilterChain extensionFilterChain(HttpSecurity http, ExtensionKeyService keys,
+			RestAuthenticationEntryPoint authenticationEntryPoint, RestAccessDeniedHandler accessDeniedHandler) throws Exception {
+		CorsConfiguration cors = new CorsConfiguration();
+		cors.setAllowedOriginPatterns(List.of("chrome-extension://*", "moz-extension://*"));
+		cors.setAllowedMethods(List.of(HttpMethod.GET.name(), HttpMethod.POST.name()));
+		cors.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE));
+		cors.setAllowCredentials(false);
+		cors.setMaxAge(3600L);
+		http
+				.securityMatcher(EXTENSION_PATH)
+				.addFilterAfter(new ExtensionKeyFilter(keys), CorsFilter.class)
+				.csrf(csrf -> csrf.disable())
+				.cors(configurer -> configurer.configurationSource(request -> cors))
+				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+				.securityContext(context -> context.securityContextRepository(new RequestAttributeSecurityContextRepository()))
+				.authorizeHttpRequests(requests -> requests.anyRequest().hasRole("EXTENSION"))
+				.exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(authenticationEntryPoint)
+						.accessDeniedHandler(accessDeniedHandler))
+				.formLogin(form -> form.disable())
+				.httpBasic(basic -> basic.disable())
+				.logout(logout -> logout.disable())
+				.requestCache(cache -> cache.disable());
+		return http.build();
 	}
 
 	@Bean

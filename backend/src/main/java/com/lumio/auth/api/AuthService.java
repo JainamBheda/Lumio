@@ -35,12 +35,14 @@ public class AuthService {
 	private final AuthProperties properties;
 	private final Clock clock;
 	private final AuthSessionService sessions;
+	private final ExtensionKeyService extensionKeys;
 
 	public AuthService(UserAccountRepository userRepository, AuthTokenService tokenService,
 			AuthRequestValidator validator, AuthenticationManager authenticationManager,
 			PasswordEncoder passwordEncoder, AuthProperties properties, Clock clock,
-			AuthSessionService sessions) {
+			AuthSessionService sessions, ExtensionKeyService extensionKeys) {
 		this.sessions = sessions;
+		this.extensionKeys = extensionKeys;
 		this.userRepository = userRepository;
 		this.tokenService = tokenService;
 		this.validator = validator;
@@ -110,6 +112,7 @@ public class AuthService {
 		}
 		userRepository.saveAndFlush(user);
 		tokenService.revokeAll(userId, TokenType.PASSWORD_RESET);
+		extensionKeys.revoke(userId);
 		sessions.revokeAll(user.email());
 	}
 

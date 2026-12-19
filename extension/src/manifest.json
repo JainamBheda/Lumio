@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Pentalamp form helper",
+  "short_name": "Pentalamp",
+  "version": "0.1.0",
+  "description": "Fills job application forms on Greenhouse, Lever and Ashby with your own saved answers. You check everything and submit it yourself.",
+  "minimum_chrome_version": "116",
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": { "default_title": "Fill this application with your Pentalamp answers", "default_popup": "popup.html" },
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": ["http://localhost:8080/*"],
+  "incognito": "not_allowed"
+}

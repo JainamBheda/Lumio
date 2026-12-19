@@ -8,6 +8,7 @@ import { Suspense } from "react";
 import { AccountData } from "@/components/app/account-data";
 import { ApplicationAnswersCard } from "@/components/app/application-answers-card";
 import { EmailStyleSettings } from "@/components/app/email-style-settings";
+import { ExtensionCard } from "@/components/app/extension-card";
 import { GmailConnectionCard } from "@/components/app/gmail-connection-card";
 import { GmailNoticeFromSearchParams } from "@/components/app/gmail-notice-from-search-params";
 import { PlanCard } from "@/components/app/plan-card";
@@ -51,6 +52,7 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
         </CardContent>
       </Card>
       <ApplicationAnswersCard />
+      <ExtensionCard />
       <PlanCard />
       <EmailStyleSettings />
       <GmailConnectionCard />

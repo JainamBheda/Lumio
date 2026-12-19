@@ -50,6 +50,9 @@ public final class PiiRedactor {
 			"(?<![A-Za-z0-9_/-])(?:ya29\\.[A-Za-z0-9_.-]{10,}|1//[A-Za-z0-9_-]{20,}|4/[A-Za-z0-9_-]{20,}"
 					+ "|gt1\\.[0-9a-f]{12}\\.[A-Za-z0-9_-]{16,})");
 
+	/** Browser extension keys ({@code plx_...}): anyone holding one can read the candidate's form answers and CV. */
+	private static final Pattern EXTENSION_KEY = Pattern.compile("(?<![A-Za-z0-9_-])plx_[A-Za-z0-9_-]{20,}");
+
 	/**
 	 * Job feed keys that travel in request addresses: Adzuna's {@code app_id}/{@code app_key} query parameters and
 	 * Jooble's key path ({@code /api/<key>}).
@@ -90,6 +93,7 @@ public final class PiiRedactor {
 		result = JWT.matcher(result).replaceAll(REDACTED);
 		result = OPT_OUT_TOKEN.matcher(result).replaceAll(REDACTED);
 		result = GOOGLE_OAUTH.matcher(result).replaceAll(REDACTED);
+		result = EXTENSION_KEY.matcher(result).replaceAll(REDACTED);
 		result = FEED_QUERY_KEY.matcher(result).replaceAll("$1=" + REDACTED);
 		result = JOOBLE_KEY.matcher(result).replaceAll("$1" + REDACTED);
 		result = EMAIL.matcher(result).replaceAll(REDACTED);
