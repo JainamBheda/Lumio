@@ -34,6 +34,8 @@ class DraftRulesTest {
 	void everyTemplatePassesTheSameRules() {
 		var templates = new DraftTemplates();
 		for (DraftType type : DraftType.values()) {
+			// Written by ReferralTemplates, from more facts and under its own check.
+			if (type == DraftType.REFERRAL_REQUEST) continue;
 			var text = templates.write(type, FACTS);
 
 			assertThat(guard.problems(type, FACTS, text.body())).as(type.name()).isEmpty();

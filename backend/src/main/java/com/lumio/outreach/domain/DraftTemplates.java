@@ -2,7 +2,10 @@ package com.lumio.outreach.domain;
 
 import java.util.List;
 
-/** Drafts assembled from confirmed facts only, used without AI and when AI is unavailable. */
+/**
+ * Drafts assembled from confirmed facts only, used without AI and when AI is unavailable. Referral requests are written
+ * by {@link ReferralTemplates}.
+ */
 public final class DraftTemplates {
 
 	public record Text(String subject, String body) { }
@@ -24,9 +27,7 @@ public final class DraftTemplates {
 					"Dear Hiring Team,\n\nI would like to be considered for the " + role + ". " + background + "\n\n" + skills
 							+ project + "\n\n[Say why this company and this role interest you.]\n\n"
 							+ "[Give one example of work you have done that is relevant.]\n\nYours sincerely,\n" + name);
-			case REFERRAL_REQUEST -> new Text("Referral request: " + facts.jobTitle(),
-					"Hello [Name],\n\nI am applying for the " + role + " and wondered whether you would be comfortable referring me. "
-							+ skills + "I understand completely if that is not possible.\n\nThank you,\n" + name);
+			case REFERRAL_REQUEST -> throw new IllegalArgumentException("ReferralTemplates writes referral requests.");
 			case LINKEDIN_NOTE -> new Text(null, clip("Hello [Name], I am interested in the " + role
 					+ " and would like to connect to learn about your team. - " + name, 300));
 			case FOLLOW_UP -> new Text("Following up: " + facts.jobTitle(),

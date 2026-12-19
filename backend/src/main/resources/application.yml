@@ -8,6 +8,10 @@ spring:
     username: ${LUMIO_DB_USERNAME:lumio}
     password: ${LUMIO_DB_PASSWORD:lumio}
     driver-class-name: org.postgresql.Driver
+    hikari:
+      # 10 for requests and background work, plus one for each thread that writes drafts (it may hold one for seconds
+      # while an employer's site is read).
+      maximum-pool-size: ${LUMIO_DB_POOL_SIZE:13}
   jpa:
     open-in-view: false
     hibernate:
@@ -250,7 +254,8 @@ lumio:
   # This backend's public address, for links that must reach it directly (the one-click opt-out in email headers).
   public-api-url: ${LUMIO_PUBLIC_API_URL:http://localhost:8080}
   tasks:
-    # Background work: match refreshes, contact finding and drafting. 0 workers runs tasks on the poller.
+    # Background work: match refreshes and contact finding; drafting has threads of its own on top. 0 workers runs
+    # tasks on the poller. Work queued here starts at once; the poll is for delayed tasks, retries and other processes.
     workers: ${LUMIO_TASK_WORKERS:4}
     poll-ms: ${LUMIO_TASK_POLL_MS:2000}
   credits:
