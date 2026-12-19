@@ -27,6 +27,7 @@ import {
   requestPasswordReset,
 } from "@/lib/auth-api";
 import { creditStore } from "@/lib/credits-api";
+import { draftStore } from "@/lib/outreach-store";
 import {
   type AuthFieldErrors,
   type AuthFieldName,
@@ -212,8 +213,9 @@ export function AuthForm({
       clearPasswordField(form);
       setSuccessMessage(config.successMessage ?? null);
       if (config.redirectTo) {
-        // Another account may have used this tab before; its balance must not show.
+        // Another account may have used this tab before; its balance and emails must not show.
         creditStore.reset();
+        draftStore.reset();
         leaving = true;
         router.push(config.redirectTo);
       }

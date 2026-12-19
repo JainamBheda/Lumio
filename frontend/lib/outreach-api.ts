@@ -88,6 +88,8 @@ export const STYLE_ORDER: EmailStyleId[] = ["GAP_PROOF", "STRAIGHT_PITCH", "FIEL
 const json = (body: unknown) => JSON.stringify(body);
 
 export const listDrafts = () => api<OutreachDraft[]>("/outreach/drafts");
+/** Starts looking for the employers' published addresses while a style is chosen. Nothing is drafted or charged. */
+export const prepareDrafts = (jobIds: string[]) => api<void>("/outreach/prepare", { method: "POST", body: json({ jobIds }) });
 export const queueDrafts = (jobIds: string[], style: EmailStyleId, useAi: boolean, consent: boolean) =>
   api<Batch>("/outreach/batches", { method: "POST", body: json({ jobIds, style, useAi, consent }) });
 export const getDraftedJobs = () => api<DraftedJob[]>("/outreach/drafted-jobs");

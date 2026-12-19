@@ -325,6 +325,12 @@ The rules are the drafting search's: nothing is guessed, sites are read politely
 employer, so most candidates add few site reads. Tests turn it off by default (`application-default.yml` under
 `src/test/resources`).
 
+The same search also starts when the style picker opens for listings without a known address
+(`POST /api/v1/outreach/prepare`, `ContactPrefetchService.prepare`), since reading a site for the first time is the
+slowest part of a draft. Only open listings the candidate may see are searched, with the skips above, and none when ten
+or more searches are already waiting. It holds no credit and drafts nothing. The draft still runs its own search:
+searches for one employer take turns, so it reuses a read that has finished and waits for one that is under way.
+
 ### Listings a candidate added privately
 
 A listing a candidate imported is private to them. Its addresses are stored with `owner_user_id`, so only that
@@ -527,6 +533,7 @@ would need Postgres `LISTEN/NOTIFY`.
 
 | Method and path | Does |
 | --- | --- |
+| `POST /api/v1/outreach/prepare {jobIds}` | Starts the address search for listings about to be drafted (above); `202`, no body |
 | `POST /api/v1/outreach/batches {jobIds, style, useAi, consent}` | Queues up to 20 emails; `202` with queued and skipped (`ALREADY_DRAFTED`, `NO_CREDITS`, `UNAVAILABLE`); an `ALREADY_DRAFTED` skip names the existing email in `draftId` |
 | `GET /api/v1/outreach/drafted-jobs` | Each listing the candidate has a styled email for: `jobId`, `draftId`, `status` |
 | `GET /api/v1/outreach/drafts` | Every draft, styled and older ones |
@@ -567,7 +574,12 @@ the candidate copies the text, replaces `[Name]` and sends it themselves. It is 
   ranges and a sample line, "Write with AI" and its consent when AI is on, and what happens to credits. A refusal
   (no credit left, listing gone) is shown in the picker, which stays open; otherwise Outreach opens at the new email.
 - **Outreach** (`/outreach`, `components/outreach/`): filter chips All / Ready / Needs you / In progress / Sent /
-  Closed (kept in the address bar), skeletons while loading, live progress and the text as it is written. Each email
+  Closed (kept in the address bar), skeletons while loading, live progress and the text as it is written. The list is
+  kept in `lib/outreach-store.ts`, so emails queued on Apply Jobs are on screen before the server's list arrives and
+  coming back shows the last list at once. While an email is written (`writing.tsx`, `lib/writing-progress.ts`) its two
+  steps show what has really been done, its text types itself out (1.4 s at most), and after 2.5 s there is a tip to
+  read; two or more emails also share a progress bar. None of this holds an email back: it can be edited the moment it
+  is ready, and with reduced motion everything appears at once. Each email
   shows its address with where it was published and a confidence estimate (never "verified"), the editable subject and
   text with a word count against the style, the footer preview, and Copy, Open in mail app, Mark as sent, Rewrite,
   Close and Remove. "Needs you" emails take an address. Older draft types sit under **Write something else**. Sending

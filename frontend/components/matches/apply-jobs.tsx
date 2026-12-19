@@ -13,11 +13,14 @@ import { MatchFilters } from "@/components/matches/match-filters";
 import { OnboardingChecklist } from "@/components/matches/onboarding-checklist";
 import { StylePicker, type StyleChoice } from "@/components/outreach/style-picker";
 import { Button } from "@/components/ui/button";
+import { getCsrfToken } from "@/lib/auth-api";
 import { saveJob, unsaveJob } from "@/lib/career-api";
 import { creditStore } from "@/lib/credits-api";
 import {
-  appliedJobs, batchSummary, draftedEmail, emailOffer, getDraftedJobs, outreachHref, queueDrafts, type DraftedJob,
+  appliedJobs, batchSummary, draftedEmail, emailOffer, getDraftedJobs, outreachHref, prepareDrafts, queueDrafts,
+  type Batch, type DraftedJob,
 } from "@/lib/outreach-api";
+import { draftStore, queuedDraft } from "@/lib/outreach-store";
 import {
   activeFilters, appendPage, applyChange, clearedFilters, EMPTY_FILTERS, getMatches, getTopMatches, hideMatch, levelNotice,
   refreshMatches, tabFromParam, tabParam, TOP_MATCHES, topMatchesToApply, unhideMatch, unknownTitlesNotice,
@@ -34,7 +37,25 @@ const TABS: { tab: MatchTab; label: string; count: keyof MatchCounts }[] = [
 const NO_COUNTS: MatchCounts = { matches: 0, saved: 0, hidden: 0 };
 
 /** What the email style sheet is open for: Auto Apply on one job, or the best matches from Get started. */
-type Picking = { mode: "single"; card: Card } | { mode: "top"; ids: string[] };
+type Picking = { mode: "single"; card: Card } | { mode: "top"; ids: string[]; cards: Card[] };
+
+/**
+ * Work done while the style is chosen, so drafting starts sooner: the search for a hiring address where none is known
+ * yet, and the CSRF token. Drafting works without either.
+ */
+function lookAhead(cards: Card[]) {
+  const ids = cards.filter((card) => !card.hasContact).map((card) => card.id);
+  const ready: Promise<unknown> = ids.length > 0 ? prepareDrafts(ids) : getCsrfToken();
+  ready.catch(() => undefined);
+}
+
+/** Puts the queued emails on Outreach at once, with what is known of them already. */
+function showQueued(batch: Batch, cards: Card[], choice: StyleChoice) {
+  draftStore.queued(batch.queued.flatMap(({ jobId, draftId }) => {
+    const card = cards.find((entry) => entry.id === jobId);
+    return card ? [queuedDraft(draftId, card, choice.style)] : [];
+  }));
+}
 
 function EmptyState({ title, description, action }: { title: string; description: string; action?: React.ReactNode }) {
   return (
@@ -183,6 +204,7 @@ export function ApplyJobs() {
   /** Auto Apply: choose how the email reads, then Lumio drafts it and opens it in Outreach. Nothing is sent yet. */
   function autoApply(card: Card) {
     setPicking({ mode: "single", card });
+    lookAhead([card]);
     void creditStore.refresh(30_000);
   }
 
@@ -200,7 +222,9 @@ export function ApplyJobs() {
           : "No new matches to apply to right now. Pentalamp checks new listings after every sync.");
         return;
       }
-      setPicking({ mode: "top", ids });
+      const cards = page.items.filter((card) => ids.includes(card.id));
+      setPicking({ mode: "top", ids, cards });
+      lookAhead(cards);
     } catch (problem) {
       toast.error(problem instanceof Error ? problem.message : "Couldn't load your best matches.");
     } finally {
@@ -217,12 +241,14 @@ export function ApplyJobs() {
     if (picking.mode === "single") {
       const batch = await queueDrafts([picking.card.id], choice.style, choice.useAi, choice.consent);
       void creditStore.refresh();
+      showQueued(batch, [picking.card], choice);
       router.push(outreachHref(draftedEmail(batch, picking.card.id)));
       return;
     }
     const batch = await queueDrafts(picking.ids, choice.style, choice.useAi, choice.consent);
     void creditStore.refresh();
     if (batch.queued.length === 0) throw new Error(batchSummary(batch));
+    showQueued(batch, picking.cards, choice);
     toast.success(batchSummary(batch), { description: "Review each email in Outreach. Nothing is sent until you click Send." });
     router.push("/outreach");
   }

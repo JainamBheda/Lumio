@@ -24,6 +24,8 @@ import com.lumio.jobs.api.JobPostingFacts;
  * <p>A refresh queues one {@value #TASK} task per candidate; that task queues a search for each of the best
  * {@code lumio.contacts.prefetch.top} matches whose employer has no usable address yet and that wasn't searched in
  * the last {@link #SEARCHED_RECENTLY}.
+ *
+ * <p>{@link #prepare} does the same for listings the candidate is about to draft emails for.
  */
 @Service
 public class ContactPrefetchService {
@@ -31,6 +33,8 @@ public class ContactPrefetchService {
 	public static final String TASK = "CONTACT_PREFETCH";
 	static final Duration SEARCHED_RECENTLY = Duration.ofDays(14);
 	private static final int MAX_TOP = 200;
+	/** With this many searches waiting, one more wouldn't start in time to help, so it is left to the draft. */
+	private static final int QUEUE_FULL = 10;
 
 	private final JobPostingFacts postings;
 	private final ContactStore store;
@@ -55,13 +59,26 @@ public class ContactPrefetchService {
 	/** Queues searches for the candidate's best matches that need one; returns how many were queued. */
 	public int prefetch(UUID user) {
 		if (top == 0) return 0;
-		List<JobPostingFacts.Match> best = postings.topMatches(user, top);
-		if (best.isEmpty()) return 0;
-		Set<UUID> known = store.companiesWithContact(best.stream().map(JobPostingFacts.Match::companyId).distinct().toList(), user);
-		Set<UUID> searched = store.searchedSince(best.stream().map(JobPostingFacts.Match::jobId).toList(),
+		return queue(user, postings.topMatches(user, top));
+	}
+
+	/**
+	 * Starts the search for listings the candidate is choosing an email style for, so it is done, or well under way,
+	 * when they confirm. Only listings they may see; returns how many were queued.
+	 */
+	public int prepare(UUID user, List<UUID> jobIds) {
+		if (top == 0 || tasks.outstanding(ContactDiscoveryService.TASK) >= QUEUE_FULL) return 0;
+		return queue(user, postings.openListings(user, jobIds));
+	}
+
+	private int queue(UUID user, List<JobPostingFacts.Match> listings) {
+		if (listings.isEmpty()) return 0;
+		Set<UUID> known = store.companiesWithContact(listings.stream().map(JobPostingFacts.Match::companyId).distinct().toList(),
+				user);
+		Set<UUID> searched = store.searchedSince(listings.stream().map(JobPostingFacts.Match::jobId).toList(),
 				Instant.now().minus(SEARCHED_RECENTLY));
 		int queued = 0;
-		for (JobPostingFacts.Match match : best) {
+		for (JobPostingFacts.Match match : listings) {
 			if (known.contains(match.companyId()) || searched.contains(match.jobId())) continue;
 			if (tasks.enqueue(ContactDiscoveryService.TASK, match.jobId().toString(),
 					Map.of("job", match.jobId().toString(), "trigger", "PREFETCH"), Duration.ZERO, 2)) {

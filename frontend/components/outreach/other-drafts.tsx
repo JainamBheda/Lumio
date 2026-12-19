@@ -6,9 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { editDraft, generateDraft, regenerateDraft, type Job, type OutreachOptions } from "@/lib/career-api";
+import { editDraft, generateDraft, regenerateDraft, type OutreachOptions } from "@/lib/career-api";
 import { removeDraft, type OutreachDraft } from "@/lib/outreach-api";
 import type { Run } from "@/components/outreach/email-draft-card";
+import { WritingLines } from "@/components/outreach/writing";
 
 const TYPES: [string, string][] = [
   ["COVER_LETTER", "Cover letter"],
@@ -22,19 +23,27 @@ const typeName = (value: string) => TYPES.find(([key]) => key === value)?.[1] ??
 /** Drafts written on request (cover letters, notes, follow-ups): no address, no credits, copy and use them yourself. */
 export function OtherDrafts({ drafts, jobs, options, pending, run }: {
   /** Null while they load. */
-  jobs: Job[] | null;
+  jobs: { id: string; title: string; company: string }[] | null;
   drafts: OutreachDraft[]; options: OutreachOptions | null; pending: boolean; run: Run;
 }) {
   const [jobId, setJobId] = useState("");
   const [draftType, setDraftType] = useState("COVER_LETTER");
   const [useAi, setUseAi] = useState(false);
   const [consent, setConsent] = useState(false);
+  // The type being written right now.
+  const [creating, setCreating] = useState<string | null>(null);
   const ai = options?.available === true;
 
   // Each type shares different details with the AI provider, so consent is asked again.
   function chooseType(type: string) {
     setDraftType(type);
     setConsent(false);
+  }
+
+  async function create() {
+    setCreating(draftType);
+    await run(() => generateDraft(jobId, draftType, useAi && ai, consent) as Promise<OutreachDraft>, "Draft created.");
+    setCreating(null);
   }
 
   return (
@@ -78,11 +87,17 @@ export function OtherDrafts({ drafts, jobs, options, pending, run }: {
             </div>
           ) : <p className="text-muted-foreground">AI writing is off. Drafts are built from a template and share nothing outside Pentalamp.</p>}
           <Button disabled={pending || !jobId || (useAi && !consent)}
-            onClick={() => void run(() => generateDraft(jobId, draftType, useAi && ai, consent) as Promise<OutreachDraft>, "Draft created.")}>
-            {pending ? "Working…" : "Create draft"}
+            onClick={() => void create()}>
+            {creating ? "Writing…" : "Create draft"}
           </Button>
         </CardContent>
       </Card>
+      {creating ? (
+        <Card>
+          <CardHeader><CardTitle role="status">Writing your {typeName(creating).replace(/^(?!LinkedIn)./, (first) => first.toLowerCase())}…</CardTitle></CardHeader>
+          <CardContent><WritingLines /></CardContent>
+        </Card>
+      ) : null}
       {drafts.map((draft) => (
         <OtherDraftCard key={`${draft.id}:${draft.updatedAt}`} draft={draft} pending={pending} run={run} />
       ))}
