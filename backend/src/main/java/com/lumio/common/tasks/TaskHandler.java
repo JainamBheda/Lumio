@@ -23,6 +23,14 @@ public interface TaskHandler {
 		return 2;
 	}
 
+	/**
+	 * Whether someone is watching a page for the result. These tasks run on threads of their own, so slow background
+	 * work never keeps them waiting.
+	 */
+	default boolean interactive() {
+		return false;
+	}
+
 	/** How long a run may take before another worker may take it over. */
 	default Duration lease() {
 		return Duration.ofMinutes(5);

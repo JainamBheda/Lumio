@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 import com.lumio.common.skills.SkillCatalog;
 
 /**
- * Checks a styled email against {@link OutreachFacts}: every figure, skill, organisation, achievement and amount of
+ * Checks an email against {@link OutreachFacts}: every figure, skill, organisation, achievement and amount of
  * experience it states must come from the candidate's confirmed facts or the listing sentence it quotes. Applied to
  * model output before it is shown, and to templates in tests. Returns the reasons in plain words; empty means it passed.
  */
@@ -23,6 +23,10 @@ public final class Grounding {
 	private static final Pattern RELATIONSHIP = Pattern.compile("(?i)\\b(as (we )?discussed|we (have )?met|met you|"
 			+ "worked together|you may remember|mutual (friend|connection)|referred me|recommended me|told me about|"
 			+ "our (call|conversation|chat))\\b");
+	/** Ways to claim a person at the employer already knows the candidate, which Lumio can't know. */
+	private static final Pattern ACQUAINTANCE = Pattern.compile("(?i)\\b(fellow (alum\\w*|student|graduate)|as an? alum\\w*|"
+			+ "we (both|share|studied)|(former|old|ex-?) ?(colleague|classmate|teammate)|(reconnect|catch(ing)? up) with you|"
+			+ "been a while|you (may |might )?(remember|recall)|since we)\\b");
 	private static final Pattern NUMBER = Pattern.compile("\\d+(?:[.,]\\d+)*");
 	private static final Pattern EXPERIENCE = Pattern.compile("(?i)\\b(\\d+)\\+?\\s*(years?|months?)\\s+of\\s+(?:[a-z-]+\\s+){0,2}"
 			+ "experience");
@@ -43,6 +47,25 @@ public final class Grounding {
 			"while", "also", "more", "most", "over", "some", "such", "very", "work", "worked", "working");
 
 	public List<String> problems(EmailStyle style, OutreachFacts facts, String subject, String body) {
+		List<String> problems = check(style.minWords(), style.maxWords(), facts, subject, body);
+		if (style == EmailStyle.THREE_WINS && DraftText.words(body) >= 10) {
+			long bullets = BULLET.matcher(body).results().count();
+			if (bullets < 2 || bullets > 4) problems.add("It didn't use the Three wins format.");
+		}
+		return problems;
+	}
+
+	/**
+	 * A referral request, without the greeting and the link Lumio adds: the same rules, and it may not claim the two
+	 * people know each other.
+	 */
+	public List<String> referralProblems(OutreachFacts facts, String subject, String body) {
+		List<String> problems = check(ReferralTemplates.MIN_WORDS, ReferralTemplates.MAX_WORDS, facts, subject, body);
+		if (body != null && ACQUAINTANCE.matcher(body).find()) problems.add("It claimed you know each other.");
+		return problems;
+	}
+
+	private static List<String> check(int minWords, int maxWords, OutreachFacts facts, String subject, String body) {
 		List<String> problems = new ArrayList<>();
 		if (body == null || DraftText.words(body) < 10) {
 			problems.add("The draft was empty.");
@@ -54,14 +77,10 @@ public final class Grounding {
 
 		if (PLACEHOLDER.matcher(all).find()) problems.add("It left a placeholder to fill in.");
 		int words = DraftText.words(body);
-		if (words > style.maxWords() + 30) problems.add("It was too long for this style.");
-		if (words < style.minWords() - 30) problems.add("It was too short for this style.");
+		if (words > maxWords + 30) problems.add("It was too long for this style.");
+		if (words < minWords - 30) problems.add("It was too short for this style.");
 		if (CONTACT.matcher(all).find()) problems.add("It included contact details or links.");
 		if (RELATIONSHIP.matcher(claims).find()) problems.add("It claimed a relationship or a referral.");
-		if (style == EmailStyle.THREE_WINS) {
-			long bullets = BULLET.matcher(body).results().count();
-			if (bullets < 2 || bullets > 4) problems.add("It didn't use the Three wins format.");
-		}
 
 		List<String> statements = facts.statements();
 		String corpus = String.join("\n", statements);

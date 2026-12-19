@@ -163,10 +163,14 @@ request.
 
 ### Background tasks
 
-`common/tasks` is a small queue in Postgres, used for match refreshes now and contact and drafting work later:
+`common/tasks` is a small queue in Postgres, used for match refreshes, contact searches, drafting and sending:
 
 - `background_tasks` holds one waiting task per (kind, key); enqueueing the same key again is a no-op.
 - Workers claim due tasks with `FOR UPDATE SKIP LOCKED`, and never run two tasks with the same key at once.
+- A task queued in this process starts as soon as its transaction commits (`TaskQueued`), and a finished task makes
+  room for the next of its kind at once. The poll is for delayed tasks, retries and tasks queued by other processes.
+- Kinds someone is waiting for on a page (`TaskHandler.interactive()`, drafting today) have threads of their own, so
+  slow background work never holds them up. Each kind still runs at most `concurrency()` tasks at a time.
 - Done tasks are deleted. A failure retries after 30 s × 2ⁿ (at most an hour); after the last attempt the task is
   kept as `FAILED` for 30 days. Only the exception's class name is stored, never its message.
 - A worker that dies loses its lease, and the task runs again.
@@ -454,11 +458,14 @@ visible are skipped too.
 The task (`process`):
 
 1. Extends the hold and moves to `FINDING_CONTACT`.
-2. Runs the published-contacts search (phase 3). A listing that has gone fails with `LISTING_GONE`.
-3. Moves to `DRAFTING` and reads the facts (`OutreachFactsReader`): the confirmed profile, results with their
-   figures and where they happened, and the listing's title, employer and the skills it asks for that the candidate
-   has.
-4. Writes the email (`StyledDraftWriter`).
+2. Reads the facts (`OutreachFactsReader`): the confirmed profile, results with their figures and where they happened,
+   and the listing's title, employer and the skills it asks for that the candidate has.
+3. Writes the email (`StyledDraftWriter`) and runs the published-contacts search (phase 3). The order depends on who
+   writes:
+   - **A template** takes milliseconds, so it is written, stored and shown first, while the search runs; reading an
+     employer's site for the first time can take many seconds. Only the greeting changes when a person is found.
+   - **The model** writes after the search, in `DRAFTING`, and its text streams to the page.
+4. A listing that has gone fails with `LISTING_GONE`.
 5. With a usable, unsuppressed address: copies the recipient onto the draft, marks it `READY` and spends the
    credit. Without one: `NEEDS_USER`, and the credit is handed back.
 
@@ -537,6 +544,22 @@ would need Postgres `LISTEN/NOTIFY`.
 
 The older single-draft endpoints (`POST /outreach/drafts`, `/regenerate`) still write cover letters, referral
 requests, LinkedIn notes and follow-ups.
+
+### Referral requests
+
+A referral request asks someone who works at the employer to refer the candidate. Lumio doesn't know who that is, so
+the candidate copies the text, replaces `[Name]` and sends it themselves. It is free and has no recipient.
+
+- `ReferralRequestWriter` writes it from the same confirmed facts as the styled emails (`OutreachFacts`), so it needs
+  a confirmed CV.
+- **The template** (`ReferralTemplates`) says who the candidate is, asks for the referral naming the role and the
+  employer, and gives the reasons: the skills the listing asks for that the candidate has confirmed, then up to two
+  results, the ones that name those skills first. It offers a CV and a short summary for a referral form, and makes it
+  easy to say no. Missing facts make it shorter.
+- **With AI** and consent for this draft, the model writes it once and `Grounding.referralProblems` checks it: the
+  rules for styled emails, and no claim that the two people know each other or share a past. If it fails, the template
+  is used and the notice says why.
+- Lumio adds the greeting and the listing's address itself, after the check. The address is never sent to the model.
 
 ### UI
 
@@ -816,8 +839,9 @@ included in `GET /api/v1/account/export`. The transaction reasons are short fixe
 | `LUMIO_MATCH_LABEL_STRONG`, `_GOOD`, `_FAIR` | 75, 55, 35 | Lowest score for each label |
 | `LUMIO_MATCH_MAX_STORED` | 2000 | Precomputed matches kept per candidate |
 | `LUMIO_MATCH_ACTIVE_DAYS` | 30 | Candidates who opened the page within this many days are refreshed after a sync |
-| `LUMIO_TASK_WORKERS` | 4 | Background task threads; 0 runs nothing in the background (tests drain inline) |
-| `LUMIO_TASK_POLL_MS` | 2000 | How often workers look for due tasks |
+| `LUMIO_TASK_WORKERS` | 4 | Background task threads, with 3 more kept for drafting; 0 runs nothing in the background (tests drain inline) |
+| `LUMIO_TASK_POLL_MS` | 2000 | How often workers look for delayed tasks, retries and tasks queued by other processes |
+| `LUMIO_DB_POOL_SIZE` | 13 | Most database connections one backend opens: 10, and one for each drafting thread |
 | `LUMIO_OPT_OUT_SECRET` | none | Signs opt-out links; at least 32 bytes. Required in production. Without it a dev run uses a random key and old links stop working on restart |
 | `LUMIO_CONTACTS_SITE_PAGES` | 6 | Most pages of an employer's site read in one search |
 | `LUMIO_CONTACTS_SITE_FRESH_DAYS` | 90 | Days before a site that gave an address is read again |

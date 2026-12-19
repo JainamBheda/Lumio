@@ -32,6 +32,7 @@ import com.lumio.credits.api.CreditService;
 import com.lumio.jobs.api.JobCatalogService;
 import com.lumio.outreach.domain.DraftStatus;
 import com.lumio.outreach.domain.EmailStyle;
+import com.lumio.outreach.domain.StyledTemplates;
 import com.lumio.outreach.infrastructure.DraftStore;
 import com.lumio.profile.api.MatchProfileService;
 
@@ -190,44 +191,55 @@ public class DraftBatchService {
 	public void process(UUID draftId) {
 		DraftStore.Row row = transactions.execute(status -> start(draftId));
 		if (row == null) return;
-
-		ContactDiscoveryService.ContactView best;
 		try {
-			best = discovery.discover(row.jobId(), ContactDiscoveryService.Trigger.TASK).best();
+			if (row.aiConsentAt() == null) fromTemplate(row);
+			else withAi(row);
 		}
 		catch (ApiException gone) {
 			if (gone.status() != 404) throw gone;
 			failNow(draftId, "LISTING_GONE", "This listing is no longer available, so the credit was handed back.");
-			return;
 		}
+	}
 
+	/**
+	 * A template is written at once, so its text is shown before the address search, which can take many seconds when
+	 * the employer's site hasn't been read yet. Only the greeting depends on who is found.
+	 */
+	private void fromTemplate(DraftStore.Row row) {
+		var facts = factsReader.read(row.userId(), row.jobId(), null);
+		DraftStore.Written written = writer.write(row.userId(), EmailStyle.valueOf(row.style()), facts, false,
+				StyledDraftWriter.Progress.NONE);
+		if (!Boolean.TRUE.equals(transactions.execute(status -> preview(row.id(), written)))) return;
+
+		ContactDiscoveryService.ContactView best = discovery.discover(row.jobId(), ContactDiscoveryService.Trigger.TASK).best();
+		DraftStore.Written addressed = best == null ? written : new DraftStore.Written(written.subject(),
+				StyledTemplates.regreet(written.content(), facts.company(), best.name()), written.generator(), written.model(),
+				written.promptVersion(), written.notice());
+		transactions.executeWithoutResult(status -> finish(row.id(), best, addressed));
+	}
+
+	/** The model writes once the address is known, streaming its text to the candidate's open pages. */
+	private void withAi(DraftStore.Row row) {
+		UUID draftId = row.id();
+		UUID owner = row.userId();
+		ContactDiscoveryService.ContactView best = discovery.discover(row.jobId(), ContactDiscoveryService.Trigger.TASK).best();
 		if (!Boolean.TRUE.equals(transactions.execute(status -> step(draftId, DraftStatus.FINDING_CONTACT,
 				DraftStatus.DRAFTING)))) {
 			return;
 		}
+		var facts = factsReader.read(owner, row.jobId(), best == null ? null : best.name());
+		DraftStore.Written written = writer.write(owner, EmailStyle.valueOf(row.style()), facts, true,
+				new StyledDraftWriter.Progress() {
+					@Override
+					public void text(String chunk) {
+						stream.delta(owner, draftId, chunk);
+					}
 
-		DraftStore.Written written;
-		try {
-			var facts = factsReader.read(row.userId(), row.jobId(), best == null ? null : best.name());
-			UUID owner = row.userId();
-			written = writer.write(owner, EmailStyle.valueOf(row.style()), facts, row.aiConsentAt() != null,
-					new StyledDraftWriter.Progress() {
-						@Override
-						public void text(String chunk) {
-							stream.delta(owner, draftId, chunk);
-						}
-
-						@Override
-						public void restart() {
-							stream.reset(owner, draftId);
-						}
-					});
-		}
-		catch (ApiException gone) {
-			if (gone.status() != 404) throw gone;
-			failNow(draftId, "LISTING_GONE", "This listing is no longer available, so the credit was handed back.");
-			return;
-		}
+					@Override
+					public void restart() {
+						stream.reset(owner, draftId);
+					}
+				});
 		transactions.executeWithoutResult(status -> finish(draftId, best, written));
 	}
 
@@ -254,6 +266,15 @@ public class DraftBatchService {
 			store.moveTo(draftId, to.name());
 			publish(draftId);
 		}
+		return true;
+	}
+
+	/** Stores the text of a draft still in progress; false when it was removed or finished meanwhile. */
+	private boolean preview(UUID draftId, DraftStore.Written written) {
+		Optional<DraftStore.Row> locked = store.lock(draftId);
+		if (locked.isEmpty() || !DraftStatus.valueOf(locked.get().status()).inProgress()) return false;
+		store.preview(draftId, written);
+		publish(draftId);
 		return true;
 	}
 

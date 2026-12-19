@@ -156,6 +156,15 @@ export function upsertDraft(drafts: OutreachDraft[], draft: OutreachDraft): Outr
     .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
 }
 
+/** A freshly loaded list, keeping any email that changed over the live stream while the list was on its way. */
+export function mergeDrafts(current: OutreachDraft[], loaded: OutreachDraft[]): OutreachDraft[] {
+  const known = new Map(current.map((draft) => [draft.id, draft]));
+  return loaded.map((draft) => {
+    const seen = known.get(draft.id);
+    return seen && Date.parse(seen.updatedAt) > Date.parse(draft.updatedAt) ? seen : draft;
+  });
+}
+
 /** Text the model has written so far, by draft. A reset clears it (the model is starting again). */
 export function applyDelta(live: Record<string, string>, delta: { id: string; text: string; reset: boolean }) {
   if (delta.reset) {
@@ -392,6 +401,8 @@ export function openDraftStream(handlers: {
   onDraft: (draft: OutreachDraft) => void;
   onDelta: (delta: { id: string; text: string; reset: boolean }) => void;
   onQueue?: (queue: SendQueue) => void;
+  /** The stream is open for the first time: changes from now on arrive, earlier ones may have been missed. */
+  onOpen?: () => void;
   onReconnect?: () => void;
 }, create: (url: string) => Source = (url) => new EventSource(url, { withCredentials: true }) as unknown as Source): () => void {
   const source = create(`${apiBaseUrl()}/api/v1/outreach/stream`);
@@ -405,6 +416,7 @@ export function openDraftStream(handlers: {
   };
   source.addEventListener("open", () => {
     if (dropped) handlers.onReconnect?.();
+    else handlers.onOpen?.();
     dropped = false;
   });
   source.addEventListener("draft", (event) => {

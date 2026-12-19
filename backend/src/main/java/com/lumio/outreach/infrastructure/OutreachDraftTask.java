@@ -35,6 +35,12 @@ public class OutreachDraftTask implements TaskHandler {
 		return 3;
 	}
 
+	/** The candidate is on Outreach, watching the email appear. */
+	@Override
+	public boolean interactive() {
+		return true;
+	}
+
 	@Override
 	public Duration lease() {
 		return Duration.ofMinutes(4);

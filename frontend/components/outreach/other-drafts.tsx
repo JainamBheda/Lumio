@@ -21,13 +21,21 @@ const typeName = (value: string) => TYPES.find(([key]) => key === value)?.[1] ??
 
 /** Drafts written on request (cover letters, notes, follow-ups): no address, no credits, copy and use them yourself. */
 export function OtherDrafts({ drafts, jobs, options, pending, run }: {
-  drafts: OutreachDraft[]; jobs: Job[]; options: OutreachOptions | null; pending: boolean; run: Run;
+  /** Null while they load. */
+  jobs: Job[] | null;
+  drafts: OutreachDraft[]; options: OutreachOptions | null; pending: boolean; run: Run;
 }) {
   const [jobId, setJobId] = useState("");
   const [draftType, setDraftType] = useState("COVER_LETTER");
   const [useAi, setUseAi] = useState(false);
   const [consent, setConsent] = useState(false);
   const ai = options?.available === true;
+
+  // Each type shares different details with the AI provider, so consent is asked again.
+  function chooseType(type: string) {
+    setDraftType(type);
+    setConsent(false);
+  }
 
   return (
     <section className="space-y-4" aria-labelledby="other-drafts">
@@ -43,13 +51,14 @@ export function OtherDrafts({ drafts, jobs, options, pending, run }: {
         <CardContent className="space-y-3 text-sm">
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid gap-1">Job
-              <select className="h-9 rounded-lg border border-input bg-card px-3" value={jobId} onChange={(e) => setJobId(e.target.value)}>
-                <option value="">Choose a job</option>
-                {jobs.map((job) => <option key={job.id} value={job.id}>{job.title} · {job.company}</option>)}
+              <select className="h-9 rounded-lg border border-input bg-card px-3 disabled:opacity-60" value={jobId} disabled={jobs === null}
+                onChange={(e) => setJobId(e.target.value)}>
+                <option value="">{jobs === null ? "Loading jobs…" : "Choose a job"}</option>
+                {(jobs ?? []).map((job) => <option key={job.id} value={job.id}>{job.title} · {job.company}</option>)}
               </select>
             </label>
             <label className="grid gap-1">Type
-              <select className="h-9 rounded-lg border border-input bg-card px-3" value={draftType} onChange={(e) => setDraftType(e.target.value)}>
+              <select className="h-9 rounded-lg border border-input bg-card px-3" value={draftType} onChange={(e) => chooseType(e.target.value)}>
                 {TYPES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
             </label>
@@ -59,7 +68,11 @@ export function OtherDrafts({ drafts, jobs, options, pending, run }: {
               <label className="flex items-center gap-2"><input type="checkbox" checked={useAi} onChange={(e) => setUseAi(e.target.checked)} />Write with AI ({options.remaining} left this month)</label>
               {useAi ? (
                 <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-                  <span>Send my name, degree, graduation year, confirmed skills, project names and this job&apos;s public details to {options.provider} for this draft.</span>
+                  <span>
+                    {draftType === "REFERRAL_REQUEST"
+                      ? "Send my name, degree, field, institution, graduation year, experience, employers, roles, confirmed skills, results, project names"
+                      : "Send my name, degree, graduation year, confirmed skills, project names"} and this job&apos;s public details to {options.provider} for this draft.
+                  </span>
                 </label>
               ) : null}
             </div>

@@ -230,7 +230,7 @@ public final class StyledTemplates {
 		return clause.toString();
 	}
 
-	private static java.util.Optional<String> experience(OutreachFacts f) {
+	static java.util.Optional<String> experience(OutreachFacts f) {
 		String text = f.experienceText();
 		if (text == null || f.experienceMonths() < 6) return java.util.Optional.empty();
 		return java.util.Optional.of("I have " + text + " of experience"
