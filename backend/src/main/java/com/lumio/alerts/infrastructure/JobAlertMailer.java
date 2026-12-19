@@ -25,7 +25,8 @@ public class JobAlertMailer {
 			@Value("${lumio.alerts.from:Pentalamp <no-reply@lumio.app>}") String from) {
 		this.mail = mail;
 		try {
-			this.from = new InternetAddress(from, true);
+			// Docker strips quotes around a value in an env file; Spring, reading .env as properties, keeps them.
+			this.from = new InternetAddress(from.strip().replaceAll("^\"(.*)\"$", "$1"), true);
 		}
 		catch (AddressException exception) {
 			throw new IllegalStateException(

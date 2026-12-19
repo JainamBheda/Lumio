@@ -7,7 +7,8 @@ turns them on in Settings. Code: the `alerts` module.
 
 1. Set the SMTP values (`LUMIO_SMTP_*`) and `LUMIO_ALERTS_FROM` to a sender your SMTP provider lets you use. The domain
    needs SPF and DKIM records for it, or the emails land in spam.
-2. Set `LUMIO_AUTH_BASE_URL` (links in the email) and `LUMIO_PUBLIC_API_URL` (the one-click stop link).
+2. Check `LUMIO_AUTH_BASE_URL` (links in the email) and `LUMIO_PUBLIC_API_URL` (the one-click stop link). The production
+   compose file sets both from `APP_HOST` and `API_HOST`.
 3. Set `LUMIO_ALERTS_ENABLED=true` and restart.
 
 While it is off, the Settings card is hidden and nothing is sent. In development the emails go to Mailpit

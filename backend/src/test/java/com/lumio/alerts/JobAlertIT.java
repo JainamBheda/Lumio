@@ -58,7 +58,7 @@ import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
 
 /** New matches by email: who gets them, what is in them, that none repeats, and how they stop. */
-@SpringBootTest(properties = {"lumio.alerts.enabled=true", "lumio.alerts.from=Pentalamp <jobs@pentalamp.example>",
+@SpringBootTest(properties = {"lumio.alerts.enabled=true", "lumio.alerts.from=\"Pentalamp <jobs@pentalamp.example>\"",
 		"lumio.auth.base-url=https://app.example", "lumio.public-api-url=https://api.example/", "lumio.tasks.workers=0",
 		"lumio.tasks.initial-delay-ms=3600000", "lumio.alerts.initial-delay-ms=3600000", "lumio.contacts.prefetch.top=0"})
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
