@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 };
 
 type LoginPageProps = {
-  searchParams: Promise<{ oidc?: string | string[] }>;
+  searchParams: Promise<{ oidc?: string | string[]; provider?: string | string[] }>;
 };
 
 export default function LoginPage({ searchParams }: LoginPageProps) {

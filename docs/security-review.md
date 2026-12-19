@@ -21,7 +21,7 @@ Reviewed 2026-12-04 by reading the code and adding automated checks. This is not
 
 - **Ownership:** another account receives 404 for each job, application, reminder, draft and readiness id tried (`OwnershipAndPrivacyIT`). Resume and profile routes take no id: they use the session.
 - **CSRF:** state-changing routes need the token. **CORS:** an explicit origin list on `/api/v1/**`.
-- **OIDC:** state, nonce, PKCE, issuer, audience, signature and expiry; merge by email only for addresses Google runs, dropping unverified passwords.
+- **OIDC:** state, nonce, PKCE, issuer, audience, signature and expiry; merge by email only for addresses Google runs, dropping unverified passwords. LinkedIn supports neither nonce nor PKCE, so its sign-in relies on the session-bound state and the other checks, never merges by email and never counts as proof of an address.
 - **Uploads:** type, signature and structure checks, size and zip limits, hardened XML parsing, server-made keys.
 - **SSRF:** imported and contact URLs are never fetched. Provider hosts come from configuration; board identifiers are encoded.
 - **XSS:** React escaping; listing text is rendered as text; links must be http or https.

@@ -61,6 +61,16 @@ signature, expiry, state, and nonce are checked before an account is created or
 linked. Console setup and account rules are in
 [docs/google-oidc.md](../google-oidc.md).
 
+### LinkedIn OpenID Connect
+
+The same flow with the `openid` and `email` scopes, at
+`GET /oauth2/authorization/linkedin`, `GET /login/oauth2/code/linkedin` and
+`POST /api/v1/auth/linkedin/link/start`. Its redirects carry `provider=linkedin`
+next to `oidc`, for example `/login?oidc=link-required&provider=linkedin`; a
+redirect without `provider` is about Google. LinkedIn supports neither nonce nor
+PKCE, a registered email is never linked without the password, and an account made
+with LinkedIn has no proven address. See [docs/linkedin-oidc.md](../linkedin-oidc.md).
+
 ## Candidate profile
 
 | Method | Path | Request | Success |
@@ -131,7 +141,7 @@ The metadata response contains the sanitized original filename, type, size, time
 - Applications include `allowedStages` and `canUndo`; `POST /api/v1/applications/{id}/undo` records a new event that reverses the latest change.
 - `GET /api/v1/reminders/notifications` lists due in-app notices, `POST .../{id}/read` dismisses one, and `GET`/`PUT /api/v1/reminders/preferences` turns them off or on. A candidate may hold 100 open reminders and create 30 an hour. Nothing is emailed.
 - `GET /api/v1/auth/me` includes `admin`.
-- Outreach: `GET /api/v1/outreach/options` says whether AI is available, which provider would receive data and how many AI drafts remain. `POST /api/v1/outreach/drafts` takes `{ jobId, draftType, useAi, consent }` with types `EMAIL`, `COVER_LETTER`, `REFERRAL_REQUEST`, `LINKEDIN_NOTE`, `FOLLOW_UP`; without AI, or when AI fails or returns unsupported claims, a template is returned with a `notice`. `POST .../drafts/{id}/regenerate` creates the next version.
+- Outreach: `GET /api/v1/outreach/options` says whether AI is available, which provider would receive data and how many AI drafts remain. `POST /api/v1/outreach/drafts` takes `{ jobId, draftType, useAi, consent }` with types `EMAIL`, `COVER_LETTER`, `REFERRAL_REQUEST`, `LINKEDIN_NOTE`, `FOLLOW_UP`; without AI, or when AI fails or returns unsupported claims, a template is returned with a `notice`. A `REFERRAL_REQUEST` uses the candidate's confirmed results too, keeps `[Name]` for the candidate to fill in and includes the listing's address. `POST .../drafts/{id}/regenerate` creates the next version.
 - Outreach in batches: `POST /api/v1/outreach/batches` with `{ jobIds (1–20), style, useAi, consent }` returns `202` with `{ batchId, queued: [{ jobId, draftId }], skipped: [{ jobId, reason }] }` (`ALREADY_DRAFTED`, `NO_CREDITS`, `UNAVAILABLE`), or `409` until the resume is confirmed. Drafts carry `style`, `status`, `group` (`IN_PROGRESS`, `READY`, `NEEDS_YOU`, `CLOSED`), `recipient` (`email`, `name`, `role`, `source`, `sourceUrl`, `confidence`), a read-only `footer` with the opt-out link, `errorCode`, `freeRewritesLeft`, `readyAt` and `sentAt`. `PUT .../drafts/{id}/recipient` with `{ email, name }` (`400` for an unusable address, `409` for a suppressed one), `POST .../drafts/{id}/rewrite` with `{ style, useAi, consent }` (`402` once the free rewrites are used and no credit is left), `POST .../retry`, `.../sent`, `.../close`; `GET`/`PUT /api/v1/outreach/style`. `GET /api/v1/outreach/stream` is `text/event-stream` with `draft`, `delta` and `queue` events. See [job-outreach.md](../job-outreach.md#drafting-phase-4).
 - Application answers: `GET /api/v1/application-answers` returns the saved answers, what the confirmed CV offers for the empty ones, and answers to other questions. `PUT` saves the usual answers (an empty one is cleared). `POST /api/v1/application-answers/saved` keeps the answer to one question, replacing the one kept for it; `400` for personal, health, identity-document and consent questions, `409` at 100 answers. `DELETE /api/v1/application-answers/saved/{id}` removes one. See [autofill.md](../autofill.md).
 - Browser extension: `GET`, `POST` and `DELETE /api/v1/extension-key` (session and CSRF token as usual) report, create and end the account's key; `POST` returns it once and ends the one before, `409` while `LUMIO_EXTENSION_ENABLED` is off. `/api/v1/extension/**` is signed in by `Authorization: Bearer plx_...` only, has no session, cookie or CSRF token, and accepts cross-origin calls from browser extensions, not web pages: `GET /me`, `POST /form` (your answers with their sources, work countries, saved answers, CV name and the known listing for `pageUrl`), `GET /cv` (the file, as base64), `POST /answers` (keep one), `POST /applied` (record an application the candidate says they sent; an unknown listing is added privately). The key opens nothing else. See [autofill.md](../autofill.md).

@@ -51,6 +51,8 @@ public class OutreachDraftService {
 	private final DraftStore drafts;
 	private final AccountIdentityService identity;
 	private final JobCatalogService jobs;
+	private final OutreachFactsReader factsReader;
+	private final ReferralRequestWriter referrals;
 	private final CandidateProfileService profiles;
 	private final AiGateway ai;
 	private final CreditService credits;
@@ -62,11 +64,14 @@ public class OutreachDraftService {
 	private final DraftGuard guard = new DraftGuard();
 
 	public OutreachDraftService(DraftStore drafts, AccountIdentityService identity, JobCatalogService jobs,
+			OutreachFactsReader factsReader, ReferralRequestWriter referrals,
 			CandidateProfileService profiles, AiGateway ai, CreditService credits, DraftViews views, DraftPublisher publisher,
 			ProductEvents events, ObjectMapper mapper) {
 		this.drafts = drafts;
 		this.identity = identity;
 		this.jobs = jobs;
+		this.factsReader = factsReader;
+		this.referrals = referrals;
 		this.profiles = profiles;
 		this.ai = ai;
 		this.credits = credits;
@@ -106,11 +111,13 @@ public class OutreachDraftService {
 			throw new ApiException(429, ErrorCodes.RATE_LIMITED, "Too many drafts", "Delete some drafts first.");
 		}
 		var job = jobs.get(jobId, owner);
-		DraftFacts facts = facts(email, job);
-		if (facts.skills().isEmpty()) {
-			throw new ApiException(409, ErrorCodes.CONFLICT, "Resume facts required",
-					"Confirm your resume details before creating a draft.");
+		if (type == DraftType.REFERRAL_REQUEST) {
+			if (!factsReader.ready(owner)) throw factsRequired();
+			return save(owner, jobId, type, version, referrals.write(owner, factsReader.read(owner, jobId, null),
+					job.job().sourceUrl(), useAi));
 		}
+		DraftFacts facts = facts(email, job);
+		if (facts.skills().isEmpty()) throw factsRequired();
 
 		DraftTemplates.Text text = null;
 		String generator = "TEMPLATE";
@@ -137,12 +144,23 @@ public class OutreachDraftService {
 			}
 		}
 		if (text == null) text = templates.write(type, facts);
+		return save(owner, jobId, type, version,
+				new DraftStore.Written(text.subject(), text.body(), generator, model, PROMPT_VERSION, notice));
+	}
 
+	/** The notice is shown with the new draft only, not stored. */
+	private OutreachResponses.Draft save(UUID owner, UUID jobId, DraftType type, int version, DraftStore.Written text) {
 		UUID id = UUID.randomUUID();
-		drafts.insertWritten(id, owner, jobId, type.name(), "AI".equals(generator) ? Instant.now() : null,
-				new DraftStore.Written(clip(text.subject(), 200), text.body(), generator, model, PROMPT_VERSION, null), version);
+		drafts.insertWritten(id, owner, jobId, type.name(), "AI".equals(text.generator()) ? Instant.now() : null,
+				new DraftStore.Written(clip(text.subject(), 200), text.content(), text.generator(), text.model(),
+						text.promptVersion(), null), version);
 		events.record(owner, ProductEvents.Name.DRAFT_CREATED);
-		return views.view(drafts.find(id).orElseThrow(), notice);
+		return views.view(drafts.find(id).orElseThrow(), text.notice());
+	}
+
+	private static ApiException factsRequired() {
+		return new ApiException(409, ErrorCodes.CONFLICT, "Resume facts required",
+				"Confirm your resume details before creating a draft.");
 	}
 
 	/** Every draft, styled emails included, most recently changed first. */

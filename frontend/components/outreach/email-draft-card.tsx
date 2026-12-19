@@ -121,18 +121,21 @@ export function EmailDraftCard({ draft, live, styles, options, pending, run, sen
 }
 
 function Progress({ draft, live }: { draft: OutreachDraft; live: string | undefined }) {
-  const preview = live ? livePreview(live) : null;
+  // A template's text is stored before the address search ends; a model's text arrives as it is written.
+  const preview = live ? livePreview(live) : { subject: draft.subject, body: draft.content };
   return (
     <div className="space-y-3">
       <p className="flex items-center gap-2 text-sm" role="status">
         <Loader2Icon aria-hidden="true" className="size-4 animate-spin text-muted-foreground motion-reduce:animate-none" />
         {progressText(draft)}
       </p>
-      {preview && (preview.subject || preview.body) ? (
+      {preview.subject || preview.body ? (
         <div className="rounded-lg border bg-muted/30 p-3 text-sm">
           {preview.subject ? <p className="font-medium">{preview.subject}</p> : null}
           <p className="mt-2 whitespace-pre-wrap text-muted-foreground">{preview.body}</p>
-          <p className="mt-2 text-xs text-muted-foreground">Pentalamp checks this against your details when it&apos;s done.</p>
+          <p className="mt-2 text-xs text-muted-foreground">
+            {live ? "Pentalamp checks this against your details when it's done." : "You can edit this as soon as the address search ends."}
+          </p>
         </div>
       ) : (
         <div className="space-y-2" aria-hidden="true">

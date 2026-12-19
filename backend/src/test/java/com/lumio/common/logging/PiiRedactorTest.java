@@ -96,6 +96,18 @@ class PiiRedactorTest {
 	}
 
 	@Test
+	void redactsLinkedInCredentials() {
+		String secret = "WPL_AP1.AbCdEf0123456789.x+Y/z==";
+		String code = "AQ" + "Tx_9-".repeat(20);
+
+		assertThat(PiiRedactor.redact("configured " + secret)).isEqualTo("configured [REDACTED]");
+		assertThat(PiiRedactor.redact("GET /login/oauth2/code/linkedin?code=" + code + "&state=x"))
+				.isEqualTo("GET /login/oauth2/code/linkedin?code=[REDACTED]&state=x");
+		// Ordinary text that merely starts alike stays.
+		assertThat(PiiRedactor.redact("AQI readings for AQUA Labs")).isEqualTo("AQI readings for AQUA Labs");
+	}
+
+	@Test
 	void redactsJobFeedKeysInAddresses() {
 		assertThat(PiiRedactor.redact("GET https://api.adzuna.com/v1/api/jobs/in/search/1?app_id=a1b2c3&app_key=0123abcdef&what=java"))
 				.isEqualTo("GET https://api.adzuna.com/v1/api/jobs/in/search/1?app_id=[REDACTED]&app_key=[REDACTED]&what=java");

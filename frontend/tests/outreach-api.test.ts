@@ -5,7 +5,7 @@ import { clearCsrfTokenCache } from "../lib/auth-api.ts";
 import {
   applyDelta, appliedJobs, attachCv, batchSummary, cancelSend, closeDraft, confidenceText, cvProblem, cvSummary, draftedEmail, emailOffer,
   failureText, filterCounts, filterFromParam, followUpDue, followUpsFirst, fullText, getDraftedJobs, getSendQueue, getStyles, inFilter, listDrafts, livePreview, mailtoLink, markBounced, markDraftSent,
-  markReplied, openDraftStream, outreachHref, progressText, queueDrafts, queueText, removeDraft, resumeSending, retryDraft, rewriteDraft,
+  markReplied, mergeDrafts, openDraftStream, outreachHref, progressText, queueDrafts, queueText, removeDraft, resumeSending, retryDraft, rewriteDraft,
   rewriteLabel, saveDraftText, saveStyle, sendable, sendDrafts, sendSummary, SEND_SKIP_TEXT, setRecipient, SKIP_TEXT, SOURCE_TEXT,
   statusLabel, STYLE_COPY, STYLE_ORDER, upsertDraft, wordCount, writeFollowUp,
   type DraftedJob, type OutreachDraft, type SendQueue,
@@ -208,6 +208,19 @@ test("live changes replace older copies only and keep the newest first", () => {
   assert.equal(upsertDraft([], older).length, 1);
 });
 
+test("a loaded list keeps an email that changed over the live stream while it was on its way", () => {
+  const finished = draft({ id: "a", status: "READY", updatedAt: "2026-12-07T10:00:02Z" });
+  const stale = draft({ id: "a", status: "FINDING_CONTACT", group: "IN_PROGRESS", updatedAt: "2026-12-07T10:00:01Z" });
+  const edited = draft({ id: "b", content: "New text", updatedAt: "2026-12-07T10:00:05Z" });
+
+  const merged = mergeDrafts([finished, draft({ id: "b" }), draft({ id: "removed" })], [stale, edited]);
+
+  assert.deepEqual(merged.map((d) => d.id), ["a", "b"]);
+  assert.equal(merged[0].status, "READY");
+  assert.equal(merged[1].content, "New text");
+  assert.deepEqual(mergeDrafts([], [stale]), [stale]);
+});
+
 test("streamed text builds up per draft and starts again on a reset", () => {
   let live = applyDelta({}, { id: "d1", text: "Subject: Hi", reset: false });
   live = applyDelta(live, { id: "d1", text: "\n\nHello", reset: false });
@@ -328,12 +341,14 @@ test("the live stream listens with credentials and passes on drafts, text and re
   const drafts: OutreachDraft[] = [];
   const deltas: string[] = [];
   const queues: SendQueue[] = [];
+  let opens = 0;
   let reconnects = 0;
 
   const stop = openDraftStream({
     onDraft: (d) => drafts.push(d),
     onDelta: (d) => deltas.push(d.text),
     onQueue: (q) => queues.push(q),
+    onOpen: () => { opens += 1; },
     onReconnect: () => { reconnects += 1; },
   }, (address) => { url = address; return source; });
 
@@ -350,6 +365,7 @@ test("the live stream listens with credentials and passes on drafts, text and re
 
   assert.equal(drafts.length, 1);
   assert.deepEqual(deltas, ["Hel"]);
+  assert.equal(opens, 1);
   assert.equal(reconnects, 1);
   assert.equal(closed, true);
 });

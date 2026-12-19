@@ -138,7 +138,20 @@ public class StyledDraftWriter {
 
 	/** Candidate first (the same for every listing in a batch), the listing last. The recipient is never included. */
 	static String prompt(EmailStyle style, OutreachFacts f, List<String> problems) {
-		StringBuilder p = new StringBuilder("CANDIDATE\n");
+		StringBuilder p = new StringBuilder();
+		candidate(p, f);
+		p.append("STYLE\n").append(style.name()).append(", ").append(style.minWords()).append('-').append(style.maxWords())
+				.append(" words including greeting and sign-off\n");
+		job(p, f);
+		if (!problems.isEmpty()) {
+			p.append("YOUR LAST DRAFT WAS REJECTED\n").append(problems.stream().map(problem -> "- " + problem)
+					.collect(Collectors.joining("\n"))).append("\nWrite it again without these problems.\n");
+		}
+		return p.toString();
+	}
+
+	static void candidate(StringBuilder p, OutreachFacts f) {
+		p.append("CANDIDATE\n");
 		line(p, "Name", f.candidateName());
 		line(p, "Degree", f.degree());
 		line(p, "Field", f.fieldOfStudy());
@@ -154,19 +167,15 @@ public class StyledDraftWriter {
 		if (f.wins().isEmpty()) p.append("(none)\n");
 		f.wins().forEach(win -> p.append("- ").append(win.text())
 				.append(win.place() == null ? "" : " [" + (win.workplace() ? "at " : "") + win.place() + "]").append('\n'));
-		p.append("STYLE\n").append(style.name()).append(", ").append(style.minWords()).append('-').append(style.maxWords())
-				.append(" words including greeting and sign-off\n");
+	}
+
+	static void job(StringBuilder p, OutreachFacts f) {
 		p.append("JOB\n");
 		line(p, "Title", f.jobTitle());
 		line(p, "Company", f.company());
 		line(p, "Skills the listing asks for that the candidate has", f.matchedSkills().isEmpty() ? "(none listed)"
 				: String.join(", ", f.matchedSkills()));
 		if (f.observation() != null) p.append("LISTING_EXCERPT\n<<<\n").append(f.observation()).append("\n>>>\n");
-		if (!problems.isEmpty()) {
-			p.append("YOUR LAST DRAFT WAS REJECTED\n").append(problems.stream().map(problem -> "- " + problem)
-					.collect(Collectors.joining("\n"))).append("\nWrite it again without these problems.\n");
-		}
-		return p.toString();
 	}
 
 	private static void line(StringBuilder p, String label, String value) {

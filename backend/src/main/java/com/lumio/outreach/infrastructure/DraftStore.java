@@ -171,8 +171,15 @@ public class DraftStore {
 	public void requeue(UUID id, String style, UUID batchId, UUID reservationId, Instant consentAt) {
 		jdbc.update("""
 				UPDATE outreach_drafts SET status = 'QUEUED', style = ?, batch_id = ?, reservation_id = ?, ai_consent_at = ?,
-				    error_code = NULL, notice = NULL, status_changed_at = now(), updated_at = now() WHERE id = ?
+				    subject = NULL, content = '', error_code = NULL, notice = NULL, status_changed_at = now(), updated_at = now()
+				WHERE id = ?
 				""", style, batchId, reservationId, ts(consentAt), id);
+	}
+
+	/** The text of an email still being prepared, shown while its address is looked for. */
+	public void preview(UUID id, Written text) {
+		jdbc.update("UPDATE outreach_drafts SET subject = ?, content = ?, updated_at = now() WHERE id = ?",
+				clip(text.subject(), 200), text.content(), id);
 	}
 
 	public void recipient(UUID id, Recipient to) {

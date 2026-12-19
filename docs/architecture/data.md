@@ -97,6 +97,10 @@ V9 adds company and source-board configuration, normalized jobs, private saved j
 - The one-email-per-listing index no longer counts follow-ups; another allows each follow-up number once unless it was closed.
 - `email_sends` gains `cv_object_key` (the stored CV approved with the click) and `message_id_header`.
 
+`V28__linkedin_link_requests.sql`:
+
+- `oidc_link_requests.provider` also accepts `linkedin`. `external_identities` already accepted any provider, so signing in with LinkedIn needed no change.
+
 ## Creating a migration
 
 1. Add `backend/src/main/resources/db/migration/V<n>__short_snake_case_description.sql`, using the next integer after the highest committed version. For example, `V3__resume_documents.sql`.
@@ -132,9 +136,9 @@ V14 adds a generated full-text column and requirement columns to `jobs` (filled 
 
 ### Application answers
 
-V28 adds `application_answers` (one row per account: phone, profile links, notice period, expected and current pay, countries the candidate may work in, relocation) and `saved_answers` (other questions, unique per account by `question_key`). Both hold only what the candidate typed or chose to keep, are exported, and go with the account. See [autofill.md](../autofill.md).
+V29 adds `application_answers` (one row per account: phone, profile links, notice period, expected and current pay, countries the candidate may work in, relocation) and `saved_answers` (other questions, unique per account by `question_key`). Both hold only what the candidate typed or chose to keep, are exported, and go with the account. See [autofill.md](../autofill.md).
 
-V29 adds `extension_keys`: one browser extension key per account, kept only as a SHA-256 hash. It ends when the candidate removes it, creates another, resets their password or deletes the account, and after 90 days without use.
+V30 adds `extension_keys`: one browser extension key per account, kept only as a SHA-256 hash. It ends when the candidate removes it, creates another, resets their password or deletes the account, and after 90 days without use.
 
 ### Search timing
 

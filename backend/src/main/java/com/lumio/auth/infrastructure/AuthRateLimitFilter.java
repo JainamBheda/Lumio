@@ -70,8 +70,9 @@ public final class AuthRateLimitFilter extends OncePerRequestFilter {
 			return null;
 		}
 		return switch (path) {
-			case "/api/v1/auth/login", "/api/v1/auth/google/link/start", "/api/v1/account/delete" -> new Policy("login",
-					properties.loginAttempts(), Duration.ofMinutes(properties.loginWindowMinutes()));
+			case "/api/v1/auth/login", "/api/v1/auth/google/link/start", "/api/v1/auth/linkedin/link/start",
+					"/api/v1/account/delete" -> new Policy("login", properties.loginAttempts(),
+					Duration.ofMinutes(properties.loginWindowMinutes()));
 			case "/api/v1/auth/register", "/api/v1/auth/password-reset/request" -> new Policy("email-request", properties.requestAttempts(),
 							Duration.ofMinutes(properties.requestWindowMinutes()));
 			case "/api/v1/auth/password-reset/confirm" ->

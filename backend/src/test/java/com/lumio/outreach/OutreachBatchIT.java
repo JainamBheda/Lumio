@@ -60,6 +60,8 @@ import com.lumio.outreach.api.DraftBatchService;
 import com.lumio.outreach.api.EmailDraftService;
 import com.lumio.outreach.api.OutreachDraftService;
 import com.lumio.outreach.api.OutreachRequests.BatchRequest;
+import com.lumio.outreach.api.OutreachRequests.GenerateRequest;
+import com.lumio.outreach.api.OutreachRequests.RegenerateRequest;
 import com.lumio.outreach.api.OutreachRequests.RecipientRequest;
 import com.lumio.outreach.api.OutreachRequests.RewriteRequest;
 import com.lumio.outreach.api.OutreachResponses;
@@ -230,6 +232,113 @@ class OutreachBatchIT {
 		assertThat(site.requests("northwind.example")).isEqualTo(2);
 		assertThat(credits.balance(owner).balance()).isEqualTo(13);
 		assertThat(credits.balance(owner).held()).isZero();
+	}
+
+	@Test
+	void theTextShowsWhileTheEmployersSiteIsStillRead() {
+		UUID company = company("Northwind Labs", "https://northwind.example");
+		site.page("https://northwind.example/", "<p>Questions: Priya Shah, Recruiter, priya.shah@northwind.example</p>");
+		UUID job = job(company, source(company), "Backend Engineer", "Build APIs.");
+		AtomicReference<OutreachResponses.Draft> meanwhile = new AtomicReference<>();
+		site.onRead(() -> meanwhile.compareAndSet(null, drafts.list(email).getFirst()));
+
+		batches.batch(email, new BatchRequest(List.of(job), "GAP_PROOF", false, false));
+		worker.drain();
+
+		assertThat(meanwhile.get().status()).isEqualTo("FINDING_CONTACT");
+		assertThat(meanwhile.get().content()).startsWith("Hello Northwind Labs team,\n").endsWith("Asha Rao");
+		OutreachResponses.Draft ready = drafts.list(email).getFirst();
+		assertThat(ready.status()).isEqualTo("READY");
+		assertThat(ready.recipient().email()).isEqualTo("priya.shah@northwind.example");
+		// Only the greeting waits for the person who was found.
+		assertThat(ready.subject()).isEqualTo(meanwhile.get().subject());
+		assertThat(ready.content()).isEqualTo(meanwhile.get().content().replace("Hello Northwind Labs team,", "Hi Priya,"));
+	}
+
+	@Test
+	void aDraftRemovedDuringTheAddressSearchStaysRemovedWithItsCreditBack() {
+		UUID company = company("Northwind Labs", "https://northwind.example");
+		site.page("https://northwind.example/", "<p>Jobs: careers@northwind.example</p>");
+		UUID job = job(company, source(company), "Backend Engineer", "Build APIs.");
+		UUID id = batches.batch(email, new BatchRequest(List.of(job), "GAP_PROOF", false, false)).queued().getFirst().draftId();
+		site.onRead(() -> {
+			if (!drafts.list(email).isEmpty()) drafts.delete(email, id);
+		});
+
+		worker.drain();
+
+		assertThat(drafts.list(email)).isEmpty();
+		assertThat(credits.balance(owner).balance()).isEqualTo(15);
+		assertThat(credits.balance(owner).held()).isZero();
+	}
+
+	@Test
+	void aReferralRequestUsesConfirmedResultsAndTheListingsSkills() {
+		UUID company = company("Northwind Labs", null);
+		UUID job = job(company, source(company), "Backend Engineer", "Build APIs.");
+		jdbc.update("UPDATE jobs SET analysis = '{\"requiredSkills\":[{\"value\":\"Java\"},{\"value\":\"Kafka\"}]}'::jsonb "
+				+ "WHERE id = ?", job);
+
+		OutreachResponses.Draft written = drafts.generate(email, new GenerateRequest(job, "REFERRAL_REQUEST", false, false));
+
+		assertThat(written.generator()).isEqualTo("TEMPLATE");
+		assertThat(written.status()).isEqualTo("READY");
+		assertThat(written.style()).isNull();
+		assertThat(written.subject()).isEqualTo("Referral request: Backend Engineer at Northwind Labs");
+		assertThat(written.content()).startsWith("Hi [Name],\n\nI'm Asha Rao, a B.Tech graduate")
+				.contains("- I work with Java and Kafka, which the listing asks for.", "- At Acme, I ",
+						"\n\nThe listing: https://listings.example/" + job + "\n\nBest regards,\nAsha Rao");
+		assertThat(REQUESTS).isEmpty();
+		assertThat(credits.balance(owner).balance()).isEqualTo(15);
+		assertThat(drafts.regenerate(email, written.id(), new RegenerateRequest(false, false)).version()).isEqualTo(2);
+
+		String unconfirmed = "new-" + UUID.randomUUID() + "@example.com";
+		account(unconfirmed, "{}");
+		assertThatThrownBy(() -> drafts.generate(unconfirmed, new GenerateRequest(job, "REFERRAL_REQUEST", false, false)))
+				.isInstanceOf(ApiException.class).hasMessageContaining("Confirm your resume details");
+		assertThatThrownBy(() -> drafts.generate(email, new GenerateRequest(job, "REFERRAL_REQUEST", true, false)))
+				.isInstanceOf(ApiException.class).hasMessageContaining("Confirm what may be shared");
+	}
+
+	@Test
+	void anAiReferralRequestIsCheckedAndReplacedWhenItInventsSomething() {
+		UUID company = company("Northwind Labs", null);
+		UUID job = job(company, source(company), "Backend Engineer", "Build APIs.");
+		String honest = """
+				Subject: Referral for the Backend Engineer role
+
+				[[GREETING]]
+
+				I'm Asha Rao, a B.Tech graduate with 1 year of experience. I'm applying for the Backend Engineer role at \
+				Northwind Labs, and I'd be grateful if you would consider referring me.
+
+				At Acme, I shipped invoicing used by 200 customers, and I work with Java, Kafka and PostgreSQL every week. \
+				I'd like to bring that to a team that builds services people depend on.
+
+				I can send my CV and a short summary to paste into a form. If you'd rather not refer me, that's completely fine.
+
+				Best regards,
+				Asha Rao""";
+		REPLY.set(honest);
+
+		OutreachResponses.Draft written = drafts.generate(email, new GenerateRequest(job, "REFERRAL_REQUEST", true, true));
+
+		assertThat(written.notice()).isNull();
+		assertThat(written.generator()).isEqualTo("AI");
+		assertThat(written.promptVersion()).isEqualTo("outreach-referral-v1");
+		assertThat(written.subject()).isEqualTo("Referral for the Backend Engineer role");
+		assertThat(written.content()).startsWith("Hi [Name],\n\nI'm Asha Rao")
+				.endsWith("\n\nThe listing: https://listings.example/" + job + "\n\nBest regards,\nAsha Rao");
+		assertThat(REQUESTS.getFirst()).doesNotContain(email, "https://listings.example");
+
+		REPLY.set(honest.replace("If you'd rather", "As a fellow alumnus you may relate. If you'd rather"));
+		OutreachResponses.Draft invented = drafts.generate(email, new GenerateRequest(job, "REFERRAL_REQUEST", true, true));
+
+		assertThat(invented.generator()).isEqualTo("TEMPLATE");
+		assertThat(invented.notice()).contains("claimed you know each other", "template");
+		assertThat(invented.content()).doesNotContain("alumnus");
+		assertThat(jdbc.queryForList("SELECT status FROM ai_usage ORDER BY created_at", String.class))
+				.containsExactly("COMPLETED", "REJECTED");
 	}
 
 	@Test
@@ -602,6 +711,12 @@ class OutreachBatchIT {
 
 		private final Map<String, String> pages = new ConcurrentHashMap<>();
 		private final List<String> requested = new CopyOnWriteArrayList<>();
+		private volatile Runnable onRead = () -> { };
+
+		/** Runs while a page is being read. */
+		void onRead(Runnable action) {
+			onRead = action;
+		}
 
 		void page(String url, String html) {
 			pages.put(url, "<html><body>" + html + "</body></html>");
@@ -610,6 +725,7 @@ class OutreachBatchIT {
 		void clear() {
 			pages.clear();
 			requested.clear();
+			onRead = () -> { };
 		}
 
 		long requests(String host) {
@@ -619,6 +735,7 @@ class OutreachBatchIT {
 		@Override
 		public Page read(URI uri) {
 			requested.add(uri.toString());
+			onRead.run();
 			String html = pages.get(uri.toString());
 			return html == null ? Page.failed(uri, "HTTP_404") : new Page(uri, html, null);
 		}

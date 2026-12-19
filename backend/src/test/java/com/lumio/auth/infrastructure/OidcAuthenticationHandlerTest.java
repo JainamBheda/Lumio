@@ -33,22 +33,24 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 
 import com.lumio.auth.api.AuthProperties;
 import com.lumio.auth.api.AuthSessionService;
-import com.lumio.auth.api.GoogleOidcAccountService;
-import com.lumio.auth.api.GoogleOidcLinkService;
+import com.lumio.auth.api.OidcAccountService;
+import com.lumio.auth.api.OidcLinkService;
+import com.lumio.auth.domain.OidcProvider;
 import com.lumio.common.error.ApiException;
 import com.lumio.common.error.ErrorCodes;
 
 /** Verifies that OIDC outcomes create a normal app session and safe frontend redirects. */
-class GoogleOidcAuthenticationHandlerTest {
+class OidcAuthenticationHandlerTest {
 
 	private static final String RAW_LINK_TOKEN = "r".repeat(43);
 
+	private final ClientRegistration linkedInRegistration = GoogleOidcTestFixtures.linkedInRegistration();
 	private ClientRegistration registration;
-	private GoogleOidcClaimsValidator claimsValidator;
-	private GoogleOidcAccountService accounts;
-	private GoogleOidcLinkService links;
+	private OidcClaimsValidator claimsValidator;
+	private OidcAccountService accounts;
+	private OidcLinkService links;
 	private AuthSessionService sessions;
-	private GoogleOidcAuthenticationHandler handler;
+	private OidcAuthenticationHandler handler;
 	private UserDetails principal;
 	private OidcUser user;
 	private OAuth2AuthenticationToken authentication;
@@ -58,12 +60,13 @@ class GoogleOidcAuthenticationHandlerTest {
 		registration = GoogleOidcTestFixtures.registration();
 		ClientRegistrationRepository registrations = mock(ClientRegistrationRepository.class);
 		when(registrations.findByRegistrationId("google")).thenReturn(registration);
-		claimsValidator = mock(GoogleOidcClaimsValidator.class);
-		accounts = mock(GoogleOidcAccountService.class);
-		links = mock(GoogleOidcLinkService.class);
+		when(registrations.findByRegistrationId("linkedin")).thenReturn(linkedInRegistration);
+		claimsValidator = mock(OidcClaimsValidator.class);
+		accounts = mock(OidcAccountService.class);
+		links = mock(OidcLinkService.class);
 		sessions = mock(AuthSessionService.class);
 		AuthProperties properties = new AuthProperties("http://localhost:3000/", List.of(), 10);
-		handler = new GoogleOidcAuthenticationHandler(registrations, claimsValidator, accounts,
+		handler = new OidcAuthenticationHandler(registrations, claimsValidator, accounts,
 				links, sessions, properties, Clock.fixed(GoogleOidcTestFixtures.NOW, ZoneOffset.UTC));
 		principal = User.withUsername(GoogleOidcTestFixtures.EMAIL).password("").roles("USER").build();
 		user = GoogleOidcTestFixtures.oidcUser(GoogleOidcTestFixtures.idToken());
@@ -91,17 +94,17 @@ class GoogleOidcAuthenticationHandlerTest {
 		UUID userId = UUID.randomUUID();
 		MockHttpServletRequest request = new MockHttpServletRequest();
 		MockHttpSession session = new MockHttpSession();
-		session.setAttribute(GoogleOidcLinkService.LINK_SESSION_ATTRIBUTE, RAW_LINK_TOKEN);
+		session.setAttribute(OidcLinkService.LINK_SESSION_ATTRIBUTE, RAW_LINK_TOKEN);
 		request.setSession(session);
-		when(links.consume(RAW_LINK_TOKEN, GoogleOidcTestFixtures.EMAIL)).thenReturn(userId);
+		when(links.consume(OidcProvider.GOOGLE, RAW_LINK_TOKEN, GoogleOidcTestFixtures.EMAIL)).thenReturn(userId);
 		when(accounts.linkAndSignIn(userId, user, registration)).thenReturn(principal);
 		MockHttpServletResponse response = new MockHttpServletResponse();
 
 		handler.onAuthenticationSuccess(request, response, authentication);
 
 		assertThat(response.getRedirectedUrl()).isEqualTo("http://localhost:3000/settings?oidc=linked");
-		assertThat(session.getAttribute(GoogleOidcLinkService.LINK_SESSION_ATTRIBUTE)).isNull();
-		verify(links).consume(RAW_LINK_TOKEN, GoogleOidcTestFixtures.EMAIL);
+		assertThat(session.getAttribute(OidcLinkService.LINK_SESSION_ATTRIBUTE)).isNull();
+		verify(links).consume(OidcProvider.GOOGLE, RAW_LINK_TOKEN, GoogleOidcTestFixtures.EMAIL);
 		verify(sessions).establish(eq(request), eq(response), any());
 		verify(accounts, never()).signIn(any(), any());
 	}
@@ -123,7 +126,7 @@ class GoogleOidcAuthenticationHandlerTest {
 	void callbackFailureRemovesAnyPendingLinkToken() throws Exception {
 		MockHttpServletRequest request = new MockHttpServletRequest();
 		MockHttpSession session = new MockHttpSession();
-		session.setAttribute(GoogleOidcLinkService.LINK_SESSION_ATTRIBUTE, RAW_LINK_TOKEN);
+		session.setAttribute(OidcLinkService.LINK_SESSION_ATTRIBUTE, RAW_LINK_TOKEN);
 		request.setSession(session);
 		MockHttpServletResponse response = new MockHttpServletResponse();
 
@@ -131,8 +134,53 @@ class GoogleOidcAuthenticationHandlerTest {
 				new OAuth2AuthenticationException(new OAuth2Error("invalid_state_parameter")));
 
 		assertThat(response.getRedirectedUrl()).isEqualTo("http://localhost:3000/settings?oidc=failed");
-		assertThat(session.getAttribute(GoogleOidcLinkService.LINK_SESSION_ATTRIBUTE)).isNull();
+		assertThat(session.getAttribute(OidcLinkService.LINK_SESSION_ATTRIBUTE)).isNull();
 		verifyNoInteractions(sessions);
+	}
+
+	@Test
+	void linkedInSignInUsesItsOwnRegistrationAndNamesItselfInFailures() throws Exception {
+		OidcUser linkedInUser = GoogleOidcTestFixtures.linkedInUser("true");
+		OAuth2AuthenticationToken linkedIn = new OAuth2AuthenticationToken(linkedInUser, List.of(), "linkedin");
+		when(accounts.signIn(linkedInUser, linkedInRegistration)).thenReturn(principal)
+				.thenThrow(new ApiException(409, ErrorCodes.ACCOUNT_LINK_REQUIRED, "Link required", "Detail."));
+		MockHttpServletResponse signedIn = new MockHttpServletResponse();
+		MockHttpServletResponse refused = new MockHttpServletResponse();
+
+		handler.onAuthenticationSuccess(linkedInCallback(), signedIn, linkedIn);
+		handler.onAuthenticationSuccess(linkedInCallback(), refused, linkedIn);
+
+		assertThat(signedIn.getRedirectedUrl()).isEqualTo("http://localhost:3000/jobs");
+		assertThat(refused.getRedirectedUrl())
+				.isEqualTo("http://localhost:3000/login?oidc=link-required&provider=linkedin");
+		verify(sessions).establish(any(), any(), any());
+	}
+
+	@Test
+	void cancellingAtLinkedInReturnsToSignIn() throws Exception {
+		MockHttpServletResponse response = new MockHttpServletResponse();
+
+		handler.onAuthenticationFailure(linkedInCallback(), response,
+				new OAuth2AuthenticationException(new OAuth2Error("user_cancelled_login")));
+
+		assertThat(response.getRedirectedUrl())
+				.isEqualTo("http://localhost:3000/login?oidc=failed&provider=linkedin");
+		verifyNoInteractions(sessions);
+	}
+
+	@Test
+	void aSignInFromAnotherProviderThanTheCallbackPathIsRefused() throws Exception {
+		MockHttpServletResponse response = new MockHttpServletResponse();
+
+		handler.onAuthenticationSuccess(linkedInCallback(), response, authentication);
+
+		assertThat(response.getRedirectedUrl())
+				.isEqualTo("http://localhost:3000/login?oidc=failed&provider=linkedin");
+		verifyNoInteractions(sessions, accounts);
+	}
+
+	private static MockHttpServletRequest linkedInCallback() {
+		return new MockHttpServletRequest("GET", "/login/oauth2/code/linkedin");
 	}
 
 }

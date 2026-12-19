@@ -4,8 +4,8 @@ import test from "node:test";
 import {
   AuthApiError,
   clearCsrfTokenCache,
-  googleAuthorizationUrl,
-  startGoogleLink,
+  oidcAuthorizationUrl,
+  startOidcLink,
 } from "../lib/auth-api.ts";
 import {
   CURRENT_PASSWORD_ERROR,
@@ -14,11 +14,12 @@ import {
 import {
   LINK_PASSWORD_ERROR,
   OIDC_STATUSES,
-  googleLinkErrorMessage,
+  oidcLinkErrorMessage,
   oidcStatusMessage,
   oidcStatusNoticeCopy,
+  parseOidcProvider,
   parseOidcStatus,
-} from "../lib/google-oidc.ts";
+} from "../lib/oidc.ts";
 
 type FetchCall = { url: string; init: RequestInit };
 
@@ -40,18 +41,18 @@ function requestHeader(init: RequestInit, name: string): string | undefined {
   return new Headers(init.headers).get(name) ?? undefined;
 }
 
-test("googleAuthorizationUrl uses the configured API base once", () => {
+test("oidcAuthorizationUrl uses the configured API base once", () => {
   const original = process.env.NEXT_PUBLIC_API_BASE_URL;
   try {
     process.env.NEXT_PUBLIC_API_BASE_URL = "https://api.example.test/";
     assert.equal(
-      googleAuthorizationUrl(),
+      oidcAuthorizationUrl("google"),
       "https://api.example.test/oauth2/authorization/google",
     );
 
     delete process.env.NEXT_PUBLIC_API_BASE_URL;
     assert.equal(
-      googleAuthorizationUrl(),
+      oidcAuthorizationUrl("google"),
       "http://localhost:8080/oauth2/authorization/google",
     );
   } finally {
@@ -133,7 +134,7 @@ test("validateCurrentPassword checks presence and the backend length cap", () =>
   );
 });
 
-test("startGoogleLink posts the current password through the CSRF contract", async () => {
+test("startOidcLink posts the current password through the CSRF contract", async () => {
   const originalFetch = globalThis.fetch;
   const calls: FetchCall[] = [];
   const password = "LegacyPass123";
@@ -155,7 +156,7 @@ test("startGoogleLink posts the current password through the CSRF contract", asy
 
   try {
     clearCsrfTokenCache();
-    const result = await startGoogleLink(password);
+    const result = await startOidcLink("google", password);
 
     assert.equal(
       result.message,
@@ -188,7 +189,7 @@ test("startGoogleLink posts the current password through the CSRF contract", asy
   }
 });
 
-test("startGoogleLink failures never echo the submitted password", async () => {
+test("startOidcLink failures never echo the submitted password", async () => {
   const originalFetch = globalThis.fetch;
   const password = "SuperSecretPassword123!";
 
@@ -208,12 +209,12 @@ test("startGoogleLink failures never echo the submitted password", async () => {
 
   try {
     clearCsrfTokenCache();
-    await assert.rejects(startGoogleLink(password), (error: unknown) => {
+    await assert.rejects(startOidcLink("google", password), (error: unknown) => {
       assert.ok(error instanceof AuthApiError);
       assert.equal(error.code, "UNAUTHORIZED");
-      assert.equal(googleLinkErrorMessage(error), LINK_PASSWORD_ERROR);
+      assert.equal(oidcLinkErrorMessage("google", error), LINK_PASSWORD_ERROR);
       assert.ok(!error.message.includes(password));
-      assert.ok(!googleLinkErrorMessage(error).includes(password));
+      assert.ok(!oidcLinkErrorMessage("google", error).includes(password));
       return true;
     });
   } finally {
@@ -227,4 +228,43 @@ test("an unconfigured Google sign-in is explained and points to email and passwo
   const notice = oidcStatusNoticeCopy("login", "unavailable");
   assert.equal(notice?.role, "alert");
   assert.match(notice?.message ?? "", /email and password/);
+});
+
+test("LinkedIn has its own sign-in address, link request and copy", async () => {
+  assert.match(oidcAuthorizationUrl("linkedin"), /\/oauth2\/authorization\/linkedin$/);
+
+  for (const page of ["login", "settings"] as const) {
+    for (const status of OIDC_STATUSES) {
+      const notice = oidcStatusNoticeCopy(page, status, "linkedin");
+      assert.match(notice?.title ?? "", /LinkedIn/);
+      assert.match(notice?.message ?? "", /LinkedIn/);
+      assert.doesNotMatch(`${notice?.title} ${notice?.message}`, /Google/);
+    }
+  }
+  assert.match(oidcLinkErrorMessage("linkedin", new Error("boom")), /LinkedIn linking/);
+
+  const originalFetch = globalThis.fetch;
+  const urls: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = requestUrl(input);
+    urls.push(url);
+    return url.endsWith("/csrf")
+      ? jsonResponse({ token: "csrf-token-123" }, 200)
+      : jsonResponse({ message: "Continue with LinkedIn to finish linking your account." }, 202);
+  }) as typeof fetch;
+  try {
+    clearCsrfTokenCache();
+    await startOidcLink("linkedin", "LegacyPass123");
+    assert.ok(urls.at(-1)?.endsWith("/api/v1/auth/linkedin/link/start"));
+  } finally {
+    globalThis.fetch = originalFetch;
+    clearCsrfTokenCache();
+  }
+});
+
+test("parseOidcProvider accepts only LinkedIn's exact name and otherwise means Google", () => {
+  assert.equal(parseOidcProvider("linkedin"), "linkedin");
+  for (const value of [undefined, "", "google", "LinkedIn", "linkedin<script>", ["linkedin"], null]) {
+    assert.equal(parseOidcProvider(value), "google");
+  }
 });

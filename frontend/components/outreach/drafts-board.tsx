@@ -16,7 +16,7 @@ import { outreachOptions, searchJobs, type Job, type OutreachOptions } from "@/l
 import { creditStore } from "@/lib/credits-api";
 import {
   applyDelta, filterCounts, filterFromParam, FILTERS, followUpDue, followUpsFirst, getSendQueue, getStyles, inFilter, listDrafts,
-  openDraftStream, queueText,
+  mergeDrafts, openDraftStream, queueText,
   resumeSending, sendable, sendDrafts, sendSummary, upsertDraft,
   type DraftFilter, type OutreachDraft, type SendQueue, type StyleInfo,
 } from "@/lib/outreach-api";
@@ -66,7 +66,7 @@ export function DraftsBoard() {
   const [live, setLive] = useState<Record<string, string>>({});
   const [styles, setStyles] = useState<StyleInfo[]>([]);
   const [options, setOptions] = useState<OutreachOptions | null>(null);
-  const [jobs, setJobs] = useState<Job[]>([]);
+  const [jobs, setJobs] = useState<Job[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<Set<string>>(new Set());
@@ -79,18 +79,14 @@ export function DraftsBoard() {
     known.current = new Map(drafts.map((draft) => [draft.id, draft]));
   }, [drafts]);
 
+  // The emails show as soon as they arrive; AI options and the send queue fill in on their own.
   const load = useCallback(async () => {
+    void outreachOptions().then(setOptions).catch(() => setOptions(null));
+    void getSendQueue().then(setQueue).catch(() => setQueue(null));
     try {
-      const [saved, catalog, ai, available, sends] = await Promise.all([
-        listDrafts(), getStyles(), outreachOptions().catch(() => null),
-        searchJobs({ sort: "BEST_MATCH", size: 50 }).catch(() => ({ items: [] as Job[] })),
-        getSendQueue().catch(() => null),
-      ]);
-      setDrafts(saved);
+      const [saved, catalog] = await Promise.all([listDrafts(), getStyles()]);
+      setDrafts((current) => mergeDrafts(current, saved));
       setStyles(catalog.styles);
-      setOptions(ai);
-      setJobs(available.items);
-      setQueue(sends);
       setError("");
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "Couldn't load your emails.");
@@ -103,6 +99,16 @@ export function DraftsBoard() {
     const timer = setTimeout(() => void load(), 0);
     return () => clearTimeout(timer);
   }, [load]);
+
+  // Scoring the listings takes longest and only "Write something else" needs them, so it starts after the emails show.
+  useEffect(() => {
+    if (loading) return;
+    let active = true;
+    searchJobs({ sort: "BEST_MATCH", size: 50 })
+      .then((page) => { if (active) setJobs(page.items); })
+      .catch(() => { if (active) setJobs((current) => current ?? []); });
+    return () => { active = false; };
+  }, [loading]);
 
   useEffect(() => {
     if (loading || !focus || focused.current === focus) return;
@@ -123,6 +129,8 @@ export function DraftsBoard() {
     },
     onDelta: (delta) => setLive((current) => applyDelta(current, delta)),
     onQueue: setQueue,
+    // An email can finish after the list was read and before the stream opened; reading it again catches that.
+    onOpen: () => void listDrafts().then((saved) => setDrafts((current) => mergeDrafts(current, saved))).catch(() => undefined),
     onReconnect: () => void load(),
   }), [load]);
 

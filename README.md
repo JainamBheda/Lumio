@@ -2,7 +2,7 @@
 
 Privacy-conscious job discovery and application workspace for Indian students and fresh graduates.
 
-This repository includes identity (email/password and optional Google OpenID Connect sign-in), candidate profile onboarding, private resume file management, permitted job discovery, application tracking, in-app reminders, published-only contact provenance with recipient opt-out, and outreach emails the candidate approves and sends from their own Gmail (send-only permission, one click per send, throttled).
+This repository includes identity (email/password and optional Google or LinkedIn OpenID Connect sign-in), candidate profile onboarding, private resume file management, permitted job discovery, application tracking, in-app reminders, published-only contact provenance with recipient opt-out, and outreach emails the candidate approves and sends from their own Gmail (send-only permission, one click per send, throttled).
 
 ## Layout
 
@@ -43,7 +43,7 @@ On Windows, use `mvnw.cmd`. The API listens on port 8080.
 - OpenAPI: `GET /api/v1/openapi`
 - Swagger UI: `GET /api/v1/docs`
 - Process health: `GET /actuator/health` (SMTP health is off by default; set `LUMIO_MAIL_HEALTH_ENABLED=true` to include it)
-- Identity: register, login, logout, session details, and password reset under `/api/v1/auth`; Google OIDC sign-in starts at `/oauth2/authorization/google`
+- Identity: register, login, logout, session details, and password reset under `/api/v1/auth`; Google and LinkedIn OIDC sign-in start at `/oauth2/authorization/google` and `/oauth2/authorization/linkedin`
 - Candidate profile: `GET` and `PUT /api/v1/profile/me` save private onboarding details and progress
 - Resume: authenticated `GET`, `POST`, `PUT`, `DELETE /api/v1/resume/me` and `GET /api/v1/resume/me/download`; accepts validated PDF/DOCX files only
 - Jobs: authenticated search and detail under `/api/v1/jobs`; save and unsave jobs with `PUT` and `DELETE /api/v1/jobs/{id}/saved`; manually import a public link at `POST /api/v1/jobs/imports` (Lumio does not fetch the supplied URL)
@@ -78,13 +78,13 @@ Console, register the exact redirect URI, and set `LUMIO_GOOGLE_CLIENT_ID`,
 source control. Console setup, validation, and account-linking rules are in
 [docs/google-oidc.md](docs/google-oidc.md).
 
-### LinkedIn sign-in spike
+### LinkedIn sign-in
 
-LinkedIn OIDC is currently disabled. The app-specific product approval and
-credentials have not been verified, and the server-side sign-in flow has not
-been implemented, so the app shows no LinkedIn control. See
-[docs/linkedin-oidc-spike.md](docs/linkedin-oidc-spike.md) for eligibility,
-scope, setup, and implementation constraints.
+LinkedIn OpenID Connect sign-in is optional and identity-only, with the `openid`
+and `email` scopes. Set `LUMIO_LINKEDIN_CLIENT_ID`,
+`LUMIO_LINKEDIN_CLIENT_SECRET`, and `LUMIO_LINKEDIN_REDIRECT_URI`. Setup,
+account rules, and where LinkedIn differs from Google are in
+[docs/linkedin-oidc.md](docs/linkedin-oidc.md).
 
 ## Frontend
 

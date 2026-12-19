@@ -21,8 +21,9 @@ import org.springframework.stereotype.Component;
 
 import com.lumio.auth.api.AuthProperties;
 import com.lumio.auth.api.AuthSessionService;
-import com.lumio.auth.api.GoogleOidcAccountService;
-import com.lumio.auth.api.GoogleOidcLinkService;
+import com.lumio.auth.api.OidcAccountService;
+import com.lumio.auth.api.OidcLinkService;
+import com.lumio.auth.domain.OidcProvider;
 import com.lumio.common.error.ApiException;
 import com.lumio.common.error.ErrorCodes;
 
@@ -31,23 +32,23 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
-/** Completes a Google login or explicit link with a redirect to the frontend. */
+/** Completes a Google or LinkedIn login, or an explicit link, with a redirect to the frontend. */
 @Component
-public final class GoogleOidcAuthenticationHandler implements AuthenticationSuccessHandler, AuthenticationFailureHandler {
+public final class OidcAuthenticationHandler implements AuthenticationSuccessHandler, AuthenticationFailureHandler {
 
-	private static final Logger log = LoggerFactory.getLogger(GoogleOidcAuthenticationHandler.class);
+	private static final Logger log = LoggerFactory.getLogger(OidcAuthenticationHandler.class);
 
 	private final ClientRegistrationRepository registrations;
-	private final GoogleOidcClaimsValidator claimsValidator;
-	private final GoogleOidcAccountService accounts;
-	private final GoogleOidcLinkService links;
+	private final OidcClaimsValidator claimsValidator;
+	private final OidcAccountService accounts;
+	private final OidcLinkService links;
 	private final AuthSessionService sessions;
 	private final AuthProperties properties;
 	private final Clock clock;
 
-	public GoogleOidcAuthenticationHandler(ClientRegistrationRepository registrations,
-			GoogleOidcClaimsValidator claimsValidator, GoogleOidcAccountService accounts,
-			GoogleOidcLinkService links, AuthSessionService sessions, AuthProperties properties, Clock clock) {
+	public OidcAuthenticationHandler(ClientRegistrationRepository registrations,
+			OidcClaimsValidator claimsValidator, OidcAccountService accounts,
+			OidcLinkService links, AuthSessionService sessions, AuthProperties properties, Clock clock) {
 		this.registrations = registrations;
 		this.claimsValidator = claimsValidator;
 		this.accounts = accounts;
@@ -62,14 +63,15 @@ public final class GoogleOidcAuthenticationHandler implements AuthenticationSucc
 			Authentication authentication) throws IOException, ServletException {
 		String linkToken = takeLinkToken(request);
 		boolean linking = linkToken != null;
+		OidcProvider provider = provider(request);
 		try {
-			OidcUser user = oidcUser(authentication);
-			ClientRegistration registration = registration();
+			OidcUser user = oidcUser(authentication, provider);
+			ClientRegistration registration = registration(provider);
 			claimsValidator.validate(user, registration);
 
 			UserDetails principal;
 			if (linking) {
-				UUID userId = links.consume(linkToken, user.getEmail());
+				UUID userId = links.consume(provider, linkToken, user.getEmail());
 				principal = accounts.linkAndSignIn(userId, user, registration);
 			}
 			else {
@@ -79,24 +81,23 @@ public final class GoogleOidcAuthenticationHandler implements AuthenticationSucc
 			Authentication established = UsernamePasswordAuthenticationToken.authenticated(
 					principal, null, principal.getAuthorities());
 			sessions.establish(request, response, established);
-			redirect(response, linking ? "/settings?oidc=linked" : "/jobs");
+			redirect(response, linking ? status(provider, true, "linked") : "/jobs");
 		}
 		catch (ApiException exception) {
 			// Only the fixed code is logged. Never log claims, tokens, or email addresses.
-			log.warn("Google OIDC sign-in rejected ({})", exception.code());
-			String status = ErrorCodes.ACCOUNT_LINK_REQUIRED.equals(exception.code())
-					? "link-required" : "failed";
-			redirect(response, linking ? "/settings?oidc=" + status : "/login?oidc=" + status);
+			log.warn("{} OIDC sign-in rejected ({})", provider.displayName(), exception.code());
+			redirect(response, status(provider, linking,
+					ErrorCodes.ACCOUNT_LINK_REQUIRED.equals(exception.code()) ? "link-required" : "failed"));
 		}
 		catch (OAuth2AuthenticationException | IllegalArgumentException exception) {
-			log.warn("Google OIDC sign-in rejected ({})", exception.getClass().getSimpleName());
-			redirect(response, linking ? "/settings?oidc=failed" : "/login?oidc=failed");
+			log.warn("{} OIDC sign-in rejected ({})", provider.displayName(), exception.getClass().getSimpleName());
+			redirect(response, status(provider, linking, "failed"));
 		}
 		catch (RuntimeException exception) {
 			// No exception message can reach the log: provider text and claims may be
 			// embedded in it. Only the fixed type name is recorded.
-			log.warn("Google OIDC sign-in failed ({})", exception.getClass().getSimpleName());
-			redirect(response, linking ? "/settings?oidc=failed" : "/login?oidc=failed");
+			log.warn("{} OIDC sign-in failed ({})", provider.displayName(), exception.getClass().getSimpleName());
+			redirect(response, status(provider, linking, "failed"));
 		}
 	}
 
@@ -104,22 +105,35 @@ public final class GoogleOidcAuthenticationHandler implements AuthenticationSucc
 	public void onAuthenticationFailure(HttpServletRequest request, HttpServletResponse response,
 			AuthenticationException exception) throws IOException, ServletException {
 		boolean linking = takeLinkToken(request) != null;
+		OidcProvider provider = provider(request);
 		// The exception can contain provider error descriptions; log its type only.
-		log.warn("Google OIDC callback rejected ({})", exception.getClass().getSimpleName());
-		redirect(response, linking ? "/settings?oidc=failed" : "/login?oidc=failed");
+		log.warn("{} OIDC callback rejected ({})", provider.displayName(), exception.getClass().getSimpleName());
+		redirect(response, status(provider, linking, "failed"));
 	}
 
-	private OidcUser oidcUser(Authentication authentication) {
+	/** The provider named by the callback path; Google for any other path. */
+	private static OidcProvider provider(HttpServletRequest request) {
+		String uri = request.getRequestURI();
+		return OidcProvider.fromId(uri.substring(uri.lastIndexOf('/') + 1)).orElse(OidcProvider.GOOGLE);
+	}
+
+	/** Where the browser goes with an outcome. The frontend reads a status without a provider as Google's. */
+	static String status(OidcProvider provider, boolean linking, String status) {
+		return (linking ? "/settings" : "/login") + "?oidc=" + status
+				+ (provider == OidcProvider.GOOGLE ? "" : "&provider=" + provider.id());
+	}
+
+	private static OidcUser oidcUser(Authentication authentication, OidcProvider provider) {
 		if (!(authentication instanceof OAuth2AuthenticationToken token)
-				|| !GoogleOidcConfig.REGISTRATION_ID.equals(token.getAuthorizedClientRegistrationId())
+				|| !provider.id().equals(token.getAuthorizedClientRegistrationId())
 				|| !(token.getPrincipal() instanceof OidcUser user)) {
 			throw new IllegalArgumentException("Unexpected OIDC authentication");
 		}
 		return user;
 	}
 
-	private ClientRegistration registration() {
-		ClientRegistration registration = registrations.findByRegistrationId(GoogleOidcConfig.REGISTRATION_ID);
+	private ClientRegistration registration(OidcProvider provider) {
+		ClientRegistration registration = registrations.findByRegistrationId(provider.id());
 		if (registration == null) {
 			throw new IllegalArgumentException("OIDC client is unavailable");
 		}
@@ -131,8 +145,8 @@ public final class GoogleOidcAuthenticationHandler implements AuthenticationSucc
 		if (session == null) {
 			return null;
 		}
-		Object value = session.getAttribute(GoogleOidcLinkService.LINK_SESSION_ATTRIBUTE);
-		session.removeAttribute(GoogleOidcLinkService.LINK_SESSION_ATTRIBUTE);
+		Object value = session.getAttribute(OidcLinkService.LINK_SESSION_ATTRIBUTE);
+		session.removeAttribute(OidcLinkService.LINK_SESSION_ATTRIBUTE);
 		return value instanceof String token && !token.isBlank() ? token : null;
 	}
 
