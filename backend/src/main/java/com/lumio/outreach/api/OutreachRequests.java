@@ -32,6 +32,12 @@ public final class OutreachRequests {
 
 	public record StyleRequest(@NotBlank @Size(max = 32) String style) { }
 
+	/** Whether the candidate's CV goes with an email. */
+	public record CvRequest(@NotNull Boolean attach) { }
+
+	/** Whether the employer answered a sent email. */
+	public record ReplyRequest(@NotNull Boolean replied) { }
+
 	/** Ready emails the candidate approved for sending from their Gmail, in the order to send them. */
 	public record SendRequest(@NotEmpty @Size(max = EmailSendService.MAX_PER_REQUEST) List<@NotNull UUID> draftIds) { }
 }

@@ -3,11 +3,11 @@ import test from "node:test";
 
 import { clearCsrfTokenCache } from "../lib/auth-api.ts";
 import {
-  applyDelta, appliedJobs, batchSummary, cancelSend, closeDraft, confidenceText, draftedEmail, emailOffer, failureText, filterCounts, filterFromParam,
-  fullText, getDraftedJobs, getSendQueue, getStyles, inFilter, listDrafts, livePreview, mailtoLink, markBounced, markDraftSent,
-  openDraftStream, outreachHref, progressText, queueDrafts, queueText, removeDraft, resumeSending, retryDraft, rewriteDraft,
+  applyDelta, appliedJobs, attachCv, batchSummary, cancelSend, closeDraft, confidenceText, cvProblem, cvSummary, draftedEmail, emailOffer,
+  failureText, filterCounts, filterFromParam, followUpDue, followUpsFirst, fullText, getDraftedJobs, getSendQueue, getStyles, inFilter, listDrafts, livePreview, mailtoLink, markBounced, markDraftSent,
+  markReplied, openDraftStream, outreachHref, progressText, queueDrafts, queueText, removeDraft, resumeSending, retryDraft, rewriteDraft,
   rewriteLabel, saveDraftText, saveStyle, sendable, sendDrafts, sendSummary, SEND_SKIP_TEXT, setRecipient, SKIP_TEXT, SOURCE_TEXT,
-  statusLabel, STYLE_COPY, STYLE_ORDER, upsertDraft, wordCount,
+  statusLabel, STYLE_COPY, STYLE_ORDER, upsertDraft, wordCount, writeFollowUp,
   type DraftedJob, type OutreachDraft, type SendQueue,
 } from "../lib/outreach-api.ts";
 
@@ -20,14 +20,15 @@ function draft(overrides: Partial<OutreachDraft> = {}): OutreachDraft {
       sourceUrl: "https://northwind.example/careers", confidence: 0.8 },
     generator: "TEMPLATE", version: 1, createdAt: "2026-12-07T10:00:00Z", updatedAt: "2026-12-07T10:00:00Z", aiModel: "none",
     promptVersion: "outreach-style-v1", notice: null, errorCode: null, freeRewritesLeft: 3, readyAt: "2026-12-07T10:00:00Z",
-    sentAt: null, sentVia: null, bouncedAt: null, ...overrides,
+    sentAt: null, sentVia: null, bouncedAt: null, attachCv: true, cvFilename: null, followUpTo: null, followUpNumber: null,
+    followUpsSent: 0, followUpFrom: null, repliedAt: null, ...overrides,
   };
 }
 
 function queue(overrides: Partial<SendQueue> = {}): SendQueue {
   return {
     gmail: "CONNECTED", fromAddress: "asha@mail.example", queued: 0, sentToday: 0, dailyLimit: 20, paused: false,
-    pauseCode: null, pauseText: null, nextAt: null, ...overrides,
+    pauseCode: null, pauseText: null, nextAt: null, cv: { filename: "Asha Rao CV.pdf", tooLarge: false }, ...overrides,
   };
 }
 
@@ -109,6 +110,57 @@ test("sending, cancelling, resuming and reporting a bounce send the session and 
     assert.equal(new Headers(call.init?.headers).get("X-CSRF-TOKEN"), "csrf");
     assert.equal(call.init?.credentials, "include");
   }
+});
+
+test("the CV switch, a follow-up and an answer send the session and the CSRF token", async () => {
+  const calls = await capture(async () => {
+    await attachCv("d/1", false);
+    await writeFollowUp("d1");
+    await markReplied("d1", true);
+  });
+
+  assert.match(calls[0].url, /\/outreach\/drafts\/d%2F1\/cv$/);
+  assert.equal(calls[0].init?.method, "PUT");
+  assert.equal(calls[0].init?.body, JSON.stringify({ attach: false }));
+  assert.match(calls[1].url, /\/outreach\/drafts\/d1\/follow-up$/);
+  assert.equal(calls[1].init?.method, "POST");
+  assert.match(calls[2].url, /\/outreach\/drafts\/d1\/reply$/);
+  assert.equal(calls[2].init?.method, "PUT");
+  assert.equal(calls[2].init?.body, JSON.stringify({ replied: true }));
+  for (const call of calls) {
+    assert.equal(new Headers(call.init?.headers).get("X-CSRF-TOKEN"), "csrf");
+    assert.equal(call.init?.credentials, "include");
+  }
+});
+
+test("an email set to carry the CV says what is in the way, and never goes without it unnoticed", () => {
+  const cv = { filename: "Asha Rao CV.pdf", tooLarge: false };
+  assert.equal(cvProblem({ attachCv: true }, cv), null);
+  assert.equal(cvProblem({ attachCv: false }, null), null);
+  assert.match(cvProblem({ attachCv: true }, null) ?? "", /no CV on file/);
+  assert.match(cvProblem({ attachCv: true }, { ...cv, tooLarge: true }) ?? "", /over 2\.5 MB/);
+
+  const on = { attachCv: true };
+  const off = { attachCv: false };
+  assert.equal(cvSummary([on], cv), "Your CV (Asha Rao CV.pdf) goes with this email.");
+  assert.equal(cvSummary([on, on], cv), "Your CV (Asha Rao CV.pdf) goes with all 2.");
+  assert.equal(cvSummary([on, off, on], cv), "Your CV (Asha Rao CV.pdf) goes with 2 of 3.");
+  assert.equal(cvSummary([off], cv), "Your CV isn't attached to this email.");
+  assert.equal(cvSummary([off, off], cv), "Your CV isn't attached to any of them.");
+  assert.equal(cvSummary([on, on], null), "All 2 are set to carry your CV and will be held back: you have no CV on file.");
+  assert.equal(cvSummary([on], { ...cv, tooLarge: true }), "This email is set to carry your CV and will be held back: the file is over 2.5 MB.");
+});
+
+test("a sent email is due a follow-up only after its wait, and due ones come first", () => {
+  const now = new Date("2026-12-12T10:00:00Z");
+  const waiting = draft({ id: "a", status: "SENT", group: "SENT", followUpFrom: "2026-12-12T10:00:01Z" });
+  const due = draft({ id: "b", status: "SENT", group: "SENT", followUpFrom: "2026-12-12T09:59:59Z" });
+  const none = draft({ id: "c", status: "SENT", group: "SENT" });
+  assert.equal(followUpDue(waiting, now), false);
+  assert.equal(followUpDue(due, now), true);
+  assert.equal(followUpDue(none, now), false);
+  assert.deepEqual(followUpsFirst([waiting, none, due], now).map((d) => d.id), ["b", "a", "c"]);
+  assert.deepEqual(statusLabel({ status: "SENT", sentVia: "GMAIL", repliedAt: "2026-12-12T10:00:00Z" }), { text: "Answered", tone: "done" });
 });
 
 test("only ready styled emails with an address can be sent, and held-back ones say why", () => {

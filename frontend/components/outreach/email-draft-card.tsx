@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ExternalLinkIcon, Loader2Icon, MailIcon, SendIcon } from "lucide-react";
+import { ExternalLinkIcon, Loader2Icon, MailIcon, PaperclipIcon, SendIcon } from "lucide-react";
 
 import { CompanyLogo } from "@/components/app/company-logo";
 import { AiChoice, StyleOptions } from "@/components/outreach/style-picker";
@@ -12,14 +12,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import type { OutreachOptions } from "@/lib/career-api";
 import {
-  cancelSend, closeDraft, confidenceText, failureText, fullText, livePreview, mailtoLink, markBounced, markDraftSent, progressText,
-  removeDraft, retryDraft, rewriteDraft, rewriteLabel, saveDraftText, setRecipient, SOURCE_TEXT, statusLabel, STYLE_COPY, wordCount,
-  type EmailStyleId, type GmailState, type OutreachDraft, type StyleInfo,
+  attachCv, cancelSend, closeDraft, confidenceText, cvProblem, failureText, followUpDue, fullText, livePreview, mailtoLink, markBounced,
+  markDraftSent, markReplied, progressText, removeDraft, retryDraft, rewriteDraft, rewriteLabel, saveDraftText, setRecipient,
+  SOURCE_TEXT, statusLabel, STYLE_COPY, wordCount, writeFollowUp,
+  type CvFile, type EmailStyleId, type GmailState, type OutreachDraft, type StyleInfo,
 } from "@/lib/outreach-api";
 import { cn } from "@/lib/utils";
 
-/** The candidate's Gmail as the card needs it; null while unknown. */
-export type Sender = { gmail: GmailState; from: string | null; send: (ids: string[]) => Promise<boolean> };
+/** The candidate's Gmail, and the CV that goes with emails sent from it, as the card needs them; null while unknown. */
+export type Sender = { gmail: GmailState; from: string | null; cv: CvFile | null; send: (ids: string[]) => Promise<boolean> };
 
 const TONES: Record<ReturnType<typeof statusLabel>["tone"], string> = {
   ready: "border-pumpkin bg-pumpkin/15 text-foreground",
@@ -32,16 +33,16 @@ const TONES: Record<ReturnType<typeof statusLabel>["tone"], string> = {
 export type Run = (action: () => Promise<OutreachDraft | void>, done?: string) => Promise<boolean>;
 
 /** One styled email: its progress while Lumio works, then the address, the text and what can be done with it. */
-export function EmailDraftCard({ draft, live, styles, options, pending, run, sender }: {
+export function EmailDraftCard({ draft, live, styles, options, pending, run, sender, onOpen }: {
   draft: OutreachDraft; live: string | undefined; styles: StyleInfo[]; options: OutreachOptions | null; pending: boolean; run: Run;
-  sender: Sender | null;
+  sender: Sender | null; onOpen: (id: string) => void;
 }) {
   const status = statusLabel(draft);
   const editable = draft.status === "READY" || draft.status === "NEEDS_USER";
   const sending = draft.status === "SENDING";
   const inProgress = draft.group === "IN_PROGRESS" && !sending;
   const finished = draft.group === "SENT" || draft.group === "CLOSED";
-  const style = draft.style ? STYLE_COPY[draft.style] : null;
+  const style = draft.style && !draft.followUpTo ? STYLE_COPY[draft.style] : null;
   const sentLine = draft.sentAt
     ? `${draft.sentVia === "GMAIL" ? "Sent from Gmail" : "Marked as sent"} ${new Date(draft.sentAt).toLocaleDateString()}`
     : null;
@@ -57,9 +58,10 @@ export function EmailDraftCard({ draft, live, styles, options, pending, run, sen
           </div>
           <p className="text-xs text-muted-foreground">
             {[
-              style?.label,
+              draft.followUpNumber ? `Follow-up ${draft.followUpNumber}` : style?.label,
               inProgress || !draft.content ? null : draft.generator === "AI" ? `Written with AI (${draft.aiModel})` : "Written from a template",
               sentLine,
+              draft.cvFilename ? `CV attached: ${draft.cvFilename}` : null,
               draft.bouncedAt ? `Marked as bounced ${new Date(draft.bouncedAt).toLocaleDateString()}` : null,
             ].filter(Boolean).join(" · ")}
           </p>
@@ -90,6 +92,8 @@ export function EmailDraftCard({ draft, live, styles, options, pending, run, sen
             run={run} sender={sender} />
         ) : null}
         {(sending || finished) && draft.content ? <ReadOnly draft={draft} open={sending} /> : null}
+        {sending ? <p className="text-xs text-muted-foreground">{draft.attachCv ? "Your CV goes with it." : "Goes without your CV."}</p> : null}
+        {draft.group === "SENT" && !draft.followUpTo ? <FollowUp draft={draft} pending={pending} run={run} onOpen={onOpen} /> : null}
         {sending ? (
           <div className="flex flex-wrap items-center justify-end gap-2">
             <p className="mr-auto text-xs text-muted-foreground">You can cancel until it goes out.</p>
@@ -99,7 +103,11 @@ export function EmailDraftCard({ draft, live, styles, options, pending, run, sen
         {!editable && !inProgress && !sending ? (
           <div className="flex flex-wrap items-center justify-end gap-2">
             {draft.group === "SENT" && draft.recipient && !draft.bouncedAt ? <Bounce draft={draft} pending={pending} run={run} /> : null}
-            <Button size="sm" variant="ghost" disabled={pending} onClick={() => void run(() => removeDraft(draft.id), "Removed.")}>Remove</Button>
+            {draft.followUpTo && draft.status === "SENT" ? (
+              <p className="text-xs text-muted-foreground">Kept with the first email. Remove that one to remove both.</p>
+            ) : (
+              <Button size="sm" variant="ghost" disabled={pending} onClick={() => void run(() => removeDraft(draft.id), "Removed.")}>Remove</Button>
+            )}
           </div>
         ) : null}
         {inProgress ? (
@@ -188,7 +196,7 @@ function Contact({ draft, editable, pending, run }: { draft: OutreachDraft; edit
             {confidence ? ` · ${confidence}` : ""}
           </p>
         </div>
-        {editable && !changing ? <Button size="xs" variant="outline" onClick={() => setChanging(true)}>Change address</Button> : null}
+        {editable && !changing && !draft.followUpTo ? <Button size="xs" variant="outline" onClick={() => setChanging(true)}>Change address</Button> : null}
       </div>
       {changing ? (
         <div className="space-y-2 pt-1">
@@ -213,12 +221,15 @@ function Editor({ draft, live, styles, options, pending, run, sender }: {
   const [style, setStyle] = useState<EmailStyleId | null>(draft.style);
   const [useAi, setUseAi] = useState(false);
   const [consent, setConsent] = useState(false);
-  const range = styles.find((entry) => entry.id === draft.style);
+  const followUp = Boolean(draft.followUpTo);
+  const range = followUp ? undefined : styles.find((entry) => entry.id === draft.style);
   const words = wordCount(content);
   const changed = content !== draft.content || subject !== (draft.subject ?? "");
   const ready = draft.status === "READY";
   const mailto = ready && !changed ? mailtoLink(draft) : null;
   const canSend = ready && draft.recipient !== null && sender?.gmail === "CONNECTED";
+  const cv = sender?.cv ?? null;
+  const cvInTheWay = cvProblem(draft, cv);
 
   async function send() {
     if (!sender) return;
@@ -259,9 +270,27 @@ function Editor({ draft, live, styles, options, pending, run, sender }: {
           <p className="mt-1">{draft.footer}</p>
         </div>
       ) : null}
+      {sender && sender.gmail !== "OFF" ? (
+        <div className="space-y-1 rounded-lg border p-3 text-sm">
+          <label className="flex items-start gap-2">
+            <input type="checkbox" className="mt-1" checked={Boolean(draft.attachCv)} disabled={pending || changed} aria-describedby={`cv-${draft.id}`}
+              onChange={(e) => void run(() => attachCv(draft.id, e.target.checked))} />
+            <span className="min-w-0">
+              <span className="flex items-center gap-1.5 font-medium"><PaperclipIcon aria-hidden="true" className="size-3.5 shrink-0" />Attach my CV</span>
+              {cv ? <span className="block text-muted-foreground break-all">{cv.filename}</span> : null}
+            </span>
+          </label>
+          <p id={`cv-${draft.id}`} className={cn("text-xs", cvInTheWay ? "text-warning" : "text-muted-foreground")}>
+            {cvInTheWay ? <>{cvInTheWay} <Link className="underline underline-offset-2" href="/resume">Go to your CV</Link></>
+              : followUp ? "Your first email is the place for your CV; add it here only if it's needed again."
+                : draft.attachCv ? "Attached when Pentalamp sends this from Gmail. If you copy it or use your mail app, attach the file yourself."
+                  : "This email goes out without your CV."}
+          </p>
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-center gap-2">
         {canSend ? (
-          <Button size="sm" disabled={pending || changed || confirmSend} onClick={() => setConfirmSend(true)}>
+          <Button size="sm" disabled={pending || changed || confirmSend || cvInTheWay !== null} onClick={() => setConfirmSend(true)}>
             <SendIcon aria-hidden="true" />Send from Gmail
           </Button>
         ) : null}
@@ -270,22 +299,26 @@ function Editor({ draft, live, styles, options, pending, run, sender }: {
         <Button size="sm" variant="outline" onClick={() => void copy()}>Copy</Button>
         {mailto ? <Button size="sm" variant={canSend ? "outline" : "default"} asChild><a href={mailto}>Open in mail app</a></Button> : null}
         {ready && draft.recipient ? (
-          <Button size="sm" variant="outline" disabled={pending || changed} onClick={() => void run(() => markDraftSent(draft.id), "Marked as sent.")}>Mark as sent</Button>
+          <Button size="sm" variant="outline" disabled={pending || changed} onClick={() => void run(() => markDraftSent(draft.id), followUp ? "Marked as sent." : "Marked as sent, and tracked in Applications.")}>Mark as sent</Button>
         ) : null}
-        <Button size="sm" variant="ghost" disabled={pending} onClick={() => setRewriting((value) => !value)} aria-expanded={rewriting}>{rewriteLabel(draft)}</Button>
+        {followUp ? null : (
+          <Button size="sm" variant="ghost" disabled={pending} onClick={() => setRewriting((value) => !value)} aria-expanded={rewriting}>{rewriteLabel(draft)}</Button>
+        )}
         <Button size="sm" variant="ghost" disabled={pending} onClick={() => void run(() => closeDraft(draft.id), "Closed.")}>Close</Button>
         <Button size="sm" variant="ghost" disabled={pending} onClick={() => void run(() => removeDraft(draft.id), "Removed.")}>Remove</Button>
         {copied ? <span role="status" className="text-xs text-muted-foreground">{copied}</span> : null}
       </div>
       {changed && ready ? <p className="text-xs text-muted-foreground">Save your edits before sending, opening the email in your mail app or marking it sent.</p> : null}
-      {confirmSend && canSend && draft.recipient ? (
+      {confirmSend && canSend && cvInTheWay === null && draft.recipient ? (
         <div className="space-y-2 rounded-lg border border-pumpkin bg-pumpkin/10 p-3 text-sm" role="group" aria-label="Confirm sending">
           <p>
             Send this email to <span className="font-medium break-all">{draft.recipient.email}</span>
-            {sender?.from ? <> from <span className="font-medium break-all">{sender.from}</span></> : null}?
+            {sender?.from ? <> from <span className="font-medium break-all">{sender.from}</span></> : null}
+            {draft.attachCv && cv ? <> with your CV, <span className="font-medium break-all">{cv.filename}</span></> : " without your CV"}?
           </p>
           <p className="text-xs text-muted-foreground">
             It goes out exactly as shown, with Pentalamp&apos;s footer, usually within a few minutes. You can cancel until then.
+            {followUp ? "" : " Once it's sent, the job is tracked as applied in Applications."}
           </p>
           <div className="flex gap-2">
             <Button size="sm" disabled={sendBusy || pending} onClick={() => void send()}>{sendBusy ? "Adding…" : "Send"}</Button>
@@ -325,6 +358,45 @@ function ReadOnly({ draft, open = false }: { draft: OutreachDraft; open?: boolea
       <summary className="cursor-pointer font-medium">{draft.subject ?? "Email"}</summary>
       <p className="mt-2 whitespace-pre-wrap text-muted-foreground">{draft.content}</p>
     </details>
+  );
+}
+
+/**
+ * What comes after a sent email: wait, write a follow-up, or say the employer answered. Lumio can't read the
+ * candidate's mail, so it never claims to know whether there was an answer.
+ */
+function FollowUp({ draft, pending, run, onOpen }: { draft: OutreachDraft; pending: boolean; run: Run; onOpen: (id: string) => void }) {
+  if (draft.bouncedAt) return null;
+  const sent = draft.followUpsSent;
+  const told = sent === 0 ? "" : `You've followed up ${sent === 1 ? "once" : `${sent} times`}. `;
+  if (draft.repliedAt) {
+    return (
+      <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/40 p-3 text-sm">
+        <p className="min-w-0 flex-1">
+          You said they answered. Move the job to its next stage in <Link className="underline underline-offset-2" href="/applications">Applications</Link>.
+        </p>
+        <Button size="sm" variant="ghost" disabled={pending} onClick={() => void run(() => markReplied(draft.id, false))}>They haven&apos;t answered</Button>
+      </div>
+    );
+  }
+  const due = followUpDue(draft);
+  return (
+    <div className={cn("flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm", due && "border-amber bg-amber/15")}>
+      <p className="min-w-0 flex-1 basis-60">
+        {told}
+        {due ? "No answer yet? Write a short follow-up. You check it before anything is sent."
+          : draft.followUpFrom ? `If they don't answer, you can follow up from ${new Date(draft.followUpFrom).toLocaleDateString()}.`
+            : "Pentalamp can't see your inbox, so tell it when they answer."}
+      </p>
+      {due ? (
+        <Button size="sm" disabled={pending} onClick={() => void run(async () => {
+          const followUp = await writeFollowUp(draft.id);
+          onOpen(followUp.id);
+          return followUp;
+        }, "Follow-up ready to check.")}>Write a follow-up</Button>
+      ) : null}
+      <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(() => markReplied(draft.id, true), "Marked as answered.")}>They answered</Button>
+    </div>
   );
 }
 

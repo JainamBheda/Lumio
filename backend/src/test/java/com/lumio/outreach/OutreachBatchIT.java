@@ -344,6 +344,9 @@ class OutreachBatchIT {
 		assertThat(sent.group()).isEqualTo("SENT");
 		assertThat(sent.sentVia()).isEqualTo("MANUAL");
 		assertThat(sent.sentAt()).isNotNull();
+		assertThat(sent.followUpFrom()).isAfter(sent.sentAt());
+		assertThat(jdbc.queryForList("SELECT stage FROM applications WHERE user_id = ?", String.class, owner))
+				.as("a sent application email is tracked").containsExactly("APPLIED");
 		assertThatThrownBy(() -> emails.close(email, id)).isInstanceOf(ApiException.class);
 		assertThatThrownBy(() -> emails.rewrite(email, id, new RewriteRequest(null, false, false)))
 				.isInstanceOf(ApiException.class);

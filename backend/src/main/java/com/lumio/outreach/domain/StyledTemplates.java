@@ -206,7 +206,7 @@ public final class StyledTemplates {
 		return wanted + (newline < 0 ? "" : content.substring(newline));
 	}
 
-	private static String signOff(OutreachFacts f) {
+	static String signOff(OutreachFacts f) {
 		return present(f.candidateName()) ? "Best regards,\n" + f.candidateName() : "Best regards";
 	}
 
@@ -245,7 +245,7 @@ public final class StyledTemplates {
 	}
 
 	/** "At Acme, I reduced …" when the result starts with a verb; otherwise the lead and the result as written. */
-	private static String winSentence(OutreachFacts.Win win, String lead) {
+	static String winSentence(OutreachFacts.Win win, String lead) {
 		String text = sentence(win.text());
 		String first = text.split("\\s+")[0].toLowerCase(Locale.ROOT).replaceAll("[^a-z-]", "");
 		if (VERBS.contains(first)) {

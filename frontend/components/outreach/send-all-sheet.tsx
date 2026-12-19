@@ -4,11 +4,11 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import type { OutreachDraft, SendQueue } from "@/lib/outreach-api";
+import { cvSummary, type OutreachDraft, type SendQueue } from "@/lib/outreach-api";
 
 /**
- * Confirms sending every ready email: who each goes to, which inbox sends them, and the pace. Nothing is sent until
- * the candidate presses the button.
+ * Confirms sending every ready email: who each goes to, whether the CV goes with it, which inbox sends them, and the
+ * pace. Nothing is sent until the candidate presses the button.
  */
 export function SendAllSheet({ open, onOpenChange, drafts, queue, onConfirm }: {
   open: boolean; onOpenChange: (open: boolean) => void; drafts: OutreachDraft[]; queue: SendQueue;
@@ -41,9 +41,13 @@ export function SendAllSheet({ open, onOpenChange, drafts, queue, onConfirm }: {
               <li key={draft.id} className="space-y-0.5 p-3">
                 <p className="font-medium">{draft.jobTitle} <span className="font-normal text-muted-foreground">· {draft.company}</span></p>
                 <p className="break-all text-muted-foreground">To {draft.recipient?.email}</p>
+                <p className="text-xs text-muted-foreground">
+                  {draft.followUpNumber ? `Follow-up ${draft.followUpNumber} · ` : ""}{draft.attachCv ? "With your CV" : "Without your CV"}
+                </p>
               </li>
             ))}
           </ul>
+          <p>{cvSummary(drafts, queue.cv)}</p>
           <p className="text-xs text-muted-foreground">
             Pentalamp sends them one at a time, a minute or two apart, and at most {queue.dailyLimit} in 24 hours
             {count > left ? `, so ${count - left} will wait until there's room` : ""}. You can cancel any email until it goes out.

@@ -442,7 +442,7 @@ be changed in Settings. Field note quotes a sentence from the listing only when 
 to `READY` when cancelled or handed back, or to `NEEDS_USER` if its address opts out while it waits. The board groups
 them: **In progress** (being written, or waiting to send), **Ready**, **Needs you** (no published address, or the work
 stopped), **Sent** and **Closed**. A failed draft can be tried again in place. One styled email per listing per
-candidate (a partial unique index).
+candidate (a partial unique index), not counting follow-ups to it.
 
 ### How one draft is written
 
@@ -527,8 +527,11 @@ would need Postgres `LISTEN/NOTIFY`.
 | `PUT /api/v1/outreach/drafts/{id}/recipient {email, name}` | Adds or changes the address; refuses bad syntax, no-reply addresses, disposable domains, domains that receive no mail, and suppressed addresses |
 | `POST /api/v1/outreach/drafts/{id}/rewrite {style, useAi, consent}` | Writes it again |
 | `POST /api/v1/outreach/drafts/{id}/retry` | Queues a failed draft again |
+| `PUT /api/v1/outreach/drafts/{id}/cv {attach}` | Whether the candidate's CV goes with an unsent email |
 | `POST /api/v1/outreach/drafts/{id}/sent`, `/close` | Marks a ready draft sent (after the candidate sent it themselves) or closes it |
-| `DELETE /api/v1/outreach/drafts/{id}` | Removes it, handing back a held credit (not while it waits to send) |
+| `POST /api/v1/outreach/drafts/{id}/follow-up` | Writes the next follow-up to a sent email, ready to check; `409` when it is too soon or none may be written |
+| `PUT /api/v1/outreach/drafts/{id}/reply {replied}` | The candidate says the employer answered, or takes that back |
+| `DELETE /api/v1/outreach/drafts/{id}` | Removes it and its follow-ups, handing back a held credit (not while one of them waits to send) |
 | `GET`/`PUT /api/v1/outreach/style` | The styles and the candidate's choice |
 | `GET /api/v1/outreach/stream` | Live progress (above) |
 
@@ -573,7 +576,51 @@ pause codes are in [gmail-sending.md](gmail-sending.md).
    a sweep restarts it.
 
 A candidate can cancel a waiting email until it is claimed; a waiting email can't be edited, deleted or marked sent.
-If its address opts out while it waits, it leaves the queue and the draft goes to Needs you.
+If its address opts out while it waits, it leaves the queue and the draft goes to Needs you (a follow-up closes
+instead, since it only makes sense to the address first written to).
+
+### The CV goes with the email
+
+`outreach_drafts.attach_cv` is on for every new application email and off for follow-ups; the candidate can change it
+on any unsent email. Both confirmation places name the file. Lumio never quietly sends without it:
+
+- No CV on file, or one over 2.5 MB (Gmail takes about 5 MB in the request Lumio uses, and encoding makes the file
+  about 1.8 times as large): the email is held back when the candidate clicks Send (`CV_MISSING`, `CV_TOO_LARGE`).
+- The click records which stored file was approved (`email_sends.cv_object_key`). If the candidate replaces or deletes
+  their CV before the email goes, it comes back to them (`CV_CHANGED`).
+- The file is read after the send is claimed, outside any transaction (`resume/api/CvFileService`). If it can't be
+  read, nothing is sent and the queue pauses (`CV_UNREADABLE`).
+
+A link that opens a mail app can't carry a file, so Copy and Open in mail app say to attach it by hand. The text
+itself never mentions an attachment, because the candidate can turn it off after the text is written.
+
+### The tracker fills itself
+
+When an application email goes out through Gmail, or the candidate marks one as sent, `outreach/api/ApplicationTracking`
+asks `applications/api/ApplicationService.recordEmailSent` to track the job: a new application starts at Applied, and
+one at Saved or Preparing moves to Applied with a line in its history (which Undo can reverse). Later stages are never
+moved back. It runs after the send is recorded and can't fail it. Follow-ups don't change the tracker.
+
+### Follow-ups
+
+A sent application email can be followed up at most twice, each at least 5 days after the last email
+(`outreach/domain/FollowUpPolicy`). Outreach says when some are due; **nothing is written or sent until the candidate
+asks**, and the follow-up is then an ordinary ready email they can edit, send, copy or close.
+
+- **Text:** `FollowUpTemplates`, no AI and no credit. The first says when they wrote and about which role, and adds a
+  confirmed result the first email doesn't quote; the second says it is the last.
+- **Same conversation:** sent with the first email's Gmail `threadId`, "Re:" and its subject, and `In-Reply-To` and
+  `References` headers naming the earlier emails. That keeps it in one conversation in the candidate's Gmail. In the
+  recipient's mailbox it depends on Gmail keeping the Message-ID Lumio sets, which Google doesn't document and which
+  some developers report it replaces; the text stands on its own either way. If Gmail no longer has the thread (`404`,
+  nothing sent), it goes as a new one.
+- **Same rules:** the footer and one-click unsubscribe, suppression, bounce, daily and per-address limits all apply, and
+  a follow-up always goes to the address first written to.
+- **Kept together:** a sent follow-up can't be removed on its own, or the count and the wait would start again. Removing
+  the first email removes its follow-ups.
+- **When it stops:** the candidate says the employer answered (which closes an open follow-up), the email bounced, its
+  address was deleted, or the tracker shows the application past Applied. Lumio can't read their mail, so it never
+  claims to know whether there was an answer.
 
 ### Limits
 
@@ -589,6 +636,8 @@ If its address opts out while it waits, it leaves the queue and the draft goes t
 - **Settings → Connected inbox** (`#inbox`): what Lumio can and can't do with Gmail, Connect (or Reconnect) Gmail, the
   connected address and date, and Disconnect with a confirmation. The result of Google's consent page shows as a
   notice (`?gmail=`). With sending switched off the card says so and offers nothing.
+- **Outreach:** an Attach my CV switch with the file's name on each unsent email, and a follow-up box on each sent one
+  (when one may be written, Write a follow-up, They answered), with due ones listed first under Sent.
 - **Outreach:** Send from Gmail on each ready email, Send all ready (N), a queue line (how many are waiting, when the
   next goes, the daily limit, or why sending paused, with Resume or Open Settings), Cancel sending on a waiting email,
   "Sent from Gmail" or "Marked as sent" on sent ones, and Mark as bounced with a confirmation. Without Gmail connected,
@@ -746,6 +795,8 @@ UI:
 | `email_send_queues` | Whether the candidate's queue is paused, why, and when the next email may go | Account deletion |
 | `outreach_drafts.sent_via`, `bounced_at` | How a draft was sent, and whether the candidate reported a bounce (bounce reports from different candidates decide suppression) | As the draft |
 | `email_sends.seq` | Keeps emails chosen in one click in the order they were chosen | As the send |
+| `outreach_drafts.attach_cv`, `cv_filename`, `email_sends.cv_object_key` | Whether the CV goes with an email, the name of the file that did, and which stored file the candidate approved (its storage key, not a copy) | As the draft and the send |
+| `outreach_drafts.follow_up_to`, `follow_up_number`, `replied_at`, `email_sends.message_id_header` | Which email a follow-up answers, when the candidate said there was an answer, and the header that ties a follow-up to the earlier email | As the draft and the send |
 | `company_logos` | The employer's icon from its own site, its hash and where it was read; no candidate data | Replaced on the next lookup, or deleted with the employer |
 | `companies.wikidata_id`, `hq_location`, `hq_country`, `employee_count`, `employee_count_as_of`, `info_checked_at` | Public employer facts from Wikidata and when they were looked up | Replaced or cleared on the next lookup |
 | `email_finder_usage`, `email_finder_checks` | Calls per provider per month, and when each employer was last asked and the outcome; no addresses | Kept for the quota record |
@@ -774,6 +825,8 @@ included in `GET /api/v1/account/export`. The transaction reasons are short fixe
 | `LUMIO_CONTACTS_PREFETCH_TOP` | 50 | Best matches per candidate searched for an address ahead of time (at most 200); 0 turns it off |
 | `LUMIO_OUTREACH_BATCH_MAX` | 20 | Most listings drafted in one request |
 | `LUMIO_OUTREACH_FREE_REWRITES` | 3 | Free rewrites per draft |
+| `LUMIO_OUTREACH_FOLLOW_UP_MAX` | 2 | Follow-ups to one sent email; 2 at most, 0 turns them off |
+| `LUMIO_OUTREACH_FOLLOW_UP_WAIT_DAYS` | 5 | Days after the last email before the next follow-up may be written |
 | `LUMIO_OUTREACH_HOLD_MINUTES` | 120 | How long a queued draft holds its credit; extended at each step |
 | `LUMIO_OUTREACH_STUCK_MINUTES` | 15 | Minutes without progress before a draft fails and hands its credit back |
 | `LUMIO_OUTREACH_SWEEP_DELAY_MS` | 60000 | How often stalled drafts are looked for |
@@ -828,7 +881,9 @@ Changing a weight or label threshold triggers a full refresh for each candidate 
     the one-click headers, refresh and one retry on `401`, pause and resume on `429`, an unknown outcome never resent,
     a stale claim handed back, `invalid_grant` asking to reconnect, suppression while queued, the per-address limit,
     bounce reports, the daily limit, cancel, owner isolation, one-click unsubscribe without CSRF, and revocation on
-    disconnect and account deletion.
+    disconnect and account deletion; the CV attached or left off, and the email held back when the file is missing, too
+    large, replaced or unreadable; a sent email tracked as applied without moving later stages; follow-ups in the same
+    thread only after the wait and a click, two at most, ended by an answer, a bounce or an opt-out.
   - `OutreachBatchIT` also checks that with sending switched off nothing can be sent.
   - `ScaleUpIT` (one local stub for the Common Crawl index, a board and Wikidata): board search access, caps, outcomes,
     pending India-only sources and their audit, no second check of a known board; boards with software roles for freshers
@@ -837,13 +892,14 @@ Changing a weight or label threshold triggers a full refresh for each candidate 
     ignored; the operations panel's access, window and figures.
   - `ContactDiscoveryIT` also covers the address finder: only suggestions shown on the employer's own page are kept,
     one ask per employer per month, and the monthly quota.
-  - `IdentitySchemaMigrationIT`: V19 to V26 constraints, and which sync intervals V26 shortens.
+  - `IdentitySchemaMigrationIT`: V19 to V27 constraints, and which sync intervals V26 shortens.
 - Phase 6 unit tests: `AtsAdapterTest` (each new adapter against a local server, robots.txt honoured, paging and
   limits), `AtsLinksTest`, `CompanyInfoSourcesTest` (image type by bytes, icon choice, off-site redirects dropped, SVG
   refused, the Wikidata query and its readings, the Common Crawl index client).
 - Outreach unit tests: `DraftLifecycleTest`, `DraftTextTest`, `ListingReaderTest`, `StyledTemplatesTest`,
   `GroundingTest`, `StyledDraftWriterTest`, `OutreachEvalTest`, `StreamingProviderTest` (Groq and Gemini
-  streaming and cached tokens against a local server), `SendPolicyTest` and `OutgoingEmailTest`.
+  streaming and cached tokens against a local server), `SendPolicyTest`, `FollowUpTemplatesTest` and
+  `OutgoingEmailTest`.
 - Gmail unit tests: `TokenCipherTest` (round trip, tampering, wrong account, key rotation) and `GmailGrantTest`
   (scope checks, ID token claims, PKCE per RFC 7636).
 - Frontend: `tests/credits-api.test.ts`, `tests/match-profile.test.ts`, `tests/matches-api.test.ts`,

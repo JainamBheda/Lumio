@@ -17,6 +17,9 @@ export type Recipient = {
  * A draft. Styled emails (`style` set) move through `status`; `footer` is the text Lumio adds below the email when it
  * is sent, and can't be edited. Drafts written on request (cover letter, note…) have no style and are always READY.
  * `sentVia` says whether Lumio sent it through Gmail or the candidate marked it sent from their own mail app.
+ * `attachCv` says the candidate's CV goes with it from Gmail; `cvFilename` is the file that did. A follow-up names the
+ * email it follows up (`followUpTo`). A sent email says from when the next follow-up may be written (`followUpFrom`,
+ * null when none may) and when the candidate said the employer answered (`repliedAt`).
  */
 export type OutreachDraft = {
   id: string; jobId: string; jobTitle: string; company: string; draftType: string; style: EmailStyleId | null;
@@ -24,15 +27,20 @@ export type OutreachDraft = {
   recipient: Recipient | null; generator: "AI" | "TEMPLATE"; version: number; createdAt: string; updatedAt: string;
   aiModel: string; promptVersion: string; notice: string | null; errorCode: string | null; freeRewritesLeft: number;
   readyAt: string | null; sentAt: string | null; sentVia: "GMAIL" | "MANUAL" | null; bouncedAt: string | null;
+  attachCv: boolean; cvFilename: string | null; followUpTo: string | null; followUpNumber: number | null;
+  followUpsSent: number; followUpFrom: string | null; repliedAt: string | null;
 };
+
+/** The CV on file; `tooLarge` means Lumio can't attach it. */
+export type CvFile = { filename: string; tooLarge: boolean };
 
 /** The candidate's send queue. `gmail` OFF means sending isn't switched on for this Lumio. */
 export type GmailState = "OFF" | "NOT_CONNECTED" | "RECONNECT" | "CONNECTED";
 export type SendQueue = {
   gmail: GmailState; fromAddress: string | null; queued: number; sentToday: number; dailyLimit: number; paused: boolean;
-  pauseCode: string | null; pauseText: string | null; nextAt: string | null;
+  pauseCode: string | null; pauseText: string | null; nextAt: string | null; cv: CvFile | null;
 };
-export type SendSkipReason = "NOT_READY" | "OPTED_OUT" | "BOUNCED" | "RECIPIENT_LIMIT";
+export type SendSkipReason = "NOT_READY" | "OPTED_OUT" | "BOUNCED" | "RECIPIENT_LIMIT" | "CV_MISSING" | "CV_TOO_LARGE";
 export type Sends = { queued: string[]; skipped: { draftId: string; reason: SendSkipReason }[]; queue: SendQueue };
 
 export type SkipReason = "ALREADY_DRAFTED" | "NO_CREDITS" | "UNAVAILABLE";
@@ -95,6 +103,15 @@ export const retryDraft = (id: string) => api<OutreachDraft>(`/outreach/drafts/$
 export const markDraftSent = (id: string) => api<OutreachDraft>(`/outreach/drafts/${encodeURIComponent(id)}/sent`, { method: "POST" });
 export const closeDraft = (id: string) => api<OutreachDraft>(`/outreach/drafts/${encodeURIComponent(id)}/close`, { method: "POST" });
 export const removeDraft = (id: string) => api<void>(`/outreach/drafts/${encodeURIComponent(id)}`, { method: "DELETE" });
+/** Whether the candidate's CV goes with an email that hasn't been sent. */
+export const attachCv = (id: string, attach: boolean) =>
+  api<OutreachDraft>(`/outreach/drafts/${encodeURIComponent(id)}/cv`, { method: "PUT", body: json({ attach }) });
+/** Writes the next follow-up to a sent email; it waits, ready, until the candidate sends it. */
+export const writeFollowUp = (id: string) =>
+  api<OutreachDraft>(`/outreach/drafts/${encodeURIComponent(id)}/follow-up`, { method: "POST" });
+/** The candidate says whether the employer answered; Lumio can't read their mail. */
+export const markReplied = (id: string, replied: boolean) =>
+  api<OutreachDraft>(`/outreach/drafts/${encodeURIComponent(id)}/reply`, { method: "PUT", body: json({ replied }) });
 export const getStyles = () => api<Styles>("/outreach/style");
 export const saveStyle = (style: EmailStyleId) => api<Styles>("/outreach/style", { method: "PUT", body: json({ style }) });
 
@@ -252,7 +269,7 @@ export function failureText(code: string | null): string {
 }
 
 /** The badge for a draft's state. */
-export function statusLabel(draft: Pick<OutreachDraft, "status"> & Partial<Pick<OutreachDraft, "sentVia" | "bouncedAt">>):
+export function statusLabel(draft: Pick<OutreachDraft, "status"> & Partial<Pick<OutreachDraft, "sentVia" | "bouncedAt" | "repliedAt">>):
   { text: string; tone: "ready" | "attention" | "failed" | "progress" | "done" } {
   switch (draft.status) {
     case "READY": return { text: "Ready", tone: "ready" };
@@ -261,6 +278,7 @@ export function statusLabel(draft: Pick<OutreachDraft, "status"> & Partial<Pick<
     case "SENDING": return { text: "Waiting to send", tone: "progress" };
     case "SENT":
       if (draft.bouncedAt) return { text: "Bounced", tone: "failed" };
+      if (draft.repliedAt) return { text: "Answered", tone: "done" };
       return { text: draft.sentVia === "GMAIL" ? "Sent from Gmail" : "Marked as sent", tone: "done" };
     case "CLOSED": return { text: "Closed", tone: "done" };
     default: return { text: "In progress", tone: "progress" };
@@ -277,7 +295,37 @@ export const SEND_SKIP_TEXT: Record<SendSkipReason, string> = {
   OPTED_OUT: "the address opted out",
   BOUNCED: "you marked the address as bounced",
   RECIPIENT_LIMIT: "the address has had enough email this week",
+  CV_MISSING: "you have no CV on file",
+  CV_TOO_LARGE: "your CV file is too big to attach",
 };
+
+/** Why an email set to carry the CV can't go out yet, or null when nothing is in the way. */
+export function cvProblem(draft: Pick<OutreachDraft, "attachCv">, cv: CvFile | null): string | null {
+  if (!draft.attachCv) return null;
+  if (!cv) return "You have no CV on file. Upload one, or turn this off to send without it.";
+  if (cv.tooLarge) return "Your CV file is over 2.5 MB, too big to attach. Upload a smaller one, or turn this off to send without it.";
+  return null;
+}
+
+/** Which of the emails about to be sent carry the CV, in one line. */
+export function cvSummary(drafts: Pick<OutreachDraft, "attachCv">[], cv: CvFile | null): string {
+  const carrying = drafts.filter((draft) => draft.attachCv).length;
+  if (carrying === 0) return drafts.length === 1 ? "Your CV isn't attached to this email." : "Your CV isn't attached to any of them.";
+  const which = carrying === drafts.length ? (carrying === 1 ? "this email" : `all ${carrying}`) : `${carrying} of ${drafts.length}`;
+  const problem = cvProblem({ attachCv: true }, cv);
+  if (problem || !cv) return `${which === "this email" ? "This email is" : `${which[0].toUpperCase()}${which.slice(1)} are`} set to carry your CV and will be held back: ${cv ? "the file is over 2.5 MB" : "you have no CV on file"}.`;
+  return `Your CV (${cv.filename}) goes with ${which}.`;
+}
+
+/** Whether a sent email has waited long enough for a follow-up. */
+export function followUpDue(draft: Pick<OutreachDraft, "followUpFrom">, now: Date = new Date()): boolean {
+  return Boolean(draft.followUpFrom) && Date.parse(draft.followUpFrom ?? "") <= now.getTime();
+}
+
+/** Emails that can be followed up now first; otherwise the order stays. */
+export function followUpsFirst(drafts: OutreachDraft[], now: Date = new Date()): OutreachDraft[] {
+  return [...drafts.filter((draft) => followUpDue(draft, now)), ...drafts.filter((draft) => !followUpDue(draft, now))];
+}
 
 /** "Sending 3 emails from your Gmail. 1 held back: the address opted out." */
 export function sendSummary(sends: Pick<Sends, "queued" | "skipped">): string {

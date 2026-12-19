@@ -19,17 +19,30 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class DraftStore {
 
-	/** A draft with the listing's title and employer. Recipient fields are null until an address is chosen. */
+	/**
+	 * A draft with the listing's title and employer. Recipient fields are null until an address is chosen.
+	 *
+	 * @param followUpTo the sent email this one follows up, with {@code followUpNumber} 1 for the first
+	 * @param followUpsSent follow-ups to this email that went out; {@code lastSentAt} is when the latest of them, or the
+	 * email itself, did
+	 * @param followUpBlocked a follow-up is open or bounced, or the application has moved on in the tracker
+	 */
 	public record Row(UUID id, UUID userId, UUID jobId, String jobTitle, String company, String draftType, String style,
 			String status, String subject, String content, String generator, String aiModel, String promptVersion,
 			Instant aiConsentAt, int version, UUID batchId, UUID reservationId, UUID contactId, String recipientEmail,
 			String recipientHash, String recipientName, String recipientRole, String recipientSource,
 			String recipientSourceUrl, BigDecimal recipientConfidence, String errorCode, String notice, int rewriteCount,
 			Instant readyAt, Instant sentAt, Instant statusChangedAt, Instant createdAt, Instant updatedAt, String sentVia,
-			Instant bouncedAt) {
+			Instant bouncedAt, boolean attachCv, String cvFilename, UUID followUpTo, Integer followUpNumber, Instant repliedAt,
+			int followUpsSent, Instant lastSentAt, boolean followUpBlocked) {
 
 		public boolean styled() {
 			return style != null;
+		}
+
+		/** The subject this email goes out with. */
+		public String subjectLine() {
+			return subject == null || subject.isBlank() ? "Application: " + jobTitle : subject;
 		}
 	}
 
@@ -46,8 +59,15 @@ public class DraftStore {
 			       d.generator, d.ai_model, d.prompt_version, d.ai_consent_at, d.version, d.batch_id, d.reservation_id,
 			       d.contact_id, d.recipient_email, d.recipient_hash, d.recipient_name, d.recipient_role, d.recipient_source,
 			       d.recipient_source_url, d.recipient_confidence, d.error_code, d.notice, d.rewrite_count, d.ready_at,
-			       d.sent_at, d.status_changed_at, d.created_at, d.updated_at, d.sent_via, d.bounced_at
+			       d.sent_at, d.status_changed_at, d.created_at, d.updated_at, d.sent_via, d.bounced_at, d.attach_cv,
+			       d.cv_filename, d.follow_up_to, d.follow_up_number, d.replied_at, f.sent, greatest(d.sent_at, f.last_sent_at),
+			       f.blocked OR coalesce(a.stage NOT IN ('SAVED', 'PREPARING', 'APPLIED'), false)
 			FROM outreach_drafts d JOIN jobs j ON j.id = d.job_id JOIN companies c ON c.id = j.company_id
+			LEFT JOIN applications a ON a.user_id = d.user_id AND a.job_id = d.job_id
+			CROSS JOIN LATERAL (
+			    SELECT count(*) FILTER (WHERE n.status = 'SENT') AS sent, max(n.sent_at) AS last_sent_at,
+			           coalesce(bool_or(n.status NOT IN ('SENT', 'CLOSED') OR n.bounced_at IS NOT NULL), false) AS blocked
+			    FROM outreach_drafts n WHERE n.follow_up_to = d.id) f
 			""";
 
 	private final JdbcTemplate jdbc;
@@ -77,6 +97,21 @@ public class DraftStore {
 				""", id, userId, jobId, ts(consentAt), promptVersion, style, batchId, reservationId);
 	}
 
+	/** A written follow-up to a sent email: same listing, style and recipient, and no CV unless the candidate adds it. */
+	public void insertFollowUp(UUID id, UUID followUpTo, int number, Written text) {
+		jdbc.update("""
+				INSERT INTO outreach_drafts (id, user_id, job_id, draft_type, content, ai_model, prompt_version, subject,
+				    generator, style, status, ready_at, contact_id, recipient_email, recipient_hash, recipient_name,
+				    recipient_role, recipient_source, recipient_source_url, recipient_confidence, follow_up_to,
+				    follow_up_number, attach_cv)
+				SELECT ?, user_id, job_id, draft_type, ?, ?, ?, ?, ?, style, 'READY', now(), contact_id, recipient_email,
+				    recipient_hash, recipient_name, recipient_role, recipient_source, recipient_source_url,
+				    recipient_confidence, id, ?, false
+				FROM outreach_drafts WHERE id = ?
+				""", id, text.content(), text.model(), text.promptVersion(), clip(text.subject(), 200), text.generator(), number,
+				followUpTo);
+	}
+
 	public Optional<Row> find(UUID id) {
 		return jdbc.query(SELECT + " WHERE d.id = ?", DraftStore::row, id).stream().findFirst();
 	}
@@ -97,6 +132,12 @@ public class DraftStore {
 		return locked.isEmpty() ? Optional.empty() : find(id);
 	}
 
+	/** Follow-ups to an email that haven't gone out or been closed, locked for the rest of the transaction. */
+	public List<Row> lockOpenFollowUps(UUID followUpTo) {
+		return jdbc.queryForList("SELECT id FROM outreach_drafts WHERE follow_up_to = ? AND status NOT IN ('SENT', 'CLOSED') "
+				+ "FOR UPDATE", UUID.class, followUpTo).stream().map(this::find).flatMap(Optional::stream).toList();
+	}
+
 	public List<Row> list(UUID userId) {
 		return jdbc.query(SELECT + " WHERE d.user_id = ? ORDER BY d.updated_at DESC, d.id", DraftStore::row, userId);
 	}
@@ -108,16 +149,17 @@ public class DraftStore {
 
 	public record StyledJob(UUID jobId, UUID draftId, String status) { }
 
-	/** Each listing the candidate has a styled email for, most recently changed first. */
+	/** Each listing the candidate has an application email for, most recently changed first. */
 	public List<StyledJob> styledJobs(UUID userId) {
 		return jdbc.query("SELECT job_id, id, status FROM outreach_drafts WHERE user_id = ? AND style IS NOT NULL "
-				+ "ORDER BY updated_at DESC, id", (rs, n) -> new StyledJob(rs.getObject(1, UUID.class),
+				+ "AND follow_up_to IS NULL ORDER BY updated_at DESC, id", (rs, n) -> new StyledJob(rs.getObject(1, UUID.class),
 				rs.getObject(2, UUID.class), rs.getString(3)), userId);
 	}
 
+	/** The application email for a listing; follow-ups to it don't count. */
 	public Optional<Row> styledForJob(UUID userId, UUID jobId) {
-		return jdbc.query(SELECT + " WHERE d.user_id = ? AND d.job_id = ? AND d.style IS NOT NULL", DraftStore::row, userId,
-				jobId).stream().findFirst();
+		return jdbc.query(SELECT + " WHERE d.user_id = ? AND d.job_id = ? AND d.style IS NOT NULL AND d.follow_up_to IS NULL",
+				DraftStore::row, userId, jobId).stream().findFirst();
 	}
 
 	public void moveTo(UUID id, String status) {
@@ -182,13 +224,27 @@ public class DraftStore {
 				clip(text.notice(), 300), ts(consentAt), counted, id);
 	}
 
-	/** Sent through Gmail ({@code GMAIL}) or by the candidate from their own mail app ({@code MANUAL}). */
-	public void sent(UUID id, String via) {
+	/**
+	 * Sent through Gmail ({@code GMAIL}) or by the candidate from their own mail app ({@code MANUAL}), with the name of
+	 * the CV file Lumio attached, if it did.
+	 */
+	public void sent(UUID id, String via, String cvFilename) {
 		jdbc.update("""
-				UPDATE outreach_drafts SET status = 'SENT', sent_at = now(), sent_via = ?, error_code = NULL, notice = NULL,
-				    status_changed_at = now(), updated_at = now()
+				UPDATE outreach_drafts SET status = 'SENT', sent_at = now(), sent_via = ?, cv_filename = ?, error_code = NULL,
+				    notice = NULL, status_changed_at = now(), updated_at = now()
 				WHERE id = ?
-				""", via, id);
+				""", via, cvFilename, id);
+	}
+
+	/** Whether the candidate's CV goes with the email. */
+	public void attachCv(UUID id, boolean attach) {
+		jdbc.update("UPDATE outreach_drafts SET attach_cv = ?, updated_at = now() WHERE id = ?", attach, id);
+	}
+
+	/** Whether the candidate said the employer answered. */
+	public void replied(UUID id, boolean replied) {
+		jdbc.update("UPDATE outreach_drafts SET replied_at = CASE WHEN ? THEN coalesce(replied_at, now()) END, "
+				+ "updated_at = now() WHERE id = ?", replied, id);
 	}
 
 	/** In the candidate's send queue. */
@@ -234,22 +290,25 @@ public class DraftStore {
 
 	/**
 	 * Removes an address that was suppressed from drafts. Unsent drafts that were ready (or waiting to be sent) wait
-	 * for a new address; with {@code erase}, sent and closed drafts lose it too. Returns the drafts changed, as they are
+	 * for a new address, except follow-ups, which close because they only make sense to the first address; with
+	 * {@code erase}, sent and closed drafts lose it too. Returns the drafts changed, as they are
 	 * now. The caller takes queued sends to the address out of the queue.
 	 */
-	public List<Row> dropRecipient(String hash, boolean erase, String notice) {
+	public List<Row> dropRecipient(String hash, boolean erase, String notice, String followUpNotice) {
 		List<UUID> changed = jdbc.queryForList("""
 				UPDATE outreach_drafts SET
-				    status = CASE WHEN status IN ('READY', 'SENDING') THEN 'NEEDS_USER' ELSE status END,
+				    status = CASE WHEN status IN ('READY', 'SENDING') AND follow_up_to IS NOT NULL THEN 'CLOSED'
+				        WHEN status IN ('READY', 'SENDING') THEN 'NEEDS_USER' ELSE status END,
 				    status_changed_at = CASE WHEN status IN ('READY', 'SENDING') THEN now() ELSE status_changed_at END,
-				    notice = CASE WHEN status IN ('READY', 'SENDING', 'NEEDS_USER') THEN ? ELSE notice END,
+				    notice = CASE WHEN status IN ('READY', 'SENDING') AND follow_up_to IS NOT NULL THEN ?
+				        WHEN status IN ('READY', 'SENDING', 'NEEDS_USER') THEN ? ELSE notice END,
 				    error_code = CASE WHEN status IN ('READY', 'SENDING', 'NEEDS_USER') THEN 'RECIPIENT_OPTED_OUT'
 				        ELSE error_code END,
 				    contact_id = NULL, recipient_email = NULL, recipient_hash = NULL, recipient_name = NULL, recipient_role = NULL,
 				    recipient_source = NULL, recipient_source_url = NULL, recipient_confidence = NULL, updated_at = now()
 				WHERE recipient_hash = ? AND (? OR status NOT IN ('SENT', 'CLOSED'))
 				RETURNING id
-				""", UUID.class, notice, hash, erase);
+				""", UUID.class, followUpNotice, notice, hash, erase);
 		return changed.stream().map(this::find).flatMap(Optional::stream).toList();
 	}
 
@@ -281,6 +340,8 @@ public class DraftStore {
 				rs.getObject(16, UUID.class), rs.getObject(17, UUID.class), rs.getObject(18, UUID.class), rs.getString(19),
 				rs.getString(20), rs.getString(21), rs.getString(22), rs.getString(23), rs.getString(24), rs.getBigDecimal(25),
 				rs.getString(26), rs.getString(27), rs.getInt(28), instant(rs, 29), instant(rs, 30), instant(rs, 31),
-				instant(rs, 32), instant(rs, 33), rs.getString(34), instant(rs, 35));
+				instant(rs, 32), instant(rs, 33), rs.getString(34), instant(rs, 35), rs.getBoolean(36), rs.getString(37),
+				rs.getObject(38, UUID.class), rs.getObject(39, Integer.class), instant(rs, 40), rs.getInt(41), instant(rs, 42),
+				rs.getBoolean(43));
 	}
 }

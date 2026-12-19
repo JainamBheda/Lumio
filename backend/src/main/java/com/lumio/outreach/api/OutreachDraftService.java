@@ -55,14 +55,14 @@ public class OutreachDraftService {
 	private final AiGateway ai;
 	private final CreditService credits;
 	private final DraftViews views;
-	private final OutreachStream stream;
+	private final DraftPublisher publisher;
 	private final ProductEvents events;
 	private final ObjectMapper mapper;
 	private final DraftTemplates templates = new DraftTemplates();
 	private final DraftGuard guard = new DraftGuard();
 
 	public OutreachDraftService(DraftStore drafts, AccountIdentityService identity, JobCatalogService jobs,
-			CandidateProfileService profiles, AiGateway ai, CreditService credits, DraftViews views, OutreachStream stream,
+			CandidateProfileService profiles, AiGateway ai, CreditService credits, DraftViews views, DraftPublisher publisher,
 			ProductEvents events, ObjectMapper mapper) {
 		this.drafts = drafts;
 		this.identity = identity;
@@ -71,7 +71,7 @@ public class OutreachDraftService {
 		this.ai = ai;
 		this.credits = credits;
 		this.views = views;
-		this.stream = stream;
+		this.publisher = publisher;
 		this.events = events;
 		this.mapper = mapper;
 	}
@@ -161,12 +161,10 @@ public class OutreachDraftService {
 		}
 		String subject = request.subject() == null ? draft.subject() : request.subject().strip();
 		drafts.edit(id, subject, request.content().strip());
-		var view = views.view(drafts.find(id).orElseThrow());
-		stream.draft(owner, view);
-		return view;
+		return publisher.publish(id);
 	}
 
-	/** Deletes a draft. One still being prepared hands its credit back. */
+	/** Deletes a draft, with any follow-ups to it. One still being prepared hands its credit back. */
 	@Transactional
 	public void delete(String email, UUID id) {
 		var draft = drafts.lockOwned(id, identity.requireUserId(email)).orElseThrow(EmailDraftService::notFound);
@@ -174,10 +172,20 @@ public class OutreachDraftService {
 			throw new ApiException(409, ErrorCodes.CONFLICT, "Not possible now",
 					"This email is waiting to be sent. Cancel sending first.");
 		}
+		// Sent follow-ups count towards the limit and the wait, so one can't be removed to make room for another.
+		if (draft.followUpTo() != null && DraftStatus.SENT.name().equals(draft.status())) {
+			throw new ApiException(409, ErrorCodes.CONFLICT, "Not possible now",
+					"This follow-up was sent. Remove the first email to remove them both.");
+		}
+		if (drafts.lockOpenFollowUps(id).stream().anyMatch(row -> DraftStatus.SENDING.name().equals(row.status()))) {
+			throw new ApiException(409, ErrorCodes.CONFLICT, "Not possible now",
+					"A follow-up to this email is waiting to be sent. Cancel sending it first.");
+		}
 		if (DraftStatus.valueOf(draft.status()).inProgress() && draft.reservationId() != null) {
 			credits.release(draft.reservationId(), "REMOVED");
 		}
 		drafts.delete(id);
+		publisher.publishFirst(draft);
 	}
 
 	private DraftFacts facts(String email, JobResponses.JobDetail job) {

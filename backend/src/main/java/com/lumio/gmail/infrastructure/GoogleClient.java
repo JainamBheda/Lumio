@@ -120,10 +120,13 @@ public class GoogleClient {
 		}
 	}
 
-	/** Sends one finished RFC 5322 message through Gmail. Never retried here: a retry could send it twice. */
-	public SendReply send(String accessToken, byte[] message) {
+	/**
+	 * Sends one finished RFC 5322 message through Gmail, in the thread given (null starts a new one). Never retried
+	 * here: a retry could send it twice.
+	 */
+	public SendReply send(String accessToken, byte[] message, String threadId) {
 		String raw = Base64.getUrlEncoder().withoutPadding().encodeToString(message);
-		String body = mapper.writeValueAsString(Map.of("raw", raw));
+		String body = mapper.writeValueAsString(threadId == null ? Map.of("raw", raw) : Map.of("raw", raw, "threadId", threadId));
 		HttpRequest request = HttpRequest.newBuilder(URI.create(gmail.sendUri())).timeout(Duration.ofSeconds(30))
 				.header("Authorization", "Bearer " + accessToken).header("Content-Type", "application/json")
 				.header("Accept", "application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build();

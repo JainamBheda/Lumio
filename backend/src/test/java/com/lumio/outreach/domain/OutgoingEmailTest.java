@@ -72,6 +72,35 @@ class OutgoingEmailTest {
 	}
 
 	@Test
+	void aFileIsAttachedBesideTheTextAndAFollowUpNamesTheEmailsItAnswers() throws Exception {
+		byte[] file = new byte[200_000];
+		new java.util.Random(7).nextBytes(file);
+		String id = OutgoingEmail.newMessageId("asha.rao@Mail.example");
+		OutgoingEmail email = new OutgoingEmail("asha.rao@mail.example", "Asha Rao", "talent@northwind.example", null, "Re: Hi",
+				TEXT, FOOTER, null, id, java.util.List.of("<one@mail.example>", "<two@mail.example>"), null)
+				.with(new OutgoingEmail.Attachment("Asha Rao \u2013 CV\r\nX-Evil: 1.pdf", "application/pdf", file));
+
+		byte[] bytes = email.toMime(Instant.now());
+		MimeMessage parsed = new MimeMessage(Session.getInstance(new Properties()), new ByteArrayInputStream(bytes));
+
+		assertThat(id).endsWith("@mail.example>");
+		assertThat(parsed.getHeader("Message-ID", null)).isEqualTo(id);
+		assertThat(parsed.getHeader("In-Reply-To", null)).isEqualTo("<two@mail.example>");
+		assertThat(parsed.getHeader("References", null)).isEqualTo("<one@mail.example> <two@mail.example>");
+		MimeMultipart mixed = (MimeMultipart) parsed.getContent();
+		assertThat(mixed.getContentType()).startsWith("multipart/mixed");
+		assertThat(mixed.getCount()).isEqualTo(2);
+		MimeMultipart text = (MimeMultipart) mixed.getBodyPart(0).getContent();
+		assertThat(text.getContentType()).startsWith("multipart/alternative");
+		assertThat((String) text.getBodyPart(0).getContent()).contains("- cut p95 latency by 40%");
+		assertThat(mixed.getBodyPart(1).getDisposition()).isEqualTo("attachment");
+		assertThat(mixed.getBodyPart(1).isMimeType("application/pdf")).isTrue();
+		assertThat(mixed.getBodyPart(1).getFileName()).isEqualTo("Asha Rao \u2013 CV X-Evil: 1.pdf");
+		assertThat(mixed.getBodyPart(1).getHeader("X-Evil")).isNull();
+		assertThat(mixed.getBodyPart(1).getInputStream().readAllBytes()).isEqualTo(file);
+	}
+
+	@Test
 	void lineBreaksNeverReachAHeader() throws Exception {
 		OutgoingEmail email = new OutgoingEmail("a@mail.example", "Asha\r\nBcc: x@evil.example", "b@co.example", null,
 				"Hello\r\nBcc: x@evil.example", "Body", null, null);

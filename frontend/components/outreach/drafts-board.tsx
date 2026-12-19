@@ -15,7 +15,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { outreachOptions, searchJobs, type Job, type OutreachOptions } from "@/lib/career-api";
 import { creditStore } from "@/lib/credits-api";
 import {
-  applyDelta, filterCounts, filterFromParam, FILTERS, getSendQueue, getStyles, inFilter, listDrafts, openDraftStream, queueText,
+  applyDelta, filterCounts, filterFromParam, FILTERS, followUpDue, followUpsFirst, getSendQueue, getStyles, inFilter, listDrafts,
+  openDraftStream, queueText,
   resumeSending, sendable, sendDrafts, sendSummary, upsertDraft,
   type DraftFilter, type OutreachDraft, type SendQueue, type StyleInfo,
 } from "@/lib/outreach-api";
@@ -29,7 +30,7 @@ const EMPTY: Record<DraftFilter, { title: string; description: string }> = {
   READY: { title: "Nothing ready yet", description: "Emails appear here once they have an address and their text is checked." },
   NEEDS_YOU: { title: "Nothing needs you", description: "When Pentalamp can't find a published address, the email waits here for you to add one." },
   IN_PROGRESS: { title: "Nothing in progress", description: "Emails being written or waiting to send show their progress here." },
-  SENT: { title: "Nothing sent yet", description: "Emails you send from Gmail, or mark as sent from your own mail app, move here." },
+  SENT: { title: "Nothing sent yet", description: "Emails you send from Gmail, or mark as sent from your own mail app, move here. The job is tracked in Applications, and you can follow up after a few days." },
   CLOSED: { title: "Nothing closed", description: "Emails you close move here." },
 };
 
@@ -178,15 +179,21 @@ export function DraftsBoard() {
   const styled = drafts.filter((draft) => draft.style !== null);
   const other = drafts.filter((draft) => draft.style === null);
   const counts = filterCounts(styled);
-  const shown = styled.filter((draft) => inFilter(draft, filter));
+  const inView = styled.filter((draft) => inFilter(draft, filter));
+  const shown = filter === "SENT" ? followUpsFirst(inView) : inView;
+  const due = styled.filter((draft) => followUpDue(draft)).length;
   const ready = sendable(styled);
   const connected = queue?.gmail === "CONNECTED";
-  const sender: Sender | null = queue ? { gmail: queue.gmail, from: queue.fromAddress, send } : null;
+  const sender: Sender | null = queue ? { gmail: queue.gmail, from: queue.fromAddress, cv: queue.cv, send } : null;
   const status = queue ? queueText(queue) : null;
   const needsInbox = queue?.pauseCode === "GMAIL_NOT_CONNECTED" || queue?.pauseCode === "GMAIL_RECONNECT";
 
   function choose(next: DraftFilter) {
     router.replace(next === "ALL" ? pathname : `${pathname}?filter=${next}`, { scroll: false });
+  }
+
+  function openDraft(id: string) {
+    router.replace(`${pathname}?draft=${encodeURIComponent(id)}`, { scroll: false });
   }
 
   return (
@@ -226,6 +233,15 @@ export function DraftsBoard() {
         </p>
       ) : null}
 
+      {!loading && due > 0 && filter !== "SENT" ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber bg-amber/15 p-3 text-sm">
+          <p className="min-w-0 flex-1">
+            {due === 1 ? "1 sent email has waited a few days" : `${due} sent emails have waited a few days`}. If nobody answered, you can write a short follow-up.
+          </p>
+          <Button size="sm" variant="outline" onClick={() => choose("SENT")}>Show sent emails</Button>
+        </div>
+      ) : null}
+
       {queue && connected ? (
         <SendAllSheet open={sendingAll} onOpenChange={setSendingAll} drafts={ready} queue={queue} onConfirm={send} />
       ) : null}
@@ -254,7 +270,7 @@ export function DraftsBoard() {
             <div key={draft.id} id={`email-${draft.id}`} tabIndex={-1} className={cn("scroll-mt-24 rounded-xl outline-none",
               focus === draft.id && "ring-2 ring-brand ring-offset-2 ring-offset-background")}>
               <EmailDraftCard draft={draft} live={live[draft.id]} styles={styles} options={options}
-                pending={busy.has(draft.id)} run={runFor(draft.id)} sender={sender} />
+                pending={busy.has(draft.id)} run={runFor(draft.id)} sender={sender} onOpen={openDraft} />
             </div>
           ))}
         </div>

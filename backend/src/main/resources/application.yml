@@ -215,6 +215,10 @@ lumio:
     batch-max: ${LUMIO_OUTREACH_BATCH_MAX:20}
     # Rewrites of one styled email that cost nothing; each later rewrite costs a credit.
     free-rewrites: ${LUMIO_OUTREACH_FREE_REWRITES:3}
+    follow-ups:
+      # Follow-ups to one sent email (2 at most: the second says it is the last), and the days to wait before each.
+      max: ${LUMIO_OUTREACH_FOLLOW_UP_MAX:2}
+      wait-days: ${LUMIO_OUTREACH_FOLLOW_UP_WAIT_DAYS:5}
     # How long a queued draft holds its credit (renewed at each step), and when a draft that stopped moving fails.
     hold-minutes: ${LUMIO_OUTREACH_HOLD_MINUTES:120}
     stuck-minutes: ${LUMIO_OUTREACH_STUCK_MINUTES:15}

@@ -1,5 +1,6 @@
 package com.lumio.outreach.api;
 
+import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -7,6 +8,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -35,18 +37,24 @@ import com.lumio.outreach.domain.SendPolicy;
 import com.lumio.outreach.infrastructure.DraftStore;
 import com.lumio.outreach.infrastructure.SendStore;
 import com.lumio.profile.api.MatchProfileService;
+import com.lumio.resume.api.CvFileService;
 
 /**
  * Sends ready emails from the candidate's Gmail, only the ones they clicked Send for. Each candidate has one queue,
  * worked by a {@code GMAIL_SEND} task: one email per run, a random gap after each, a daily limit, and a limit per
  * recipient across all candidates. A send is claimed before Gmail is called; any problem pauses the queue until the
  * candidate resumes it, and an email whose outcome is unknown goes back to the candidate instead of being sent again.
+ *
+ * <p>The candidate's CV goes with an email unless they turned it off. Lumio never quietly sends without it: if the file
+ * is missing, too large or replaced since the click, the email stays with (or goes back to) the candidate.
  */
 @Service
 public class EmailSendService {
 
 	public static final String TASK = "GMAIL_SEND";
 	public static final int MAX_PER_REQUEST = 100;
+	/** Gmail takes about 5 MB in the request Lumio uses, and encoding makes the file about 1.8 times as large. */
+	static final long MAX_CV_BYTES = 2_621_440;
 	private static final Logger log = LoggerFactory.getLogger(EmailSendService.class);
 
 	static final String UNCONFIRMED_NOTICE = "Lumio couldn't confirm whether this email went out. Check the Sent folder "
@@ -54,12 +62,16 @@ public class EmailSendService {
 	static final String REFUSED_NOTICE = "Gmail refused this email. Check the address and the text, then send it again.";
 	static final String BOUNCED_NOTICE = "You marked this email as bounced. Lumio won't send to this address for you again.";
 	static final String SUPPRESSED_NOTICE = EmailDraftService.OPTED_OUT_NOTICE;
+	static final String CV_CHANGED_NOTICE = "Your CV changed after you clicked Send, so Lumio held this email back. Check "
+			+ "the CV on file, then send it again.";
 
 	private static final Map<String, String> PAUSES = Map.of(
 			"GMAIL_NOT_CONNECTED", "Gmail isn't connected. Connect it in Settings, then resume sending.",
 			"GMAIL_RECONNECT", "Google asked Lumio to connect to your Gmail again. Reconnect in Settings, then resume sending.",
 			"GMAIL_RATE_LIMITED", "Gmail asked Lumio to slow down. Wait a while, then resume sending.",
 			"GMAIL_UNREACHABLE", "Lumio couldn't reach Gmail. Resume sending to try again.",
+			"CV_UNREADABLE", "Lumio couldn't read your CV file, so nothing was sent. Resume sending to try again. If it keeps "
+					+ "happening, cancel the email and upload your CV again.",
 			"GMAIL_REFUSED", "Gmail refused the last email, so it's back with your drafts. Check it, then resume sending.",
 			"SEND_UNCONFIRMED", "Lumio couldn't confirm whether the last email went out, so it's back with your drafts. "
 					+ "Check your Gmail Sent folder, then resume sending.");
@@ -70,8 +82,11 @@ public class EmailSendService {
 	private final SuppressionService suppression;
 	private final OptOutService optOut;
 	private final MatchProfileService profiles;
+	private final CvFileService cvs;
 	private final AccountIdentityService identity;
 	private final DraftViews views;
+	private final DraftPublisher publisher;
+	private final ApplicationTracking tracking;
 	private final OutreachStream stream;
 	private final TaskQueue tasks;
 	private final TransactionTemplate transactions;
@@ -80,8 +95,8 @@ public class EmailSendService {
 	private final int bounceReportsToSuppress;
 
 	public EmailSendService(DraftStore drafts, SendStore sends, GmailConnections gmail, SuppressionService suppression,
-			OptOutService optOut, MatchProfileService profiles, AccountIdentityService identity, DraftViews views,
-			OutreachStream stream, TaskQueue tasks, PlatformTransactionManager transactionManager, Clock clock,
+			OptOutService optOut, MatchProfileService profiles, CvFileService cvs, AccountIdentityService identity,
+			DraftViews views, DraftPublisher publisher, ApplicationTracking tracking, OutreachStream stream, TaskQueue tasks, PlatformTransactionManager transactionManager, Clock clock,
 			@Value("${lumio.outreach.sending.daily-limit:20}") int dailyLimit,
 			@Value("${lumio.outreach.sending.min-spacing-seconds:45}") int minSpacing,
 			@Value("${lumio.outreach.sending.max-spacing-seconds:150}") int maxSpacing,
@@ -94,8 +109,11 @@ public class EmailSendService {
 		this.suppression = suppression;
 		this.optOut = optOut;
 		this.profiles = profiles;
+		this.cvs = cvs;
 		this.identity = identity;
 		this.views = views;
+		this.publisher = publisher;
+		this.tracking = tracking;
 		this.stream = stream;
 		this.tasks = tasks;
 		this.transactions = new TransactionTemplate(transactionManager);
@@ -125,10 +143,11 @@ public class EmailSendService {
 		return transactions.execute(status -> {
 			SendStore.Queue queue = sends.lockQueue(owner);
 			Instant now = clock.instant();
+			CvFileService.Cv cv = cvs.current(owner).orElse(null);
 			List<UUID> queued = new ArrayList<>();
 			List<OutreachResponses.SendSkipped> skipped = new ArrayList<>();
 			for (UUID id : ids) {
-				String reason = enqueue(owner, id, now);
+				String reason = enqueue(owner, id, cv, now);
 				if (reason == null) queued.add(id);
 				else skipped.add(new OutreachResponses.SendSkipped(id, reason));
 			}
@@ -199,21 +218,49 @@ public class EmailSendService {
 	public void run(UUID owner) {
 		Boolean open = transactions.execute(status -> settleClaims(owner));
 		if (!Boolean.TRUE.equals(open)) return;
-		Claimed claimed = transactions.execute(status -> claimNext(owner));
-		if (claimed == null) return;
+		while (true) {
+			Claimed claimed = transactions.execute(status -> claimNext(owner));
+			if (claimed == null) return;
+			byte[] message;
+			try {
+				message = message(owner, claimed);
+			}
+			catch (IllegalArgumentException unusable) {
+				// Nothing was sent, so the next email can still go.
+				transactions.executeWithoutResult(status -> refused(owner, claimed));
+				continue;
+			}
+			catch (IOException | RuntimeException unreadable) {
+				log.error("A CV could not be read for sending ({})", unreadable.getClass().getName());
+				transactions.executeWithoutResult(status -> {
+					sends.lockQueue(owner);
+					notSent(owner, claimed, "CV_UNREADABLE");
+				});
+				return;
+			}
+			send(owner, claimed, message);
+			return;
+		}
+	}
+
+	private void send(UUID owner, Claimed claimed, byte[] message) {
+		boolean recorded;
 		try {
-			GmailConnections.Sent sent = gmail.send(owner, claimed.message());
-			transactions.executeWithoutResult(status -> delivered(owner, claimed, sent));
+			GmailConnections.Sent sent = gmail.send(owner, message, claimed.threadId());
+			recorded = Boolean.TRUE.equals(transactions.execute(status -> delivered(owner, claimed, sent)));
 		}
 		catch (GmailSendException failure) {
 			log.warn("Gmail send failed ({})", failure.kind());
 			transactions.executeWithoutResult(status -> failed(owner, claimed, failure.kind()));
+			return;
 		}
 		catch (RuntimeException unexpected) {
 			// Lumio can't tell how far it got, so it treats the email as possibly sent.
 			log.error("Gmail send failed unexpectedly ({})", unexpected.getClass().getName());
 			transactions.executeWithoutResult(status -> failed(owner, claimed, GmailSendException.Kind.UNKNOWN));
+			return;
 		}
+		if (recorded && !claimed.followUp()) tracking.emailSent(owner, claimed.jobId());
 	}
 
 	/** Starts queues whose next send is due: after the daily limit lifts, or a task that was lost. */
@@ -253,11 +300,12 @@ public class EmailSendService {
 		String code = queue.filter(SendStore.Queue::paused).map(SendStore.Queue::pauseCode).orElse(null);
 		return new OutreachResponses.SendQueue(gmailState, connection.connected() ? connection.address() : null, queued,
 				policy.sentInLastDay(attempts, now), policy.dailyLimit(), code != null, code,
-				code == null ? null : PAUSES.getOrDefault(code, "Sending is paused. Resume when you're ready."), nextAt);
+				code == null ? null : PAUSES.getOrDefault(code, "Sending is paused. Resume when you're ready."), nextAt,
+				cvs.current(owner).map(cv -> new OutreachResponses.Cv(cv.filename(), cv.size() > MAX_CV_BYTES)).orElse(null));
 	}
 
 	/** Null when the draft went in the queue, otherwise why not. Runs in the caller's transaction. */
-	private String enqueue(UUID owner, UUID id, Instant now) {
+	private String enqueue(UUID owner, UUID id, CvFileService.Cv cv, Instant now) {
 		DraftStore.Row row = drafts.lockOwned(id, owner).orElse(null);
 		if (row == null || !row.styled() || !DraftStatus.READY.name().equals(row.status()) || row.recipientEmail() == null) {
 			return "NOT_READY";
@@ -267,7 +315,9 @@ public class EmailSendService {
 		if (!policy.recipientAllowed(sends.toRecipientSince(row.recipientHash(), now.minus(policy.recipientWindow()), null))) {
 			return "RECIPIENT_LIMIT";
 		}
-		sends.queue(UUID.randomUUID(), owner, id, row.recipientHash());
+		if (row.attachCv() && cv == null) return "CV_MISSING";
+		if (row.attachCv() && cv.size() > MAX_CV_BYTES) return "CV_TOO_LARGE";
+		sends.queue(UUID.randomUUID(), owner, id, row.recipientHash(), row.attachCv() ? cv.objectKey() : null);
 		drafts.sending(id);
 		publish(id);
 		return null;
@@ -286,7 +336,9 @@ public class EmailSendService {
 		return false;
 	}
 
-	private record Claimed(UUID sendId, UUID draftId, byte[] message) { }
+	/** {@code cv} is the CV to attach, or null for none; {@code threadId} is the conversation a follow-up belongs to. */
+	private record Claimed(UUID sendId, UUID draftId, UUID jobId, boolean followUp, OutgoingEmail email, CvFileService.Cv cv,
+			String threadId) { }
 
 	private Claimed claimNext(UUID owner) {
 		SendStore.Queue queue = sends.lockQueue(owner);
@@ -326,44 +378,52 @@ public class EmailSendService {
 						+ " days, so Lumio held this one back. Try again in a few days.");
 				continue;
 			}
+			CvFileService.Cv cv = null;
+			if (send.cvObjectKey() != null) {
+				cv = cvs.current(owner).filter(file -> file.objectKey().equals(send.cvObjectKey())).orElse(null);
+				if (cv == null) {
+					sends.cancel(send.id(), "CV_CHANGED");
+					handBack(draft.id(), "CV_CHANGED", CV_CHANGED_NOTICE);
+					continue;
+				}
+			}
 			Optional<String> from = gmail.address(owner);
 			if (from.isEmpty()) {
 				pause(owner, gmail.status(owner).reconnect() ? "GMAIL_RECONNECT" : "GMAIL_NOT_CONNECTED");
 				return null;
 			}
-			byte[] message;
-			try {
-				message = message(owner, draft, from.get(), now);
-			}
-			catch (IllegalArgumentException unusable) {
-				sends.cancel(send.id(), "GMAIL_REFUSED");
-				handBack(draft.id(), "GMAIL_REFUSED", REFUSED_NOTICE);
-				continue;
-			}
-			sends.claim(send.id());
-			return new Claimed(send.id(), draft.id(), message);
+			boolean followUp = draft.followUpTo() != null;
+			List<SendStore.Sent> earlier = followUp ? sends.conversation(draft.followUpTo()) : List.of();
+			OutgoingEmail email = email(owner, draft, from.get(), earlier);
+			sends.claim(send.id(), email.messageId());
+			return new Claimed(send.id(), draft.id(), draft.jobId(), followUp, email, cv,
+					earlier.isEmpty() ? null : earlier.get(0).threadId());
 		}
 		stream.queue(owner, state(owner));
 		return null;
 	}
 
-	private void delivered(UUID owner, Claimed claimed, GmailConnections.Sent sent) {
+	/** Records an email that went out; true when its draft is now marked as sent. */
+	private boolean delivered(UUID owner, Claimed claimed, GmailConnections.Sent sent) {
 		sends.lockQueue(owner);
 		sends.sent(claimed.sendId(), sent.messageId(), sent.threadId());
-		drafts.lock(claimed.draftId()).ifPresent(draft -> {
-			// It went out even if its address was opted out while it was being sent, or if a run that took over too
-			// early already handed it back as unconfirmed.
-			boolean handedBack = DraftStatus.READY.name().equals(draft.status()) && "SEND_UNCONFIRMED".equals(draft.errorCode());
-			if (handedBack || DraftStatus.SENDING.name().equals(draft.status())
-					|| DraftStatus.NEEDS_USER.name().equals(draft.status())) {
-				drafts.sent(draft.id(), "GMAIL");
-				publish(draft.id());
-			}
-		});
+		// It went out even if its address was opted out while it was being sent (which closes a follow-up), or if a run
+		// that took over too early already handed it back as unconfirmed.
+		boolean recorded = drafts.lock(claimed.draftId()).filter(draft -> switch (DraftStatus.valueOf(draft.status())) {
+			case SENDING, NEEDS_USER -> true;
+			case READY -> "SEND_UNCONFIRMED".equals(draft.errorCode());
+			case CLOSED -> claimed.followUp() && "RECIPIENT_OPTED_OUT".equals(draft.errorCode());
+			default -> false;
+		}).isPresent();
+		if (recorded) {
+			drafts.sent(claimed.draftId(), "GMAIL", claimed.cv() == null ? null : claimed.cv().filename());
+			publish(claimed.draftId());
+		}
 		Duration gap = policy.spacing(ThreadLocalRandom.current());
 		sends.nextAt(owner, clock.instant().plus(gap));
 		if (sends.queuedCount(owner) > 0) tasks.enqueue(TASK, owner.toString(), Map.of("user", owner.toString()), gap, 3);
 		stream.queue(owner, state(owner));
+		return recorded;
 	}
 
 	private void failed(UUID owner, Claimed claimed, GmailSendException.Kind kind) {
@@ -374,8 +434,7 @@ public class EmailSendService {
 			case RATE_LIMITED -> notSent(owner, claimed, "GMAIL_RATE_LIMITED");
 			case UNREACHABLE -> notSent(owner, claimed, "GMAIL_UNREACHABLE");
 			case REFUSED -> {
-				sends.cancel(claimed.sendId(), "GMAIL_REFUSED");
-				handBack(claimed.draftId(), "GMAIL_REFUSED", REFUSED_NOTICE);
+				refused(owner, claimed);
 				pause(owner, "GMAIL_REFUSED");
 			}
 			case UNKNOWN -> {
@@ -386,7 +445,14 @@ public class EmailSendService {
 		}
 	}
 
-	/** Gmail certainly didn't send it: it waits in the queue, which pauses until the candidate resumes it. */
+	/** The email can't go as it is: back to the candidate. */
+	private void refused(UUID owner, Claimed claimed) {
+		sends.lockQueue(owner);
+		sends.cancel(claimed.sendId(), "GMAIL_REFUSED");
+		handBack(claimed.draftId(), "GMAIL_REFUSED", REFUSED_NOTICE);
+	}
+
+	/** It certainly wasn't sent: it waits in the queue, which pauses until the candidate resumes it. */
 	private void notSent(UUID owner, Claimed claimed, String code) {
 		sends.unclaim(claimed.sendId(), code);
 		pause(owner, code);
@@ -407,13 +473,23 @@ public class EmailSendService {
 		});
 	}
 
-	private byte[] message(UUID owner, DraftStore.Row draft, String from, Instant now) {
-		String name = profiles.outreachProfile(owner).fullName();
-		String subject = draft.subject() == null || draft.subject().isBlank()
-				? "Application: " + draft.jobTitle() : draft.subject();
-		return new OutgoingEmail(from, name, draft.recipientEmail(), draft.recipientName(), subject, draft.content(),
-				views.footer(draft.recipientEmail(), draft.recipientSource()), optOut.oneClickLink(draft.recipientEmail()))
-				.toMime(now);
+	private OutgoingEmail email(UUID owner, DraftStore.Row draft, String from, List<SendStore.Sent> earlier) {
+		return new OutgoingEmail(from, profiles.outreachProfile(owner).fullName(), draft.recipientEmail(),
+				draft.recipientName(), draft.subjectLine(), draft.content(),
+				views.footer(draft.recipientEmail(), draft.recipientSource()), optOut.oneClickLink(draft.recipientEmail()),
+				OutgoingEmail.newMessageId(from),
+				earlier.stream().map(SendStore.Sent::messageIdHeader).filter(Objects::nonNull).toList(), null);
+	}
+
+	/** The finished message. The CV is read here, after the claim, so no database connection waits for file storage. */
+	private byte[] message(UUID owner, Claimed claimed) throws IOException {
+		OutgoingEmail email = claimed.email();
+		if (claimed.cv() != null) {
+			CvFileService.CvFile file = cvs.read(owner, claimed.cv().objectKey())
+					.orElseThrow(() -> new IOException("The CV was replaced or deleted"));
+			email = email.with(new OutgoingEmail.Attachment(file.filename(), file.mimeType(), file.content()));
+		}
+		return email.toMime(clock.instant());
 	}
 
 	private void schedule(UUID owner, Instant nextAt, Instant now) {
@@ -435,10 +511,7 @@ public class EmailSendService {
 	}
 
 	private OutreachResponses.Draft publish(UUID id) {
-		DraftStore.Row row = drafts.find(id).orElseThrow(EmailDraftService::notFound);
-		OutreachResponses.Draft view = views.view(row);
-		stream.draft(row.userId(), view);
-		return view;
+		return publisher.publish(id);
 	}
 
 	private static ApiException conflict(String detail) {

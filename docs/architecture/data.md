@@ -91,6 +91,12 @@ V9 adds company and source-board configuration, normalized jobs, private saved j
 - `board_crawl_candidates` gains `software_listings` and `fresher_software_listings` (counts among the listings open to India; null when not counted) and the outcome `LEFT_OUT` (suitable, but over the run's limit).
 - `job_sources.ingestion_interval_seconds` drops from the old default of six hours to two for Greenhouse, Lever, Ashby, Workable, Recruitee and Personio. Any other interval is kept. New sources get their provider's default from `JobSourceType`.
 
+`V27__cv_attachment_and_follow_ups.sql`:
+
+- `outreach_drafts` gains `attach_cv` (on for new emails; off for those already queued, sent or closed), `cv_filename` (only once sent), `follow_up_to` with `follow_up_number` (both or neither; removing the first email removes its follow-ups) and `replied_at` (only once sent).
+- The one-email-per-listing index no longer counts follow-ups; another allows each follow-up number once unless it was closed.
+- `email_sends` gains `cv_object_key` (the stored CV approved with the click) and `message_id_header`.
+
 ## Creating a migration
 
 1. Add `backend/src/main/resources/db/migration/V<n>__short_snake_case_description.sql`, using the next integer after the highest committed version. For example, `V3__resume_documents.sql`.
