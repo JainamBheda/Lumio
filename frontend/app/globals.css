@@ -262,6 +262,34 @@
   }
 }
 
+/* Outreach while an email is written: a blinking caret, lines being written, a moving pen, and the finished text. */
+@utility animate-caret {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: caret 900ms steps(1) infinite;
+  }
+}
+
+@utility animate-writing-line {
+  transform-origin: left;
+
+  @media (prefers-reduced-motion: no-preference) {
+    animation: writing-line 2.4s ease-in-out infinite;
+  }
+}
+
+@utility animate-pen {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: pen 1.2s ease-in-out infinite;
+  }
+}
+
+@utility animate-ink {
+  @media (prefers-reduced-motion: no-preference) {
+    mask: linear-gradient(to bottom, #000 46%, transparent 54%) 0 0 / 100% 220% no-repeat;
+    animation: ink 900ms ease-out;
+  }
+}
+
 @layer components {
   .auth-shell {
     display: grid;
@@ -391,6 +419,25 @@
 @keyframes auth-card-enter {
   from { opacity: 0; transform: translateY(14px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes caret {
+  50% { opacity: 0; }
+}
+
+@keyframes writing-line {
+  0% { transform: scaleX(0); opacity: 1; }
+  45%, 80% { transform: scaleX(1); opacity: 1; }
+  100% { transform: scaleX(1); opacity: 0; }
+}
+
+@keyframes pen {
+  50% { transform: translate(2px, -1px) rotate(-8deg); }
+}
+
+@keyframes ink {
+  from { mask-position: 0 100%; }
+  to { mask-position: 0 0; }
 }
 
 @keyframes pop {

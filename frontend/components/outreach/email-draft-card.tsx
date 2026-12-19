@@ -6,9 +6,9 @@ import { ExternalLinkIcon, Loader2Icon, MailIcon, PaperclipIcon, SendIcon } from
 
 import { CompanyLogo } from "@/components/app/company-logo";
 import { AiChoice, StyleOptions } from "@/components/outreach/style-picker";
+import { TypedText, WritingLines, WritingProgress } from "@/components/outreach/writing";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import type { OutreachOptions } from "@/lib/career-api";
 import {
@@ -17,6 +17,7 @@ import {
   SOURCE_TEXT, statusLabel, STYLE_COPY, wordCount, writeFollowUp,
   type CvFile, type EmailStyleId, type GmailState, type OutreachDraft, type StyleInfo,
 } from "@/lib/outreach-api";
+import { draftStore } from "@/lib/outreach-store";
 import { cn } from "@/lib/utils";
 
 /** The candidate's Gmail, and the CV that goes with emails sent from it, as the card needs them; null while unknown. */
@@ -32,10 +33,13 @@ const TONES: Record<ReturnType<typeof statusLabel>["tone"], string> = {
 
 export type Run = (action: () => Promise<OutreachDraft | void>, done?: string) => Promise<boolean>;
 
-/** One styled email: its progress while Lumio works, then the address, the text and what can be done with it. */
-export function EmailDraftCard({ draft, live, styles, options, pending, run, sender, onOpen }: {
+/**
+ * One styled email: its progress while Lumio works, then the address, the text and what can be done with it. `arrived`
+ * is set when the text was finished while the candidate looked on; `onShown` says it has been shown arriving.
+ */
+export function EmailDraftCard({ draft, live, styles, options, pending, run, sender, onOpen, tips, arrived, onShown }: {
   draft: OutreachDraft; live: string | undefined; styles: StyleInfo[]; options: OutreachOptions | null; pending: boolean; run: Run;
-  sender: Sender | null; onOpen: (id: string) => void;
+  sender: Sender | null; onOpen: (id: string) => void; tips: boolean; arrived: boolean; onShown: () => void;
 }) {
   const status = statusLabel(draft);
   const editable = draft.status === "READY" || draft.status === "NEEDS_USER";
@@ -54,7 +58,7 @@ export function EmailDraftCard({ draft, live, styles, options, pending, run, sen
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <h2 id={`draft-${draft.id}`} className="font-semibold leading-snug">{draft.jobTitle} <span className="font-normal text-muted-foreground">· {draft.company}</span></h2>
-            <span className={cn("rounded-full border px-2 py-0.5 text-xs font-medium", TONES[status.tone])}>{status.text}</span>
+            <span key={status.text} className={cn("rounded-full border px-2 py-0.5 text-xs font-medium", TONES[status.tone], arrived && "animate-pop")}>{status.text}</span>
           </div>
           <p className="text-xs text-muted-foreground">
             {[
@@ -69,7 +73,7 @@ export function EmailDraftCard({ draft, live, styles, options, pending, run, sen
       </div>
 
       <div className="mt-4 space-y-4">
-        {inProgress ? <Progress draft={draft} live={live} /> : null}
+        {inProgress ? <WritingProgress draft={draft} live={live} tips={tips} /> : null}
         {sending ? (
           <p className="flex items-center gap-2 text-sm" role="status">
             <Loader2Icon aria-hidden="true" className="size-4 animate-spin text-muted-foreground motion-reduce:animate-none" />
@@ -89,7 +93,7 @@ export function EmailDraftCard({ draft, live, styles, options, pending, run, sen
         {editable || sending || finished ? <Contact draft={draft} editable={editable} pending={pending} run={run} /> : null}
         {editable ? (
           <Editor key={`${draft.id}:${draft.updatedAt}`} draft={draft} live={live} styles={styles} options={options} pending={pending}
-            run={run} sender={sender} />
+            run={run} sender={sender} arrived={arrived} onShown={onShown} />
         ) : null}
         {(sending || finished) && draft.content ? <ReadOnly draft={draft} open={sending} /> : null}
         {sending ? <p className="text-xs text-muted-foreground">{draft.attachCv ? "Your CV goes with it." : "Goes without your CV."}</p> : null}
@@ -117,34 +121,6 @@ export function EmailDraftCard({ draft, live, styles, options, pending, run, sen
         ) : null}
       </div>
     </article>
-  );
-}
-
-function Progress({ draft, live }: { draft: OutreachDraft; live: string | undefined }) {
-  // A template's text is stored before the address search ends; a model's text arrives as it is written.
-  const preview = live ? livePreview(live) : { subject: draft.subject, body: draft.content };
-  return (
-    <div className="space-y-3">
-      <p className="flex items-center gap-2 text-sm" role="status">
-        <Loader2Icon aria-hidden="true" className="size-4 animate-spin text-muted-foreground motion-reduce:animate-none" />
-        {progressText(draft)}
-      </p>
-      {preview.subject || preview.body ? (
-        <div className="rounded-lg border bg-muted/30 p-3 text-sm">
-          {preview.subject ? <p className="font-medium">{preview.subject}</p> : null}
-          <p className="mt-2 whitespace-pre-wrap text-muted-foreground">{preview.body}</p>
-          <p className="mt-2 text-xs text-muted-foreground">
-            {live ? "Pentalamp checks this against your details when it's done." : "You can edit this as soon as the address search ends."}
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-2" aria-hidden="true">
-          <Skeleton className="h-4 w-2/3" />
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-4 w-5/6" />
-        </div>
-      )}
-    </div>
   );
 }
 
@@ -211,14 +187,15 @@ function Contact({ draft, editable, pending, run }: { draft: OutreachDraft; edit
   );
 }
 
-function Editor({ draft, live, styles, options, pending, run, sender }: {
+function Editor({ draft, live, styles, options, pending, run, sender, arrived, onShown }: {
   draft: OutreachDraft; live: string | undefined; styles: StyleInfo[]; options: OutreachOptions | null; pending: boolean; run: Run;
-  sender: Sender | null;
+  sender: Sender | null; arrived: boolean; onShown: () => void;
 }) {
   const [subject, setSubject] = useState(draft.subject ?? "");
   const [content, setContent] = useState(draft.content);
   const [copied, setCopied] = useState("");
   const [rewriting, setRewriting] = useState(false);
+  const [writing, setWriting] = useState(false);
   const [confirmSend, setConfirmSend] = useState(false);
   const [sendBusy, setSendBusy] = useState(false);
   const [style, setStyle] = useState<EmailStyleId | null>(draft.style);
@@ -252,18 +229,26 @@ function Editor({ draft, live, styles, options, pending, run, sender }: {
   }
 
   async function rewrite() {
+    setWriting(true);
+    const finished = draftStore.rewriting(draft.id);
     const ok = await run(() => rewriteDraft(draft.id, style, useAi && options?.available === true, consent), "Rewritten.");
+    finished();
+    setWriting(false);
     if (ok) setRewriting(false);
   }
 
   return (
     <div className="space-y-3">
-      <label className="grid gap-1 text-sm">Subject
-        <Input maxLength={200} value={subject} onChange={(e) => setSubject(e.target.value)} />
-      </label>
-      <label className="grid gap-1 text-sm">Email
-        <Textarea rows={12} maxLength={8000} value={content} onChange={(e) => setContent(e.target.value)} />
-      </label>
+      {/* A finished text appears from the top down. It can be edited and sent at once; only its look changes. */}
+      <div className={cn("space-y-3", arrived && "animate-ink")}
+        onAnimationEnd={(event) => { if (event.target === event.currentTarget) onShown(); }}>
+        <label className="grid gap-1 text-sm">Subject
+          <Input maxLength={200} value={subject} onChange={(e) => setSubject(e.target.value)} />
+        </label>
+        <label className="grid gap-1 text-sm">Email
+          <Textarea rows={12} maxLength={8000} value={content} onChange={(e) => setContent(e.target.value)} />
+        </label>
+      </div>
       <p className={cn("text-xs", range && (words < range.minWords || words > range.maxWords) ? "text-warning" : "text-muted-foreground")}>
         {words} words{range ? ` · ${STYLE_COPY[range.id].label} aims for ${range.minWords}–${range.maxWords}` : ""}
       </p>
@@ -343,11 +328,14 @@ function Editor({ draft, live, styles, options, pending, run, sender }: {
           <StyleOptions value={style} onChange={setStyle} styles={styles} name={`rewrite-${draft.id}`} />
           <AiChoice options={options} useAi={useAi} consent={consent} onUseAi={setUseAi} onConsent={setConsent} />
           <div className="flex gap-2">
-            <Button size="sm" disabled={pending || (useAi && !consent)} onClick={() => void rewrite()}>{pending ? "Writing…" : "Rewrite"}</Button>
+            <Button size="sm" disabled={pending || (useAi && !consent)} onClick={() => void rewrite()}>{writing ? "Writing…" : "Rewrite"}</Button>
             <Button size="sm" variant="ghost" onClick={() => setRewriting(false)}>Cancel</Button>
           </div>
-          {pending && live ? (
-            <p className="whitespace-pre-wrap rounded-lg bg-muted/30 p-3 text-sm text-muted-foreground" role="status">{livePreview(live).body}</p>
+          {writing ? (
+            <>
+              <p role="status" className="sr-only">Writing your email…</p>
+              {live ? <TypedText text={livePreview(live).body} className="rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground" /> : <WritingLines />}
+            </>
           ) : null}
         </div>
       ) : null}

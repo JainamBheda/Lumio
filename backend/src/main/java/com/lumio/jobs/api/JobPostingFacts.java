@@ -108,6 +108,18 @@ public class JobPostingFacts {
 				(rs, n) -> new Match(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class)), user, fresher, limit);
 	}
 
+	/** Of these listings, the open ones this person may see, with their employers, in the order given. */
+	@Transactional(readOnly = true)
+	public List<Match> openListings(UUID user, List<UUID> jobIds) {
+		if (jobIds.isEmpty()) return List.of();
+		UUID[] ids = jobIds.toArray(UUID[]::new);
+		return jdbc.query("""
+				SELECT id, company_id FROM jobs WHERE id = ANY (?) AND status = 'ACTIVE' AND deduplication_status = 'CONFIRMED'
+				  AND (expires_at IS NULL OR expires_at > now()) AND (owner_user_id IS NULL OR owner_user_id = ?)
+				ORDER BY array_position(?, id)
+				""", (rs, n) -> new Match(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class)), ids, user, ids);
+	}
+
 	/** Public listings whose employer name contains the text, newest first, for the admin contact finder. */
 	@Transactional(readOnly = true)
 	public List<Brief> publicListings(String company, int limit) {

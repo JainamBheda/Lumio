@@ -76,7 +76,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @SpringBootTest(properties = {"lumio.ai.enabled=true", "lumio.ai.provider=groq", "lumio.ai.groq-api-key=stub-key",
 		"lumio.ai.groq-data-terms-reviewed=true", "lumio.ai.groq-privacy-reviewed=true", "lumio.ai.monthly-quota=50",
-		"lumio.contacts.opt-out-secret=outreach-batch-it-secret-0123456789abcdef"})
+		"lumio.contacts.opt-out-secret=outreach-batch-it-secret-0123456789abcdef", "lumio.contacts.prefetch.top=50"})
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
 @Testcontainers
 @Import(OutreachBatchIT.Fakes.class)
@@ -253,6 +253,59 @@ class OutreachBatchIT {
 		// Only the greeting waits for the person who was found.
 		assertThat(ready.subject()).isEqualTo(meanwhile.get().subject());
 		assertThat(ready.content()).isEqualTo(meanwhile.get().content().replace("Hello Northwind Labs team,", "Hi Priya,"));
+	}
+
+	@Test
+	void theSiteIsReadWhileAStyleIsChosenSoTheDraftDoesNotWaitForIt() throws Exception {
+		UUID company = company("Northwind Labs", "https://northwind.example");
+		site.page("https://northwind.example/", "<p>Questions: Priya Shah, Recruiter, priya.shah@northwind.example</p>");
+		UUID job = job(company, source(company), "Backend Engineer", "Build APIs.");
+		String body = "{\"jobIds\":[\"" + job + "\"]}";
+
+		mockMvc.perform(post("/api/v1/outreach/prepare").with(user(email)).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isAccepted());
+		worker.drain();
+
+		assertThat(site.requests("northwind.example")).isEqualTo(1);
+		assertThat(drafts.list(email)).isEmpty();
+		assertThat(credits.balance(owner).held()).isZero();
+
+		batches.batch(email, new BatchRequest(List.of(job), "GAP_PROOF", false, false));
+		worker.drain();
+		OutreachResponses.Draft ready = drafts.list(email).getFirst();
+		assertThat(ready.status()).isEqualTo("READY");
+		assertThat(ready.recipient().email()).isEqualTo("priya.shah@northwind.example");
+		assertThat(site.requests("northwind.example")).isEqualTo(1);
+
+		// The address is known now, so there is nothing to look for.
+		batches.prepare(email, List.of(job));
+		assertThat(searchesWaiting()).isZero();
+	}
+
+	@Test
+	void onlyOpenListingsTheCandidateMaySeeAreLookedUpAheadAndNotBehindALongQueue() throws Exception {
+		UUID company = company("Northwind Labs", "https://northwind.example");
+		UUID source = source(company);
+		UUID open = job(company, source, "Backend Engineer", "Build APIs.");
+		UUID closed = job(company, source, "Data Analyst", "Build reports.");
+		jdbc.update("UPDATE jobs SET status = 'CLOSED' WHERE id = ?", closed);
+		UUID someoneElses = job(company, source, "Private role", "Saved by someone else.");
+		UUID other = jdbc.queryForObject("INSERT INTO users (email, email_verified_at) VALUES (?, now()) RETURNING id", UUID.class,
+				"other-" + UUID.randomUUID() + "@example.com");
+		jdbc.update("UPDATE jobs SET owner_user_id = ? WHERE id = ?", other, someoneElses);
+
+		batches.prepare(email, List.of(closed, someoneElses, open, open, UUID.randomUUID()));
+
+		assertThat(jdbc.queryForList("SELECT dedupe_key FROM background_tasks WHERE kind = 'CONTACT_DISCOVERY'", String.class))
+				.containsExactly(open.toString());
+		for (int i = 0; i < 10; i++) batches.prepare(email, List.of(job(company, source, "Role " + i, "Build APIs.")));
+		assertThat(searchesWaiting()).isEqualTo(10);
+		mockMvc.perform(post("/api/v1/outreach/prepare").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"jobIds\":[\"" + open + "\"]}")).andExpect(status().isUnauthorized());
+	}
+
+	private int searchesWaiting() {
+		return jdbc.queryForObject("SELECT count(*) FROM background_tasks WHERE kind = 'CONTACT_DISCOVERY'", Integer.class);
 	}
 
 	@Test
