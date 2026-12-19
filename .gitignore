@@ -36,6 +36,9 @@ replay_pid*
 frontend/test-results/
 frontend/playwright-report/
 
+# Built browser extension
+extension/dist/
+
 # Deployment secrets and database backups
 .env.production
 backups/

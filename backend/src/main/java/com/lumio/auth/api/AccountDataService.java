@@ -34,6 +34,11 @@ public class AccountDataService {
 		SECTIONS.put("account", "SELECT id, email, email_verified_at, created_at FROM users WHERE id=?");
 		SECTIONS.put("externalIdentities", "SELECT provider, created_at FROM external_identities WHERE user_id=?");
 		SECTIONS.put("profile", "SELECT * FROM candidate_profiles WHERE user_id=?");
+		SECTIONS.put("applicationAnswers", "SELECT phone, linkedin_url, github_url, portfolio_url, notice_period, expected_pay, "
+				+ "current_pay, work_countries, willing_to_relocate, created_at, updated_at FROM application_answers WHERE user_id=?");
+		SECTIONS.put("savedAnswers", "SELECT question, answer, created_at, updated_at FROM saved_answers WHERE user_id=?");
+		// When the browser extension was connected; its key is kept only as a hash and never exported.
+		SECTIONS.put("browserExtension", "SELECT created_at, last_used_at FROM extension_keys WHERE user_id=?");
 		SECTIONS.put("resume", "SELECT original_filename, mime_type, file_size, extraction_status, extracted_text, created_at, updated_at FROM resumes WHERE user_id=?");
 		SECTIONS.put("resumeReviews", "SELECT extraction_status, review_status, extracted_data, review_data, confirmed_data, confirmed_at FROM resume_extractions WHERE owner_id=?");
 		SECTIONS.put("savedJobs", "SELECT s.job_id, j.title, j.source_url, s.created_at FROM saved_jobs s JOIN jobs j ON j.id=s.job_id WHERE s.user_id=?");
@@ -63,6 +68,8 @@ public class AccountDataService {
 		SECTIONS.put("hiddenJobs", "SELECT h.job_id, j.title, j.source_url, h.created_at FROM hidden_jobs h JOIN jobs j ON j.id=h.job_id WHERE h.user_id=?");
 		SECTIONS.put("jobMatches", "SELECT m.job_id, j.title, m.score, m.label, m.eligibility, m.summary, m.score_version, m.computed_at FROM job_matches m JOIN jobs j ON j.id=m.job_id WHERE m.user_id=?");
 		SECTIONS.put("matchState", "SELECT score_version, computed_at, refreshed_at, viewed_at FROM job_match_state WHERE user_id=?");
+		SECTIONS.put("jobAlerts", "SELECT frequency, next_at, searched_at, sent_at, created_at, updated_at FROM job_alerts WHERE user_id=?");
+		SECTIONS.put("jobAlertsSent", "SELECT i.job_id, j.title, i.sent_at FROM job_alert_items i JOIN jobs j ON j.id=i.job_id WHERE i.user_id=?");
 		// Addresses found in listings this account added privately (deleted with the account or the listing).
 		SECTIONS.put("contactsFromYourListings", "SELECT c.job_id, j.title, c.email, c.name, c.role, c.contact_type, c.source_url, c.checked_at FROM company_contacts c JOIN jobs j ON j.id=c.job_id WHERE c.owner_user_id=?");
 	}
@@ -125,8 +132,9 @@ public class AccountDataService {
 		jdbc.update("UPDATE job_reports SET note=NULL WHERE user_id=?", id);
 		jdbc.update("UPDATE contact_reports SET note=NULL WHERE user_id=?", id);
 		jdbc.update("UPDATE job_source_audit SET actor='deleted account' WHERE actor=?", user.email());
-		// Waiting background work for this account (match refreshes and the send queue are keyed by account id).
-		// Matches, match state, hidden listings, the Gmail connection, sends and the send queue go with the account row.
+		// Waiting background work for this account (match refreshes, the send queue and job alerts are keyed by account id).
+		// Matches, match state, hidden listings, saved application answers, job alerts, the Gmail connection, sends and the
+		// send queue go with the account row.
 		jdbc.update("DELETE FROM background_tasks WHERE dedupe_key=? AND status<>'RUNNING'", id.toString());
 		jdbc.update("DELETE FROM users WHERE id=?", id);
 		sessions.revokeAll(user.email());

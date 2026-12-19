@@ -13,17 +13,18 @@ email/password identity forms, candidate onboarding, private resume management, 
 | `/jobs` | Apply Jobs: precomputed matches with Matches, Saved and Hidden tabs (`?tab=saved`), filters (including "Has a hiring email"), Draft email (or Open email) on each card where the employer has an address, with the style picker, and the getting-started checklist |
 | `/jobs/search` | Search every listing, with filters, source provenance, freshness and match details; add a job found elsewhere |
 | `/jobs/saved` | Redirects to `/jobs?tab=saved` |
-| `/jobs/[id]` | One listing with its fit overview |
+| `/jobs/[id]` | One listing with its fit overview and the confirmed CV ordered for it (`#tailored-cv`: what changed, preview, PDF or Word) |
 | `/resume` | Private resume upload, replacement, download, and delete; the matching profile editor once the resume is confirmed |
 | `/applications` | Candidate-owned application stages and history |
 | `/outreach` | Styled emails with filter chips (`?filter=READY`, `NEEDS_YOU`, `IN_PROGRESS`, `SENT`, `CLOSED`; `?draft=<id>` scrolls to and outlines one email), live progress and the send queue from `GET /api/v1/outreach/stream` (`EventSource` with credentials, `lib/outreach-api.ts`), the address and where it was published, edit, rewrite, copy, open in the mail app, mark as sent; with Gmail connected, "Send from Gmail" (confirmation naming both addresses), "Send all ready (N)" (a sheet listing every recipient and the daily limit), cancel while waiting, resume a paused queue, and mark a sent email as bounced; older draft types under "Write something else" |
-| `/settings` | Profile link, plan and credits (`#plan`), email style, connected inbox (`#inbox`: connect, reconnect or disconnect Gmail; the result of Google's consent page arrives as `?gmail=`), Google and LinkedIn linking, reminders, account data |
+| `/settings` | Profile link, application answers (`#application-answers`), the browser extension's key (`#extension`, shown only while it is switched on), plan and credits (`#plan`), email style, connected inbox (`#inbox`: connect, reconnect or disconnect Gmail; the result of Google's consent page arrives as `?gmail=`), Google and LinkedIn linking, reminders, account data |
 | `/register` | Create an account and sign in |
 | `/login` | Start a server-side session |
 | `/forgot-password` | Request reset instructions |
 | `/reset-password` | Choose a new password from an email link |
 | `/admin` | Operators only: job supply, sources, moderation, the contact finder with its step trace and hit rates |
 | `/opt-out` | Public, no account: someone who received email through Lumio stops it and can delete what Lumio holds. Takes `?t=` from the email's link, or emails a link to the address. Not indexed, no referrer |
+| `/job-alerts/stop` | Public page the stop link in every job alert opens (`?t=` token); stops only when the button is pressed |
 
 The signed-out account pages share `components/auth/auth-shell.tsx`: a card on
 phones, and from 768px wide a brand panel on the left with the form on the right.

@@ -6,9 +6,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Suspense } from "react";
 
 import { AccountData } from "@/components/app/account-data";
+import { ApplicationAnswersCard } from "@/components/app/application-answers-card";
 import { EmailStyleSettings } from "@/components/app/email-style-settings";
+import { ExtensionCard } from "@/components/app/extension-card";
 import { GmailConnectionCard } from "@/components/app/gmail-connection-card";
 import { GmailNoticeFromSearchParams } from "@/components/app/gmail-notice-from-search-params";
+import { JobAlertsCard } from "@/components/app/job-alerts-card";
 import { PlanCard } from "@/components/app/plan-card";
 import { ReminderSettings } from "@/components/app/reminder-settings";
 import { OidcStatusFromSearchParams } from "@/components/auth/oidc-status-from-search-params";
@@ -33,7 +36,7 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
       <PageHeader
         eyebrow="Account"
         title="Settings"
-        description="Your profile, plan and credits, email style, connected inbox, sign-in methods and reminders."
+        description="Your profile, application answers, job alerts, plan and credits, email style, connected inbox, sign-in methods and reminders."
       />
 
       <Suspense fallback={null}>
@@ -53,6 +56,9 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
           </Button>
         </CardContent>
       </Card>
+      <ApplicationAnswersCard />
+      <ExtensionCard />
+      <JobAlertsCard />
       <PlanCard />
       <EmailStyleSettings />
       <GmailConnectionCard />

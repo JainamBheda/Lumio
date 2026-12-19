@@ -57,6 +57,27 @@ class PiiRedactorTest {
 	}
 
 	@Test
+	void redactsSavedApplicationAnswers() {
+		assertThat(PiiRedactor.redact("Call +1 415-555-0100 today")).isEqualTo("Call [REDACTED] today");
+		assertThat(PiiRedactor.redact("Call +44 (20) 7946 0958 today")).isEqualTo("Call [REDACTED] today");
+		assertThat(PiiRedactor.redact("expectedPay=8 LPA; noticePeriod=30 days, stage=APPLIED"))
+				.isEqualTo("expectedPay=[REDACTED]; noticePeriod=[REDACTED], stage=APPLIED");
+		// Sums and time zones are left alone.
+		assertThat(PiiRedactor.redact("score +12 at 10:00 +05:30")).isEqualTo("score +12 at 10:00 +05:30");
+	}
+
+	@Test
+	void redactsExtensionKeys() {
+		assertThat(PiiRedactor.redact("refused plx_" + "Ab3_-".repeat(8) + "xyz today")).isEqualTo("refused [REDACTED] today");
+	}
+
+	@Test
+	void redactsLinksThatStopJobAlerts() {
+		assertThat(PiiRedactor.redact("POST /one-click?t=ja1." + "aB3_-c".repeat(7) + "Z 200"))
+				.isEqualTo("POST /one-click?t=[REDACTED] 200");
+	}
+
+	@Test
 	void redactsOptOutTokens() {
 		String token = "o1." + "A".repeat(43) + "." + "b_-".repeat(14) + "c";
 		String redacted = PiiRedactor.redact("GET /opt-out?t=" + token + " 200");

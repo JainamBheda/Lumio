@@ -29,6 +29,7 @@ services:
       LUMIO_DB_USERNAME: ${POSTGRES_USER}
       LUMIO_DB_PASSWORD: ${POSTGRES_PASSWORD}
       LUMIO_AUTH_BASE_URL: https://${APP_HOST:?set APP_HOST}
+      LUMIO_PUBLIC_API_URL: https://${API_HOST}
       LUMIO_CORS_ALLOWED_ORIGINS: https://${APP_HOST}
       LUMIO_GOOGLE_REDIRECT_URI: https://${API_HOST:?set API_HOST}/login/oauth2/code/google
       LUMIO_LINKEDIN_REDIRECT_URI: https://${API_HOST}/login/oauth2/code/linkedin

@@ -41,6 +41,7 @@ public class MatchListService {
 
 	public static final int MAX_LIMIT = 50;
 	public static final int MAX_BULK = 50;
+	private static final int ALERT_DAYS = 30;
 	private static final String ANY_LEVEL = "ANY";
 
 	private final AccountIdentityService identity;
@@ -144,6 +145,36 @@ public class MatchListService {
 				defaultLevel == null ? ANY_LEVEL : defaultLevel, Math.max(0, aboveLevel),
 				facts.targetRoles().stream().filter(title -> !TitleAliases.recognised(title)).toList());
 		return new MatchPage(cards, next, counts, status);
+	}
+
+	/**
+	 * One listing for an alert email. {@code strong} is a Strong match, otherwise it is Good. {@code credit} is how a job
+	 * feed must be credited beside a link to {@code sourceUrl}; null for an employer's own board.
+	 */
+	public record NewMatch(UUID id, String title, String company, String location, String workMode, String employmentType,
+			Instant postedAt, boolean strong, List<String> matchedSkills, List<String> missingSkills, String credit,
+			String sourceUrl) { }
+
+	/**
+	 * Strong and Good matches Lumio first saw after {@code seenAfter} and posted in the last {@value #ALERT_DAYS} days,
+	 * best first: at the level Matches shows this candidate, without what they saved, hid or added themselves. Call
+	 * {@link MatchRefreshService#ensureFresh} first.
+	 */
+	public List<NewMatch> newMatches(UUID user, Instant seenAfter, int limit) {
+		Filter filter = new Filter(null, null, null, null, Instant.now().minus(Duration.ofDays(ALERT_DAYS)),
+				defaultLevel(profiles.candidateFacts(user)), false);
+		List<Listed> rows = matches.newMatches(user, filter, seenAfter, limit);
+		Map<UUID, String> names = companies.names(rows.stream().map(Listed::companyId).collect(Collectors.toSet()));
+		Map<UUID, JobSourceEntity> from = sources.findAllById(rows.stream().map(Listed::sourceId).collect(Collectors.toSet()))
+				.stream().collect(Collectors.toMap(JobSourceEntity::id, source -> source));
+		return rows.stream().map(row -> {
+			var summary = refresh.readSummary(row.summary());
+			JobSourceEntity source = from.get(row.sourceId());
+			return new NewMatch(row.id(), row.title(), names.getOrDefault(row.companyId(), "Unknown company"), row.location(),
+					row.workMode(), row.employmentType(), row.postedAt(), "STRONG".equals(row.label()),
+					summary == null ? List.of() : summary.matchedSkills(), summary == null ? List.of() : summary.missingSkills(),
+					source == null ? null : source.provider().credit(), row.sourceUrl());
+		}).toList();
 	}
 
 	/** Checks for listings added since the last refresh, including those from syncs that committed late. */

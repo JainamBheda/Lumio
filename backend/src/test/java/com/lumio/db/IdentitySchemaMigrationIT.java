@@ -54,7 +54,60 @@ class IdentitySchemaMigrationIT {
 				WHERE success = true
 				ORDER BY installed_rank
 				""")).contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17",
-						"18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28");
+						"18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31");
+	}
+
+	@Test
+	void jobAlertsAreDueOnlyWhileTheyAreOnAndGoWithTheAccount() throws SQLException {
+		assertThat(primaryKeyColumns("job_alerts")).containsExactly("user_id");
+		assertThat(primaryKeyColumns("job_alert_items")).containsExactlyInAnyOrder("user_id", "job_id");
+		try (Connection connection = DriverManager.getConnection(jdbcUrl, username, password);
+				Statement statement = connection.createStatement()) {
+			UUID account = UUID.randomUUID();
+			statement.executeUpdate("INSERT INTO users (id, email) VALUES ('" + account + "', '" + account + "@example.com')");
+			String insert = "INSERT INTO job_alerts (user_id, frequency, stop_token, next_at) VALUES ('" + account + "', %s)";
+			String token = "'ja1." + "a".repeat(43) + "'";
+			assertThatThrownBy(() -> statement.executeUpdate(insert.formatted("'DAILY', " + token + ", NULL"))).isInstanceOf(SQLException.class);
+			assertThatThrownBy(() -> statement.executeUpdate(insert.formatted("'OFF', " + token + ", now()"))).isInstanceOf(SQLException.class);
+			assertThatThrownBy(() -> statement.executeUpdate(insert.formatted("'HOURLY', " + token + ", now()"))).isInstanceOf(SQLException.class);
+			statement.executeUpdate(insert.formatted("'DAILY', " + token + ", now()"));
+			statement.executeUpdate("DELETE FROM users WHERE id = '" + account + "'");
+			assertThat(queryStrings("SELECT frequency FROM job_alerts")).isEmpty();
+		}
+	}
+
+	@Test
+	void extensionKeysAreKeptOnlyAsHashesOnePerAccount() throws SQLException {
+		assertThat(primaryKeyColumns("extension_keys")).containsExactly("user_id");
+		try (Connection connection = DriverManager.getConnection(jdbcUrl, username, password);
+				Statement statement = connection.createStatement()) {
+			UUID account = UUID.randomUUID();
+			statement.executeUpdate("INSERT INTO users (id, email) VALUES ('" + account + "', '" + account + "@example.com')");
+			String insert = "INSERT INTO extension_keys (user_id, key_hash) VALUES ('" + account + "', '%s')";
+			assertThatThrownBy(() -> statement.executeUpdate(insert.formatted("plx_raw-key"))).isInstanceOf(SQLException.class);
+			statement.executeUpdate(insert.formatted("a".repeat(64)));
+			assertThatThrownBy(() -> statement.executeUpdate(insert.formatted("b".repeat(64)))).isInstanceOf(SQLException.class);
+			statement.executeUpdate("DELETE FROM users WHERE id = '" + account + "'");
+			assertThat(queryStrings("SELECT key_hash FROM extension_keys")).isEmpty();
+		}
+	}
+
+	@Test
+	void savedAnswersKeepOnePerQuestionAndGoWithTheAccount() throws SQLException {
+		assertThat(columns("application_answers").keySet()).contains("user_id", "phone", "expected_pay", "work_countries");
+		try (Connection connection = DriverManager.getConnection(jdbcUrl, username, password);
+				Statement statement = connection.createStatement()) {
+			UUID account = UUID.randomUUID();
+			statement.executeUpdate("INSERT INTO users (id, email) VALUES ('" + account + "', '" + account + "@example.com')");
+			statement.executeUpdate("INSERT INTO application_answers (user_id) VALUES ('" + account + "')");
+			String insert = "INSERT INTO saved_answers (id, user_id, question, question_key, answer) VALUES "
+					+ "(gen_random_uuid(), '" + account + "', 'Why us?', 'why us', '%s')";
+			statement.executeUpdate(insert.formatted("Because"));
+			assertThatThrownBy(() -> statement.executeUpdate(insert.formatted("Again"))).isInstanceOf(SQLException.class);
+			statement.executeUpdate("DELETE FROM users WHERE id = '" + account + "'");
+			assertThat(queryStrings("SELECT user_id::text FROM saved_answers UNION SELECT user_id::text FROM application_answers"))
+					.isEmpty();
+		}
 	}
 
 	@Test
@@ -465,9 +518,9 @@ class IdentitySchemaMigrationIT {
 				FROM information_schema.tables
 				WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
 				ORDER BY table_name
-				""")).containsExactly("ai_usage", "application_events", "application_reminders", "applications", "auth_tokens", "background_tasks", "board_crawl_candidates", "board_crawl_runs", "candidate_feedback", "candidate_profiles", "companies", "company_contacts", "company_logos", "contact_discovery_runs", "contact_reports", "contact_site_checks",
-					"credit_accounts", "credit_reservations", "credit_transactions", "email_domains", "email_finder_checks", "email_finder_usage", "email_send_queues", "email_sends", "external_identities", "flyway_schema_history", "gmail_connections", "hidden_jobs", "ingestion_runs", "ingestion_source_locks", "job_match_state", "job_matches", "job_reports", "job_skills", "job_source_audit", "job_source_references", "job_sources", "job_status_history", "jobs", "oidc_link_requests", "opt_out_requests", "outreach_drafts", "product_events",
-					"public_hiring_contacts", "readiness_dismissals", "readiness_rubrics", "reminder_notifications", "reminder_preferences", "resume_extractions", "resume_storage_cleanup", "resume_upload_intents", "resumes", "saved_jobs", "suppression_list", "users");
+				""")).containsExactly("ai_usage", "application_answers", "application_events", "application_reminders", "applications", "auth_tokens", "background_tasks", "board_crawl_candidates", "board_crawl_runs", "candidate_feedback", "candidate_profiles", "companies", "company_contacts", "company_logos", "contact_discovery_runs", "contact_reports", "contact_site_checks",
+					"credit_accounts", "credit_reservations", "credit_transactions", "email_domains", "email_finder_checks", "email_finder_usage", "email_send_queues", "email_sends", "extension_keys", "external_identities", "flyway_schema_history", "gmail_connections", "hidden_jobs", "ingestion_runs", "ingestion_source_locks", "job_alert_items", "job_alerts", "job_match_state", "job_matches", "job_reports", "job_skills", "job_source_audit", "job_source_references", "job_sources", "job_status_history", "jobs", "oidc_link_requests", "opt_out_requests", "outreach_drafts", "product_events",
+					"public_hiring_contacts", "readiness_dismissals", "readiness_rubrics", "reminder_notifications", "reminder_preferences", "resume_extractions", "resume_storage_cleanup", "resume_upload_intents", "resumes", "saved_answers", "saved_jobs", "suppression_list", "users");
 	}
 
 	@Test

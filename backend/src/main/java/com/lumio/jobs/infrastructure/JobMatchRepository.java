@@ -25,6 +25,8 @@ public class JobMatchRepository {
 			+ "j.seniority, coalesce(j.published_at, j.first_seen_at) AS posted, j.status, j.source_id, j.apply_url, "
 			+ "j.source_url, j.last_verified_at";
 
+	private static final String SAVED = "EXISTS (SELECT 1 FROM saved_jobs s WHERE s.user_id = m.user_id AND s.job_id = j.id)";
+
 	private final JdbcTemplate jdbc;
 
 	public JobMatchRepository(JdbcTemplate jdbc) {
@@ -69,6 +71,10 @@ public class JobMatchRepository {
 	 */
 	private static final String HAS_CONTACT = "EXISTS (SELECT 1 FROM company_contact_presence p WHERE p.company_id = "
 			+ "j.company_id AND (p.owner_user_id IS NULL OR p.owner_user_id = ?))";
+
+	/** The rest of {@link Listed} for a stored match; takes the user once, for {@link #HAS_CONTACT}. */
+	private static final String MATCH_COLUMNS = ", m.score, m.label, m.eligibility, m.summary::text, NULL, '', " + SAVED
+			+ ", NULL, " + HAS_CONTACT + ", " + FRESHER_FRIENDLY + " ";
 
 	public enum Tab { MATCHES, SAVED, HIDDEN }
 
@@ -182,9 +188,7 @@ public class JobMatchRepository {
 		String text = withText ? "j.description" : "''";
 		switch (tab) {
 			case MATCHES -> {
-				sql.append(", m.score, m.label, m.eligibility, m.summary::text, NULL, '', "
-						+ "EXISTS (SELECT 1 FROM saved_jobs s WHERE s.user_id = m.user_id AND s.job_id = j.id), NULL, ")
-						.append(HAS_CONTACT).append(", ").append(FRESHER_FRIENDLY).append(' ');
+				sql.append(MATCH_COLUMNS);
 				arguments.add(user);
 				sql.append(matchesFrom(user, arguments));
 			}
@@ -221,12 +225,33 @@ public class JobMatchRepository {
 		}
 		sql.append(" LIMIT ?");
 		arguments.add(limit);
-		return jdbc.query(sql.toString(), (rs, n) -> new Listed(rs.getObject(1, UUID.class), rs.getString(2),
+		return jdbc.query(sql.toString(), JobMatchRepository::listed, arguments.toArray());
+	}
+
+	/**
+	 * Strong and Good matches Lumio first saw after {@code seenAfter}, best first, without listings the candidate
+	 * saved, hid or added themselves.
+	 */
+	public List<Listed> newMatches(UUID user, Filter filter, Instant seenAfter, int limit) {
+		List<Object> arguments = new ArrayList<>();
+		arguments.add(user);
+		StringBuilder sql = new StringBuilder("SELECT ").append(CARD_COLUMNS).append(MATCH_COLUMNS)
+				.append(matchesFrom(user, arguments)).append(" AND m.label IN ('STRONG', 'GOOD') AND j.owner_user_id IS NULL "
+						+ "AND j.first_seen_at > ? AND NOT ").append(SAVED);
+		arguments.add(Timestamp.from(seenAfter));
+		where(sql, arguments, filter, user);
+		sql.append(" ORDER BY m.score DESC, j.id ASC LIMIT ?");
+		arguments.add(limit);
+		return jdbc.query(sql.toString(), JobMatchRepository::listed, arguments.toArray());
+	}
+
+	private static Listed listed(ResultSet rs, int row) throws SQLException {
+		return new Listed(rs.getObject(1, UUID.class), rs.getString(2),
 				rs.getObject(3, UUID.class), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7),
 				instant(rs, 8), rs.getString(9), rs.getObject(10, UUID.class), rs.getString(11), rs.getString(12),
 				instant(rs, 13), (Integer) rs.getObject(14), rs.getString(15), rs.getString(16), rs.getString(17),
 				rs.getString(18), rs.getString(19), rs.getBoolean(20), instant(rs, 21), rs.getBoolean(22),
-				rs.getBoolean(23)), arguments.toArray());
+				rs.getBoolean(23));
 	}
 
 	public long count(UUID user, Tab tab, Filter filter) {

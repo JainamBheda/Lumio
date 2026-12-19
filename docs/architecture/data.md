@@ -134,6 +134,14 @@ V13 adds source policy review, verification and region settings to `job_sources`
 
 V14 adds a generated full-text column and requirement columns to `jobs` (filled at ingestion and backfilled at startup when the analyser version changes; the backfill runs next to job syncs, so it commits one listing at a time and logs a listing that fails instead of stopping the application), `readiness_rubrics`, `readiness_dismissals`, `reminder_preferences` and `reminder_notifications`.
 
+### Application answers
+
+V29 adds `application_answers` (one row per account: phone, profile links, notice period, expected and current pay, countries the candidate may work in, relocation) and `saved_answers` (other questions, unique per account by `question_key`). Both hold only what the candidate typed or chose to keep, are exported, and go with the account. See [autofill.md](../autofill.md).
+
+V30 adds `extension_keys`: one browser extension key per account, kept only as a SHA-256 hash. It ends when the candidate removes it, creates another, resets their password or deletes the account, and after 90 days without use.
+
+V31 adds `job_alerts` (each candidate's choice of `OFF`, `DAILY` or `WEEKLY`, the token that stops alerts, when the next email is due, and when the last was prepared and sent) and `job_alert_items` (which listing was emailed when, kept for 30 days so none is sent twice). Both cascade on account deletion and are in the export, without the token. See [job-alerts.md](../job-alerts.md).
+
 ### Search timing
 
 Measured on 2026-12-04 on a developer laptop with a Dockerised PostgreSQL and 5,000 synthetic listings, single call each, including application warm-up: newest 2.1 s (first request of the run), text plus location 0.8 s, best match 1.8 s and then 1.3 s with analysis cached. These are not production figures and several exceed the 0.7 s p95 goal; measure warm, repeated calls before beta. Indexing 5,000 listings in the startup backfill took several minutes. Re-run with `./mvnw verify -Dlumio.perf=true -Dit.test=JobSearchPerformanceIT -DargLine="-Duser.timezone=UTC -Dlumio.perf=true"`.
