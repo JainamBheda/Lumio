@@ -128,7 +128,7 @@ export function plan(fields, data) {
   const saved = new Map(data.saved.map((entry) => [questionKey(entry.question), entry.answer]));
   return fields.map((field) => {
     const row = { id: field.id, label: field.label, kind: field.kind, required: field.required, current: field.value || "", options: field.options };
-    if (field.kind === "file") return { ...row, ...filePlan(field, data.cv) };
+    if (field.kind === "file") return { ...row, ...filePlan(field, data) };
     if (field.kind === "checkbox" || isPrivate(field.label)) return { ...row, state: "private" };
     // A date needs a day, and Pentalamp only keeps words such as "30 days".
     if (field.kind === "date") return { ...row, state: "open" };
@@ -146,11 +146,14 @@ export function plan(fields, data) {
   });
 }
 
-function filePlan(field, cv) {
+function filePlan(field, { cv, job, tailoredCv }) {
   const key = questionKey(field.label);
   if (!/\b(?:resume|cv|curriculum vitae)\b/.test(key) || /\bcover letter\b/.test(key)) return { state: "open" };
-  if (!cv) return { state: "open", note: "No CV in Pentalamp yet." };
-  return { state: field.value ? "filled" : "ready", value: cv.filename, source: "CV_FILE" };
+  // The uploaded file comes first: it is the one they have certainly read.
+  const files = [...(cv ? [{ name: cv.filename, jobId: null }] : []),
+    ...(tailoredCv && job ? [{ name: "Your confirmed CV, ordered for this job", jobId: job.id }] : [])];
+  if (!files.length) return { state: "open", note: "No CV in Pentalamp yet." };
+  return { state: field.value ? "filled" : "ready", value: files[0].name, files, source: "CV_FILE" };
 }
 
 function answerFor(field, answers, saved, workCountries) {

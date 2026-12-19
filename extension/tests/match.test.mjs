@@ -122,6 +122,13 @@ test("the CV goes only to a question that asks for one", () => {
   assert.equal(states("Resume and cover letter"), "open");
   assert.equal(states("Photo"), "open");
   assert.equal(plan([field("Resume", "file")], data())[0].state, "open");
+  // The uploaded file is the default; the one ordered for the job is offered only for a listing Pentalamp knows.
+  const job = { id: "j1", title: "T", company: "C", stage: null };
+  const files = (more) => plan([field("Resume", "file")], data(more))[0].files?.map((file) => file.jobId);
+  assert.deepEqual(files({ cv, job, tailoredCv: true }), [null, "j1"]);
+  assert.deepEqual(files({ cv, job, tailoredCv: false }), [null]);
+  assert.deepEqual(files({ cv, job: null, tailoredCv: true }), [null]);
+  assert.deepEqual(files({ cv: null, job, tailoredCv: true }), ["j1"]);
 });
 
 test("only new answers the candidate typed are offered for keeping", () => {

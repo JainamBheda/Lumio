@@ -39,7 +39,8 @@ What it does, in order:
    answer comes from (saved answers, confirmed CV, profile, account), and what it leaves to the candidate. They can change
    or untick anything. What is already on the form stays unless they tick it.
 4. On "Fill", `page.js` writes the answers the way typing would, picks a choice only when one says the same, and attaches
-   the CV. It has no code that submits.
+   the CV. It has no code that submits. The CV is the uploaded file unless they choose the one ordered for this job
+   ([tailored-cv.md](tailored-cv.md)), offered when Pentalamp knows the listing.
 5. The candidate checks the form and submits it. If they then say so, the job goes to their tracker as applied
    (`POST /applied`); a later stage is never moved back. A listing Pentalamp doesn't have is added privately.
 

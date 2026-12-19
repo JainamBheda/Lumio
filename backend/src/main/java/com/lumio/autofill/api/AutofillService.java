@@ -18,6 +18,7 @@ import com.lumio.profile.api.ApplicationAnswersService;
 import com.lumio.profile.api.CandidateProfileService;
 import com.lumio.profile.api.MatchProfileService;
 import com.lumio.resume.api.CvFileService;
+import com.lumio.resume.api.TailoredCvService;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -44,8 +45,9 @@ public class AutofillService {
 	/** The listing behind the page, when Lumio has it. {@code stage} is null until it is in the candidate's tracker. */
 	public record Job(UUID id, String title, String company, String stage) { }
 
+	/** {@code tailoredCv} says whether a CV ordered for {@code job} can be made from confirmed details. */
 	public record Form(String account, List<FormAnswers.Answer> answers, List<String> workCountries, List<SavedAnswer> saved,
-			Cv cv, Job job) { }
+			Cv cv, Job job, boolean tailoredCv) { }
 
 	/** {@code base64} is the file itself; in JSON, its name and type travel with it. */
 	public record CvContent(String filename, String mimeType, byte[] base64) { }
@@ -60,9 +62,11 @@ public class AutofillService {
 	private final CvFileService cvs;
 	private final JobLinkService links;
 	private final ApplicationService applications;
+	private final TailoredCvService tailored;
 
 	public AutofillService(AccountIdentityService identity, CandidateProfileService profiles, MatchProfileService matchProfiles,
-			ApplicationAnswersService answers, CvFileService cvs, JobLinkService links, ApplicationService applications) {
+			ApplicationAnswersService answers, CvFileService cvs, JobLinkService links, ApplicationService applications,
+			TailoredCvService tailored) {
 		this.identity = identity;
 		this.profiles = profiles;
 		this.matchProfiles = matchProfiles;
@@ -70,6 +74,7 @@ public class AutofillService {
 		this.cvs = cvs;
 		this.links = links;
 		this.applications = applications;
+		this.tailored = tailored;
 	}
 
 	public Form form(String email, FormRequest request) {
@@ -85,10 +90,17 @@ public class AutofillService {
 		var saved = new FormAnswers.Saved(details.phone(), fromCv.phone(), details.linkedinUrl(), fromCv.linkedinUrl(),
 				details.githubUrl(), fromCv.githubUrl(), details.portfolioUrl(), fromCv.portfolioUrl(), details.noticePeriod(),
 				details.expectedPay(), details.currentPay(), details.willingToRelocate());
+		Job job = links.find(owner, request.pageUrl()).map(found -> job(owner, found)).orElse(null);
 		return new Form(email, FormAnswers.of(person, saved), details.workCountries(),
 				kept.saved().stream().map(entry -> new SavedAnswer(entry.question(), entry.answer())).toList(),
 				cvs.current(owner).map(cv -> new Cv(cv.filename(), cv.size())).orElse(null),
-				links.find(owner, request.pageUrl()).map(job -> job(owner, job)).orElse(null));
+				job, job != null && tailored.available(email));
+	}
+
+	/** The CV ordered for one listing, as a PDF. */
+	public CvContent cv(String email, UUID jobId) {
+		CvFileService.CvFile file = tailored.file(email, jobId, TailoredCvService.Format.PDF);
+		return new CvContent(file.filename(), file.mimeType(), file.content());
 	}
 
 	public CvContent cv(String email) {

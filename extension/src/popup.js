@@ -11,7 +11,7 @@ const view = document.getElementById("view");
 const KEY = /^plx_[A-Za-z0-9_-]{43}$/;
 const SOURCES = {
   ANSWERS: "From your saved answers", SAVED: "You saved this answer", CV: "From your confirmed CV",
-  PROFILE: "From your profile", ACCOUNT: "Your account's address", CV_FILE: "Your CV file",
+  PROFILE: "From your profile", ACCOUNT: "Your account's address", CV_FILE: "Your CV",
 };
 
 /** Builds elements with text only, so nothing read from a page can become markup. */
@@ -127,14 +127,18 @@ function review(context) {
   const item = (row, checked) => {
     const box = el("input", { type: "checkbox", checked, id: `use-${row.id}`, onchange: count });
     const fixed = ["file", "select", "radio", "yesno"].includes(row.kind);
+    const file = row.files?.length > 1 ? el("select", { "aria-label": `CV for ${row.label}` },
+      row.files.map((option, index) => el("option", { value: String(index) }, option.name))) : null;
     const input = fixed ? null : el(row.value.length > 60 ? "textarea" : "input", {
       value: row.value, rows: row.value.length > 60 ? 4 : undefined, type: row.value.length > 60 ? undefined : "text", "aria-label": `Answer to ${row.label}`,
     });
-    chosen.set(row.id, { box, value: () => (input ? input.value.trim() : row.value) });
+    chosen.set(row.id, { box, value: () => row.files ? row.files[Number(file?.value ?? 0)].jobId : input ? input.value.trim() : row.value });
     return el("li", {},
       el("label", { className: "question", htmlFor: box.id }, box, row.label),
       el("div", { className: "answer" },
-        input ?? el("span", {}, row.value),
+        file ?? input ?? el("span", {}, row.value),
+        row.files?.some((option) => option.jobId) ? el("p", { className: "small" },
+          link("Read the CV ordered for this job", `/jobs/${encodeURIComponent(context.data.job.id)}#tailored-cv`), " before you use it.") : null,
         el("p", { className: "muted small" }, SOURCES[row.source] ?? "",
           row.state === "filled" ? `. The form now says “${shorten(row.current)}”` : "",
           row.kind === "file" ? ". The site may read the file as soon as it's attached" : "")));
@@ -197,7 +201,8 @@ const match = (context, row) => ({ ...row, id: context.form.fields.find((field) 
 
 async function fillOne(context, row, value) {
   const tabId = context.tab.id;
-  if (row.kind === "file") return inPage(tabId, "attach", row.id, await call(context.key, "/cv"));
+  // For a file the value is the listing its CV was ordered for, or null for the uploaded one.
+  if (row.kind === "file") return inPage(tabId, "attach", row.id, await call(context.key, value ? `/cv?jobId=${encodeURIComponent(value)}` : "/cv"));
   if (!value) return { ok: false, reason: "The answer was empty, so nothing was filled." };
   if (row.kind !== "combobox") return inPage(tabId, "fill", row.id, value);
   const options = await inPage(tabId, "suggestions", row.id, value);

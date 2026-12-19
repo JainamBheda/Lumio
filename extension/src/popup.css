@@ -29,7 +29,7 @@ li { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; backg
 .answer textarea { width: 100%; }
 .row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .row > span { min-width: 0; overflow-wrap: anywhere; }
-input[type="text"], input[type="password"], textarea { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; resize: vertical; }
+input[type="text"], input[type="password"], select, textarea { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; resize: vertical; }
 label.stacked { display: grid; gap: 4px; font-weight: 600; }
 button { padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
 button.primary { border-color: var(--action); background: var(--action); color: var(--on-action); }

@@ -13,7 +13,7 @@ email/password identity forms, candidate onboarding, private resume management, 
 | `/jobs` | Apply Jobs: precomputed matches with Matches, Saved and Hidden tabs (`?tab=saved`), filters (including "Has a hiring email"), Draft email (or Open email) on each card where the employer has an address, with the style picker, and the getting-started checklist |
 | `/jobs/search` | Search every listing, with filters, source provenance, freshness and match details; add a job found elsewhere |
 | `/jobs/saved` | Redirects to `/jobs?tab=saved` |
-| `/jobs/[id]` | One listing with its fit overview |
+| `/jobs/[id]` | One listing with its fit overview and the confirmed CV ordered for it (`#tailored-cv`: what changed, preview, PDF or Word) |
 | `/resume` | Private resume upload, replacement, download, and delete; the matching profile editor once the resume is confirmed |
 | `/applications` | Candidate-owned application stages and history |
 | `/outreach` | Styled emails with filter chips (`?filter=READY`, `NEEDS_YOU`, `IN_PROGRESS`, `SENT`, `CLOSED`; `?draft=<id>` scrolls to and outlines one email), live progress and the send queue from `GET /api/v1/outreach/stream` (`EventSource` with credentials, `lib/outreach-api.ts`), the address and where it was published, edit, rewrite, copy, open in the mail app, mark as sent; with Gmail connected, "Send from Gmail" (confirmation naming both addresses), "Send all ready (N)" (a sheet listing every recipient and the daily limit), cancel while waiting, resume a paused queue, and mark a sent email as bounced; older draft types under "Write something else" |

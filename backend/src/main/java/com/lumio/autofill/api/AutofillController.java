@@ -1,11 +1,14 @@
 package com.lumio.autofill.api;
 
+import java.util.UUID;
+
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.lumio.profile.api.ApplicationAnswersService;
@@ -40,9 +43,9 @@ public class AutofillController {
 	}
 
 	@GetMapping("/cv")
-	@Operation(summary = "Your CV file, to attach to the form")
-	public AutofillService.CvContent cv(@AuthenticationPrincipal UserDetails account) {
-		return autofill.cv(account.getUsername());
+	@Operation(summary = "Your CV file, to attach to the form; with a listing, your confirmed CV ordered for it")
+	public AutofillService.CvContent cv(@AuthenticationPrincipal UserDetails account, @RequestParam(required = false) UUID jobId) {
+		return jobId == null ? autofill.cv(account.getUsername()) : autofill.cv(account.getUsername(), jobId);
 	}
 
 	@PostMapping("/answers")

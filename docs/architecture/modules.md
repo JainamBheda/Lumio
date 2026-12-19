@@ -7,7 +7,7 @@ Each module is a package under `com.lumio`. Product behavior stays in its owning
 | auth | Registration, email/password login, Google and LinkedIn OIDC sign-in and account linking, and account security |
 | profile | Candidate preferences and the matching profile (years of experience, seniority and achievements derived from confirmed resume facts, plus the candidate's changes), and saved application answers. See [autofill.md](../autofill.md) |
 | credits | Credit balance, ledger and reservations (reserve, commit, release) for metered work |
-| resume | Private resume files and extracted fields |
+| resume | Private resume files, extracted fields, and the confirmed CV ordered for one listing ([tailored-cv.md](../tailored-cv.md)) |
 | company | Canonical companies, their web domain, and operator-checked public hiring contacts with evidence |
 | contacts | Published-only contact search for a listing (the listing, the employer's own site, operator records), mail-domain checks, the shared suppression list and recipient opt-out. See [job-outreach.md](../job-outreach.md) |
 | jobs | Permitted ATS listings, private candidate-submitted links, provenance, freshness, search, saved and hidden jobs, deterministic description analysis stored per listing, and precomputed Apply Jobs matches |

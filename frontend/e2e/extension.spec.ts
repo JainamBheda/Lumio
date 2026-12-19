@@ -56,8 +56,9 @@ test.beforeEach(async () => {
     if (path === "/applied") job = { id: "j1", title: body.title, company: body.company, stage: "APPLIED" };
     const replies: Record<string, unknown> = {
       "/me": { account: "asha@mail.example" }, "/applied": job, "/answers": body,
-      "/form": { account: "asha@mail.example", answers, workCountries: ["India"], saved: [], cv: { filename: "Asha CV.pdf", size: CV.length }, job },
-      "/cv": { filename: "Asha CV.pdf", mimeType: "application/pdf", base64: Buffer.from(CV).toString("base64") },
+      "/form": { account: "asha@mail.example", answers, workCountries: ["India"], saved: [], cv: { filename: "Asha CV.pdf", size: CV.length }, job,
+        tailoredCv: job !== null },
+      "/cv": { filename: new URL(request.url()).searchParams.has("jobId") ? "Asha CV for Acme.pdf" : "Asha CV.pdf", mimeType: "application/pdf", base64: Buffer.from(CV).toString("base64") },
     };
     return route.fulfill({ json: replies[path] });
   });
@@ -190,6 +191,19 @@ test("an answer typed by hand is kept only when it is ticked, and never a person
   await popup.getByRole("button", { name: "Save ticked answers" }).click();
   await expect(popup.getByText("Saved 1 answer.")).toBeVisible();
   expect(calls.at(-1)).toMatchObject({ path: "/answers", body: { question: "Why do you want to work here?", answer: "I like your product" } });
+});
+
+test("for a job Pentalamp knows, the CV ordered for it can be attached instead", async () => {
+  job = { id: "job-1", title: "Data Analyst", company: "Acme", stage: "SAVED" };
+  const { form, popup } = await open(LEVER);
+  const cv = popup.getByRole("combobox", { name: "CV for Resume/CV" });
+  await expect(cv.locator("option:checked")).toHaveText("Asha CV.pdf");
+  await expect(popup.getByRole("link", { name: "Read the CV ordered for this job" })).toHaveAttribute("href", /\/jobs\/job-1#tailored-cv$/);
+  await cv.selectOption({ label: "Your confirmed CV, ordered for this job" });
+  await popup.getByRole("button", { name: /^Fill \d+ answers$/ }).click();
+  await expect(popup.getByText(/^Filled \d+ answers\.$/)).toBeVisible({ timeout: 60_000 });
+  expect(await attached(form, "#resume-upload-input")).toBe(`Asha CV for Acme.pdf application/pdf ${CV}`);
+  expect(await submits(form)).toBe(0);
 });
 
 test("an Ashby form with yes and no buttons is filled", async () => {
