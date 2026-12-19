@@ -25,15 +25,15 @@ public class OutreachOperationsStore {
 		this.jdbc = jdbc;
 	}
 
-	/** Styled drafts requested since the time, by their current status. */
+	/** Application emails requested since the time, by their current status. Follow-ups are written at once, so not counted. */
 	public Map<String, Long> draftsByStatus(Instant since) {
-		return counts("SELECT status, count(*) FROM outreach_drafts WHERE style IS NOT NULL AND created_at >= ? "
+		return counts("SELECT status, count(*) FROM outreach_drafts WHERE style IS NOT NULL AND follow_up_to IS NULL AND created_at >= ? "
 				+ "GROUP BY status ORDER BY status", since);
 	}
 
 	/** Styled drafts that became ready since the time, by how they were written (AI or TEMPLATE). */
 	public Map<String, Long> readyByGenerator(Instant since) {
-		return counts("SELECT generator, count(*) FROM outreach_drafts WHERE style IS NOT NULL AND ready_at >= ? "
+		return counts("SELECT generator, count(*) FROM outreach_drafts WHERE style IS NOT NULL AND follow_up_to IS NULL AND ready_at >= ? "
 				+ "GROUP BY generator ORDER BY generator", since);
 	}
 
@@ -47,7 +47,7 @@ public class OutreachOperationsStore {
 				       coalesce(percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM ready_at - created_at)), 0),
 				       coalesce(percentile_cont(0.95) WITHIN GROUP (ORDER BY extract(epoch FROM ready_at - created_at)), 0)
 				FROM outreach_drafts
-				WHERE style IS NOT NULL AND ready_at >= ? AND ready_at >= created_at
+				WHERE style IS NOT NULL AND follow_up_to IS NULL AND ready_at >= ? AND ready_at >= created_at
 				  AND recipient_source IS DISTINCT FROM 'CANDIDATE'
 				""", (rs, n) -> new Timing(rs.getLong(1), Math.round(rs.getDouble(2) * 1000), Math.round(rs.getDouble(3) * 1000)),
 				Timestamp.from(since));

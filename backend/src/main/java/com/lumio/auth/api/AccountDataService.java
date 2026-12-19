@@ -42,13 +42,14 @@ public class AccountDataService {
 		SECTIONS.put("applicationHistory", "SELECT e.application_id, e.from_stage, e.to_stage, e.note, e.created_at FROM application_events e JOIN applications a ON a.id=e.application_id WHERE a.user_id=?");
 		SECTIONS.put("reminders", "SELECT application_id, due_at, timezone, status, note, created_at FROM application_reminders WHERE user_id=?");
 		SECTIONS.put("reminderPreferences", "SELECT in_app_enabled, updated_at FROM reminder_preferences WHERE user_id=?");
-		SECTIONS.put("drafts", "SELECT draft_type, style, status, subject, content, generator, ai_model, ai_consent_at, "
+		SECTIONS.put("drafts", "SELECT id, draft_type, style, status, subject, content, generator, ai_model, ai_consent_at, "
 				+ "recipient_email, recipient_name, recipient_role, recipient_source, recipient_source_url, rewrite_count, "
-				+ "ready_at, sent_at, sent_via, bounced_at, created_at, updated_at FROM outreach_drafts WHERE user_id=?");
+				+ "ready_at, sent_at, sent_via, bounced_at, attach_cv, cv_filename, follow_up_to, follow_up_number, replied_at, "
+				+ "created_at, updated_at FROM outreach_drafts WHERE user_id=?");
 		// The connected Gmail account; its sealed tokens are never exported.
 		SECTIONS.put("gmailConnection", "SELECT gmail_address, scopes, status, connected_at, updated_at FROM gmail_connections WHERE user_id=?");
 		SECTIONS.put("emailSends", "SELECT draft_id, status, queued_at, attempted_at, finished_at, gmail_message_id, "
-				+ "gmail_thread_id, error_code FROM email_sends WHERE user_id=?");
+				+ "gmail_thread_id, message_id_header, error_code FROM email_sends WHERE user_id=?");
 		SECTIONS.put("sendQueue", "SELECT paused_at, pause_code, next_at, updated_at FROM email_send_queues WHERE user_id=?");
 		SECTIONS.put("aiUsage", "SELECT provider, model, feature, status, input_tokens, output_tokens, created_at FROM ai_usage WHERE user_id=?");
 		SECTIONS.put("feedback", "SELECT category, rating, comment, created_at FROM candidate_feedback WHERE user_id=?");

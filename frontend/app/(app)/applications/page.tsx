@@ -94,7 +94,7 @@ export default function ApplicationsPage() {
         <Card>
           <CardHeader>
             <CardTitle>{items.length ? "Nothing in this stage" : "No applications tracked"}</CardTitle>
-            <CardDescription>{items.length ? "Choose another stage." : "Open a job and choose Track application."}</CardDescription>
+            <CardDescription>{items.length ? "Choose another stage." : "Emails you send from Outreach are added here. For any other application, open the job and choose Track application."}</CardDescription>
           </CardHeader>
           {items.length ? null : <CardContent><Button asChild><Link href="/jobs">Browse jobs</Link></Button></CardContent>}
         </Card>

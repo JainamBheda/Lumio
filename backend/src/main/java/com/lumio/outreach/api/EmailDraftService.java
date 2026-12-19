@@ -30,13 +30,15 @@ import com.lumio.profile.api.MatchProfileService;
 
 /**
  * What the candidate does with a styled email: add an address, rewrite it, retry a failed one, mark it sent (from
- * their own mail app) or set it aside. Sending through Gmail is {@link EmailSendService}.
+ * their own mail app), leave their CV off it or set it aside. Sending through Gmail is {@link EmailSendService}.
  */
 @Service
 public class EmailDraftService {
 
 	static final String OPTED_OUT_NOTICE = "Lumio can't send to the address this was going to: its owner asked not to "
 			+ "get email through Lumio, or email to it bounced. Add a different address, or close this draft.";
+	static final String FOLLOW_UP_OPTED_OUT_NOTICE = "Lumio closed this follow-up: the owner of the address asked not to "
+			+ "get email through Lumio, or email to it bounced.";
 
 	private final DraftStore store;
 	private final AccountIdentityService identity;
@@ -47,6 +49,8 @@ public class EmailDraftService {
 	private final MatchProfileService profiles;
 	private final DraftBatchService batches;
 	private final DraftViews views;
+	private final DraftPublisher publisher;
+	private final ApplicationTracking tracking;
 	private final OutreachStream stream;
 	private final TransactionTemplate transactions;
 	private final Clock clock;
@@ -54,8 +58,9 @@ public class EmailDraftService {
 
 	public EmailDraftService(DraftStore store, AccountIdentityService identity, AddressCheckService addresses,
 			CreditService credits, OutreachFactsReader factsReader, StyledDraftWriter writer, MatchProfileService profiles,
-			DraftBatchService batches, DraftViews views, OutreachStream stream, PlatformTransactionManager transactionManager,
-			Clock clock, @Value("${lumio.outreach.hold-minutes:120}") int holdMinutes) {
+			DraftBatchService batches, DraftViews views, DraftPublisher publisher, ApplicationTracking tracking,
+			OutreachStream stream, PlatformTransactionManager transactionManager, Clock clock,
+			@Value("${lumio.outreach.hold-minutes:120}") int holdMinutes) {
 		this.store = store;
 		this.identity = identity;
 		this.addresses = addresses;
@@ -65,6 +70,8 @@ public class EmailDraftService {
 		this.profiles = profiles;
 		this.batches = batches;
 		this.views = views;
+		this.publisher = publisher;
+		this.tracking = tracking;
 		this.stream = stream;
 		this.transactions = new TransactionTemplate(transactionManager);
 		this.clock = clock;
@@ -106,6 +113,7 @@ public class EmailDraftService {
 		String name = request.name() == null || request.name().isBlank() ? null : clip(request.name().strip(), 160);
 		return transactions.execute(status -> {
 			DraftStore.Row row = editable(store.lockOwned(id, owner).orElseThrow(EmailDraftService::notFound));
+			if (row.followUpTo() != null) throw conflict("A follow-up goes to the address your first email went to.");
 			store.recipient(id, new DraftStore.Recipient(null, checked.email(), checked.hash(), name, null, "CANDIDATE", null,
 					null));
 			String greeted = StyledTemplates.regreet(row.content(), row.company(), name);
@@ -132,6 +140,7 @@ public class EmailDraftService {
 					"Confirm what may be shared before using AI.");
 		}
 		DraftStore.Row row = editable(store.findOwned(id, owner).orElseThrow(EmailDraftService::notFound));
+		if (row.followUpTo() != null) throw conflict("A follow-up has no styles. Edit the text instead.");
 		EmailStyle style = request.style() == null || request.style().isBlank() ? EmailStyle.valueOf(row.style())
 				: DraftBatchService.style(request.style());
 		if (row.rewriteCount() >= views.freeRewrites() && credits.balance(owner).available() < 1) {
@@ -163,6 +172,16 @@ public class EmailDraftService {
 		});
 	}
 
+	/** Whether the candidate's CV goes with an email that hasn't been sent. */
+	public OutreachResponses.Draft attachCv(String email, UUID id, boolean attach) {
+		UUID owner = identity.requireUserId(email);
+		return transactions.execute(status -> {
+			editable(store.lockOwned(id, owner).orElseThrow(EmailDraftService::notFound));
+			store.attachCv(id, attach);
+			return publish(id, null);
+		});
+	}
+
 	/** Queues a failed draft again, holding a new credit. */
 	public OutreachResponses.Draft retry(String email, UUID id) {
 		UUID owner = identity.requireUserId(email);
@@ -178,7 +197,10 @@ public class EmailDraftService {
 
 	/** The candidate sent it themselves (from their mail app). */
 	public OutreachResponses.Draft markSent(String email, UUID id) {
-		return move(email, id, DraftStatus.SENT, "Only a ready draft with an address can be marked as sent.");
+		OutreachResponses.Draft sent = move(email, id, DraftStatus.SENT,
+				"Only a ready draft with an address can be marked as sent.");
+		if (sent.followUpTo() == null) tracking.emailSent(identity.requireUserId(email), sent.jobId());
+		return sent;
 	}
 
 	/** Set aside; kept for the record until deleted. */
@@ -194,7 +216,7 @@ public class EmailDraftService {
 			if (to == DraftStatus.SENT) {
 				// A draft in the send queue is Gmail's to send; cancel it first to send it another way.
 				if (row.recipientEmail() == null || !DraftStatus.READY.name().equals(row.status())) throw conflict(refusal);
-				store.sent(id, "MANUAL");
+				store.sent(id, "MANUAL", null);
 			}
 			else {
 				store.moveTo(id, to.name());
@@ -209,16 +231,14 @@ public class EmailDraftService {
 	 */
 	@EventListener
 	public void on(AddressSuppressed event) {
-		for (DraftStore.Row row : store.dropRecipient(event.emailHash(), event.erase(), OPTED_OUT_NOTICE)) {
-			stream.draft(row.userId(), views.view(row));
+		for (DraftStore.Row row : store.dropRecipient(event.emailHash(), event.erase(), OPTED_OUT_NOTICE,
+				FOLLOW_UP_OPTED_OUT_NOTICE)) {
+			publish(row.id(), null);
 		}
 	}
 
 	private OutreachResponses.Draft publish(UUID id, String notice) {
-		DraftStore.Row row = store.find(id).orElseThrow(EmailDraftService::notFound);
-		OutreachResponses.Draft view = views.view(row, notice == null ? row.notice() : notice);
-		stream.draft(row.userId(), view);
-		return view;
+		return publisher.publish(id, notice);
 	}
 
 	private static DraftStore.Row editable(DraftStore.Row row) {

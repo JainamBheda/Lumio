@@ -192,22 +192,26 @@ public class GmailConnections {
 	 * Sends one finished message. Refreshes the access token when needed, and once more after a 401 (Gmail sent
 	 * nothing then). Never retries a request whose outcome is unknown.
 	 *
+	 * @param threadId the Gmail thread to put it in, or null for a new one. When Gmail says it has no such thread (the
+	 * candidate deleted it, or connected another account), nothing was sent, so it goes out as a new one.
 	 * @throws GmailSendException with what is known about whether it went out
 	 */
-	public Sent send(UUID userId, byte[] message) {
+	public Sent send(UUID userId, byte[] message, String threadId) {
 		if (!available()) throw new GmailSendException(GmailSendException.Kind.NOT_CONNECTED);
 		GmailConnectionStore.Row row = store.find(userId)
 				.orElseThrow(() -> new GmailSendException(GmailSendException.Kind.NOT_CONNECTED));
 		if (!row.connected()) throw new GmailSendException(GmailSendException.Kind.RECONNECT);
 		String access = accessToken(row, false);
-		GoogleClient.SendReply reply = client.send(access, message);
+		GoogleClient.SendReply reply = client.send(access, message, threadId);
 		if (reply.status() == 401) {
-			reply = client.send(accessToken(row, true), message);
+			access = accessToken(row, true);
+			reply = client.send(access, message, threadId);
 			if (reply.status() == 401) {
 				store.needsReconnect(userId, row.refreshSealed());
 				throw new GmailSendException(GmailSendException.Kind.RECONNECT);
 			}
 		}
+		if (reply.status() == 404 && threadId != null) reply = client.send(access, message, null);
 		return outcome(reply);
 	}
 

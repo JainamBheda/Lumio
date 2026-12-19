@@ -10,7 +10,9 @@ It is off until the founder switches it on (`LUMIO_GMAIL_ENABLED=true`).
   mail. Any grant that comes back with another scope is refused and revoked at once. Adding a read or modify scope needs
   the founder's approval first.
 - **Only on a click.** An email enters the queue only when the candidate clicks Send for it, or confirms "Send all
-  ready" after seeing every recipient. Nothing is sent on a schedule the candidate didn't start.
+  ready" after seeing every recipient. Nothing is sent on a schedule the candidate didn't start, follow-ups included.
+- **The CV goes as approved.** The confirmation names the CV file. If it is missing, too large, replaced or unreadable,
+  the email is held back rather than sent without it or with another one.
 - **Throttled.** One email at a time per candidate, a random 45–150 seconds apart, at most 20 in any 24 hours. At most 3
   emails to one address from all candidates together in 7 days. All configurable (below).
 - **Checked right before sending.** The suppression list, the per-address limit, and whether the draft still exists
@@ -92,6 +94,7 @@ Losing every key only means candidates must reconnect; no mail is at risk.
 | `GMAIL_RECONNECT` | Google no longer accepts the connection | Reconnect in Settings, then resume |
 | `GMAIL_RATE_LIMITED` | Gmail said to slow down (`429`, or a `403` limit reason) | Wait, then resume |
 | `GMAIL_UNREACHABLE` | Lumio couldn't reach Google (nothing was sent) | Resume to try again |
+| `CV_UNREADABLE` | Lumio couldn't read the CV to attach (nothing was sent) | Resume to try again; if it keeps happening, cancel the email and upload the CV again |
 | `GMAIL_REFUSED` | Gmail refused the message (`400` and similar); the draft is back with a note | Check it, then resume |
 | `SEND_UNCONFIRMED` | Lumio couldn't tell whether the last email went out; the draft is back with a note and is never resent on its own | Check the Gmail Sent folder, then resume |
 
@@ -104,7 +107,10 @@ Losing every key only means candidates must reconnect; no mail is at risk.
 - `outreach/api/EmailSendService` owns the queue (`email_sends`, `email_send_queues`) and the `GMAIL_SEND` task, keyed
   by candidate, which sends one email per run and schedules the next.
 - `outreach/domain/OutgoingEmail` builds the MIME message (`multipart/alternative`, the plain text and an HTML part
-  Lumio builds from escaped text, never from model output) with the one-click headers.
+  Lumio builds from escaped text, never from model output) with the one-click headers; a CV goes beside it in a
+  `multipart/mixed`.
+- A follow-up is sent with the first email's `threadId`, which `gmail.send` allows; no read scope is needed. See
+  [job-outreach.md](job-outreach.md#follow-ups).
 - Drafts move `READY → SENDING → SENT` (or back to `READY` when cancelled or handed back). `sent_via` records whether
   Lumio sent it (`GMAIL`) or the candidate marked it sent (`MANUAL`).
 - Queue changes reach the outreach page as `queue` events on the outreach stream.

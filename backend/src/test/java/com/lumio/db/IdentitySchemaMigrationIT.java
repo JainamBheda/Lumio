@@ -54,7 +54,7 @@ class IdentitySchemaMigrationIT {
 				WHERE success = true
 				ORDER BY installed_rank
 				""")).contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17",
-						"18", "19", "20", "21", "22", "23", "24", "25", "26");
+						"18", "19", "20", "21", "22", "23", "24", "25", "26", "27");
 	}
 
 	@Test
@@ -162,7 +162,8 @@ class IdentitySchemaMigrationIT {
 				"refresh_token_enc", "access_token_enc", "access_expires_at", "key_id", "status", "connected_at", "updated_at");
 		assertThat(primaryKeyColumns("gmail_connections")).containsExactly("user_id");
 		assertThat(columns("email_sends").keySet()).containsExactlyInAnyOrder("id", "user_id", "draft_id", "recipient_hash",
-				"status", "queued_at", "attempted_at", "finished_at", "gmail_message_id", "gmail_thread_id", "error_code", "seq");
+				"status", "queued_at", "attempted_at", "finished_at", "gmail_message_id", "gmail_thread_id", "error_code", "seq",
+				"cv_object_key", "message_id_header");
 		assertThat(indexNames("email_sends")).contains("email_sends_one_open_per_draft", "idx_email_sends_queued",
 				"idx_email_sends_user_attempts", "idx_email_sends_recipient");
 		assertThat(primaryKeyColumns("email_send_queues")).containsExactly("user_id");
@@ -234,6 +235,61 @@ class IdentitySchemaMigrationIT {
 					.containsExactly("0");
 			assertThat(queryStrings("SELECT count(*)::text FROM email_send_queues WHERE user_id = '" + userId + "'"))
 					.containsExactly("0");
+			statement.executeUpdate("DELETE FROM jobs WHERE id = '" + job + "'");
+			statement.executeUpdate("DELETE FROM job_sources WHERE id = '" + source + "'");
+			statement.executeUpdate("DELETE FROM companies WHERE id = '" + company + "'");
+		}
+	}
+
+	@Test
+	void aFollowUpBelongsToOneEmailAndEachNumberIsUsedOnce() throws SQLException {
+		assertThat(columns("outreach_drafts").keySet()).contains("attach_cv", "cv_filename", "follow_up_to", "follow_up_number",
+				"replied_at");
+		assertThat(indexNames("outreach_drafts")).contains("outreach_drafts_one_email_per_job",
+				"outreach_drafts_one_follow_up_each", "idx_outreach_drafts_follow_ups");
+		try (Connection connection = openConnection(); Statement statement = connection.createStatement()) {
+			UUID userId = UUID.randomUUID();
+			UUID company = UUID.randomUUID();
+			UUID source = UUID.randomUUID();
+			UUID job = UUID.randomUUID();
+			UUID first = UUID.randomUUID();
+			insertUser(connection, userId, "follow-ups-" + userId + "@example.com");
+			statement.executeUpdate("INSERT INTO companies (id, name, normalized_name) VALUES ('" + company + "', 'Follow Co', "
+					+ "'follow co " + company + "')");
+			statement.executeUpdate("INSERT INTO job_sources (id, company_id, provider, board_id, enabled) VALUES ('" + source
+					+ "', '" + company + "', 'LEVER', 'follow-" + source + "', false)");
+			statement.executeUpdate("INSERT INTO jobs (id, company_id, source_id, external_id, title, description, apply_url, "
+					+ "source_url, normalized_title, normalized_company, normalized_location, normalized_description) VALUES ('"
+					+ job + "', '" + company + "', '" + source + "', 'x', 'T', 'D', 'https://a.example', 'https://a.example', "
+					+ "'t', 'c', '', 'd')");
+			String draft = "INSERT INTO outreach_drafts (id, user_id, job_id, draft_type, content, style, status, recipient_email, "
+					+ "recipient_hash, recipient_source, follow_up_to, follow_up_number) VALUES (%s, '" + userId + "', '" + job
+					+ "', 'EMAIL', 'x', 'GAP_PROOF', 'READY', 'a@b.example', '" + "c".repeat(64) + "', 'CANDIDATE', %s, %s)";
+			statement.executeUpdate(draft.formatted("'" + first + "'", "NULL", "NULL"));
+			assertThat(queryStrings("SELECT attach_cv::text FROM outreach_drafts WHERE id = '" + first + "'"))
+					.as("the CV goes with a new email unless the candidate turns it off").containsExactly("true");
+			// Only a sent email has an attached file's name or an answer.
+			assertThatThrownBy(() -> statement.executeUpdate("UPDATE outreach_drafts SET cv_filename = 'cv.pdf' WHERE id = '"
+					+ first + "'")).isInstanceOf(SQLException.class);
+			assertThatThrownBy(() -> statement.executeUpdate("UPDATE outreach_drafts SET replied_at = now() WHERE id = '" + first
+					+ "'")).isInstanceOf(SQLException.class);
+
+			String next = "gen_random_uuid()";
+			String to = "'" + first + "'";
+			assertThatThrownBy(() -> statement.executeUpdate(draft.formatted(next, "NULL", "NULL")))
+					.as("one application email per listing").isInstanceOf(SQLException.class);
+			assertThatThrownBy(() -> statement.executeUpdate(draft.formatted(next, to, "NULL"))).isInstanceOf(SQLException.class);
+			assertThatThrownBy(() -> statement.executeUpdate(draft.formatted(next, "NULL", "1"))).isInstanceOf(SQLException.class);
+			statement.executeUpdate(draft.formatted(next, to, "1"));
+			assertThatThrownBy(() -> statement.executeUpdate(draft.formatted(next, to, "1"))).isInstanceOf(SQLException.class);
+			statement.executeUpdate("UPDATE outreach_drafts SET status = 'CLOSED' WHERE follow_up_to = " + to);
+			statement.executeUpdate(draft.formatted(next, to, "1"));
+
+			// Removing the email removes its follow-ups.
+			statement.executeUpdate("DELETE FROM outreach_drafts WHERE id = " + to);
+			assertThat(queryStrings("SELECT count(*)::text FROM outreach_drafts WHERE user_id = '" + userId + "'"))
+					.containsExactly("0");
+			statement.executeUpdate("DELETE FROM users WHERE id = '" + userId + "'");
 			statement.executeUpdate("DELETE FROM jobs WHERE id = '" + job + "'");
 			statement.executeUpdate("DELETE FROM job_sources WHERE id = '" + source + "'");
 			statement.executeUpdate("DELETE FROM companies WHERE id = '" + company + "'");

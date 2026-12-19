@@ -7,6 +7,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -19,7 +20,9 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Base64;
@@ -36,6 +39,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -60,14 +64,17 @@ import com.lumio.common.tasks.TaskWorker;
 import com.lumio.contacts.api.SuppressionService;
 import com.lumio.gmail.domain.GmailGrant;
 import com.lumio.outreach.api.EmailSendService;
+import com.lumio.outreach.api.FollowUpService;
 import com.lumio.outreach.api.OutreachDraftService;
 import com.lumio.outreach.api.OutreachRequests.SendRequest;
 import com.lumio.outreach.api.OutreachResponses;
+import com.lumio.resume.infrastructure.ResumeStorageRegistry;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
+import jakarta.mail.internet.MimeMultipart;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -88,6 +95,12 @@ class GmailSendIT {
 	private static final JsonMapper JSON = new JsonMapper();
 	private static final Google GOOGLE = new Google();
 
+	private static final String CV_NAME = "Asha Rao \u2013 CV.pdf";
+	private static final byte[] CV = "%PDF-1.7 a made-up CV".getBytes(StandardCharsets.UTF_8);
+
+	@TempDir
+	static Path CVS;
+
 	@Container
 	@ServiceConnection
 	static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:18");
@@ -99,6 +112,7 @@ class GmailSendIT {
 		registry.add("lumio.gmail.revoke-uri", () -> base + "/revoke");
 		registry.add("lumio.gmail.send-uri", () -> base + "/send");
 		registry.add("lumio.gmail.token-encryption-key", () -> KEY);
+		registry.add("lumio.resume.storage.local-root", () -> CVS.toString());
 	}
 
 	@AfterAll
@@ -114,8 +128,10 @@ class GmailSendIT {
 	@Autowired private TaskWorker worker;
 	@Autowired private EmailSendService sends;
 	@Autowired private OutreachDraftService drafts;
+	@Autowired private FollowUpService followUps;
 	@Autowired private SuppressionService suppression;
 	@Autowired private AccountDataService accounts;
+	@Autowired private ResumeStorageRegistry storage;
 
 	private String email;
 	private UUID owner;
@@ -123,12 +139,13 @@ class GmailSendIT {
 	private UUID source;
 
 	@BeforeEach
-	void candidate() {
+	void candidate() throws IOException {
 		jdbc.execute("TRUNCATE background_tasks, email_sends, email_send_queues, gmail_connections, outreach_drafts, "
 				+ "suppression_list, job_source_references, jobs, job_sources, companies, users CASCADE");
 		GOOGLE.reset();
 		email = "candidate-" + UUID.randomUUID() + "@example.com";
 		owner = account(email);
+		cv(CV_NAME, CV);
 		company = UUID.randomUUID();
 		jdbc.update("INSERT INTO companies (id, name, normalized_name) VALUES (?, 'Northwind Labs', ?)", company,
 				"northwind labs " + company);
@@ -248,6 +265,181 @@ class GmailSendIT {
 		// Everything else still needs a CSRF token.
 		mockMvc.perform(post("/api/v1/outreach/sends").with(user(email)).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"draftIds\":[\"" + untouched + "\"]}")).andExpect(status().isForbidden());
+	}
+
+	@Test
+	void theCvGoesWithAnEmailUnlessTurnedOffAndASentEmailIsTrackedAsApplied() throws Exception {
+		connect();
+		UUID with = readyDraft("Backend Engineer", "talent@northwind.example");
+		UUID without = readyDraft("Data Engineer", "careers@brightpath.example");
+		UUID later = readyDraft("Platform Engineer", "jobs@quiet.example");
+		track(without, "SAVED");
+		track(later, "INTERVIEW");
+		mockMvc.perform(put("/api/v1/outreach/drafts/" + without + "/cv").with(user(email)).with(csrf())
+						.contentType(MediaType.APPLICATION_JSON).content("{\"attach\":false}"))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.attachCv").value(false));
+		mockMvc.perform(put("/api/v1/outreach/drafts/" + with + "/cv").with(user(email)).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isBadRequest());
+		assertThat(draft(with).attachCv()).isTrue();
+		assertThat(sends.state(email).cv()).isEqualTo(new OutreachResponses.Cv(CV_NAME, false));
+
+		sends.send(email, new SendRequest(List.of(with, without, later)));
+		assertThat(stage(with)).as("not applied until it goes out").isNull();
+		worker.drain();
+
+		MimeMultipart mixed = (MimeMultipart) mime(GOOGLE.sent.get(0)).getContent();
+		assertThat(mixed.getContentType()).startsWith("multipart/mixed");
+		assertThat(mixed.getBodyPart(1).getFileName()).isEqualTo(CV_NAME);
+		assertThat(mixed.getBodyPart(1).getInputStream().readAllBytes()).isEqualTo(CV);
+		assertThat(draft(with).cvFilename()).isEqualTo(CV_NAME);
+		assertThat(mime(GOOGLE.sent.get(1)).getContentType()).startsWith("multipart/alternative");
+		assertThat(draft(without).cvFilename()).isNull();
+
+		assertThat(stage(with)).isEqualTo("APPLIED");
+		assertThat(stage(without)).isEqualTo("APPLIED");
+		assertThat(stage(later)).as("a later stage is never moved back").isEqualTo("INTERVIEW");
+		assertThat(draft(later).followUpFrom()).as("nothing to chase once there's an interview").isNull();
+		assertThat(draft(with).followUpFrom()).isAfter(Instant.now().plus(Duration.ofDays(4)));
+	}
+
+	@Test
+	void anEmailIsHeldBackRatherThanSentWithoutTheCvOrWithAnotherOne() throws Exception {
+		connect();
+		UUID id = readyDraft("Backend Engineer", "talent@northwind.example");
+		jdbc.update("UPDATE resumes SET file_size = 3000000 WHERE user_id = ?", owner);
+		assertThat(sends.state(email).cv().tooLarge()).isTrue();
+		assertThat(sends.send(email, new SendRequest(List.of(id))).skipped())
+				.extracting(OutreachResponses.SendSkipped::reason).containsExactly("CV_TOO_LARGE");
+		jdbc.update("DELETE FROM resumes WHERE user_id = ?", owner);
+		assertThat(sends.state(email).cv()).isNull();
+		assertThat(sends.send(email, new SendRequest(List.of(id))).skipped())
+				.extracting(OutreachResponses.SendSkipped::reason).containsExactly("CV_MISSING");
+		assertThat(draft(id).status()).isEqualTo("READY");
+
+		// The CV is replaced while the email waits: the candidate approved the other file.
+		cv(CV_NAME, CV);
+		sends.send(email, new SendRequest(List.of(id)));
+		cv("Newer CV.pdf", CV);
+		worker.drain();
+		assertThat(GOOGLE.sent).isEmpty();
+		assertThat(draft(id).status()).isEqualTo("READY");
+		assertThat(draft(id).errorCode()).isEqualTo("CV_CHANGED");
+
+		// The file can't be read: nothing goes out, and the queue waits for the candidate.
+		String key = jdbc.queryForObject("SELECT object_key FROM resumes WHERE user_id = ?", String.class, owner);
+		storage.current().delete(key);
+		sends.send(email, new SendRequest(List.of(id)));
+		worker.drain();
+		assertThat(GOOGLE.sent).isEmpty();
+		assertThat(draft(id).status()).isEqualTo("SENDING");
+		assertThat(sends.state(email).pauseCode()).isEqualTo("CV_UNREADABLE");
+		assertThat(sends.state(email).sentToday()).isZero();
+		storage.current().put(key, CV, "application/pdf");
+		sends.resume(email);
+		worker.drain();
+		assertThat(GOOGLE.sent).hasSize(1);
+		assertThat(draft(id).cvFilename()).isEqualTo("Newer CV.pdf");
+	}
+
+	@Test
+	void aFollowUpGoesInTheSameConversationOnlyAfterAWaitAndAClick() throws Exception {
+		connect();
+		UUID first = readyDraft("Backend Engineer", "talent@northwind.example");
+		sends.send(email, new SendRequest(List.of(first)));
+		worker.drain();
+		String path = "/api/v1/outreach/drafts/" + first;
+		mockMvc.perform(post(path + "/follow-up").with(user(email)).with(csrf())).andExpect(status().isConflict())
+				.andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("too soon")));
+		aWeekPasses();
+
+		String body = mockMvc.perform(post(path + "/follow-up").with(user(email)).with(csrf())).andExpect(status().isCreated())
+				.andExpect(jsonPath("$.status").value("READY")).andExpect(jsonPath("$.followUpTo").value(first.toString()))
+				.andExpect(jsonPath("$.followUpNumber").value(1)).andExpect(jsonPath("$.attachCv").value(false))
+				.andExpect(jsonPath("$.subject").value("Re: About the Backend Engineer role"))
+				.andExpect(jsonPath("$.content").value(org.hamcrest.Matchers.containsString("I wrote to you on")))
+				.andExpect(jsonPath("$.recipient.email").value("talent@northwind.example"))
+				.andReturn().getResponse().getContentAsString();
+		UUID followUp = UUID.fromString(JSON.readTree(body).path("id").asString());
+		assertThat(draft(first).followUpFrom()).as("one at a time").isNull();
+		mockMvc.perform(post(path + "/follow-up").with(user(email)).with(csrf())).andExpect(status().isConflict());
+		mockMvc.perform(post("/api/v1/outreach/drafts/" + followUp + "/rewrite").with(user(email)).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON).content("{\"useAi\":false,\"consent\":false}"))
+				.andExpect(status().isConflict());
+		mockMvc.perform(get("/api/v1/outreach/drafted-jobs").with(user(email))).andExpect(jsonPath("$.length()").value(1))
+				.andExpect(jsonPath("$[0].draftId").value(first.toString()));
+		worker.drain();
+		assertThat(GOOGLE.sent).as("written, not sent").hasSize(1);
+
+		sends.send(email, new SendRequest(List.of(followUp)));
+		assertThatThrownBy(() -> drafts.delete(email, first)).as("its follow-up is in the queue").isInstanceOf(ApiException.class);
+		worker.drain();
+
+		assertThat(GOOGLE.threads).containsExactly("", "thread-1");
+		MimeMessage original = mime(GOOGLE.sent.get(0));
+		MimeMessage reply = mime(GOOGLE.sent.get(1));
+		assertThat(reply.getSubject()).isEqualTo("Re: " + original.getSubject());
+		assertThat(reply.getHeader("In-Reply-To", null)).isEqualTo(original.getHeader("Message-ID", null));
+		assertThat(reply.getHeader("References", null)).isEqualTo(original.getHeader("Message-ID", null));
+		assertThat(reply.getHeader("List-Unsubscribe-Post", null)).isEqualTo("List-Unsubscribe=One-Click");
+		assertThat(draft(first).followUpsSent()).isEqualTo(1);
+		assertThat(draft(first).followUpFrom()).isAfter(Instant.now().plus(Duration.ofDays(4)));
+		assertThatThrownBy(() -> drafts.delete(email, followUp)).as("removing it would reset the count and the wait")
+				.isInstanceOf(ApiException.class);
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM applications", Integer.class)).isEqualTo(1);
+		assertThat(JSON.writeValueAsString(accounts.export(email))).contains("follow_up_to", "replied_at");
+
+		// The last one says so; then there are none left. A Gmail thread that is gone doesn't stop it.
+		aWeekPasses();
+		UUID last = followUps.write(email, first).id();
+		assertThat(draft(last).content()).contains("I won't write about it again.");
+		GOOGLE.sendReplies.add(new Reply(404, "{\"error\":{\"status\":\"NOT_FOUND\"}}"));
+		sends.send(email, new SendRequest(List.of(last)));
+		worker.drain();
+		assertThat(GOOGLE.threads).containsExactly("", "thread-1", "thread-1", "");
+		assertThat(mime(GOOGLE.sent.getLast()).getHeader("References", null))
+				.contains(original.getHeader("Message-ID", null), reply.getHeader("Message-ID", null));
+		assertThat(draft(last).status()).isEqualTo("SENT");
+		aWeekPasses();
+		assertThat(draft(first).followUpFrom()).isNull();
+		assertThatThrownBy(() -> followUps.write(email, first)).isInstanceOf(ApiException.class);
+	}
+
+	@Test
+	void anAnswerABounceOrAnOptOutEndsTheFollowUps() throws Exception {
+		UUID answered = sentDraft(owner, "talent@northwind.example");
+		UUID bounced = sentDraft(owner, "careers@brightpath.example");
+		UUID optedOut = sentDraft(owner, "jobs@quiet.example");
+		aWeekPasses();
+		UUID open = followUps.write(email, answered).id();
+		mockMvc.perform(put("/api/v1/outreach/drafts/" + answered + "/reply").with(user(email)).with(csrf())
+						.contentType(MediaType.APPLICATION_JSON).content("{\"replied\":true}"))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.repliedAt").isNotEmpty())
+				.andExpect(jsonPath("$.followUpFrom").isEmpty());
+		assertThat(draft(open).status()).isEqualTo("CLOSED");
+		assertThatThrownBy(() -> followUps.write(email, answered)).isInstanceOf(ApiException.class);
+		followUps.replied(email, answered, false);
+		assertThat(draft(answered).followUpFrom()).as("taken back").isNotNull();
+
+		sends.bounced(email, bounced);
+		assertThat(draft(bounced).followUpFrom()).isNull();
+
+		UUID closing = followUps.write(email, optedOut).id();
+		suppression.suppress("jobs@quiet.example", SuppressionService.Reason.OPTED_OUT);
+		assertThat(draft(closing).status()).isEqualTo("CLOSED");
+		assertThat(draft(closing).notice()).contains("closed this follow-up");
+		assertThatThrownBy(() -> followUps.write(email, optedOut)).isInstanceOf(ApiException.class);
+
+		// Nobody else can follow up, or answer for, this candidate's emails.
+		String stranger = "stranger-" + UUID.randomUUID() + "@example.com";
+		account(stranger);
+		for (String action : List.of("/follow-up", "/reply", "/cv")) {
+			var request = action.equals("/follow-up") ? post("/api/v1/outreach/drafts/" + answered + action)
+					: put("/api/v1/outreach/drafts/" + answered + action);
+			mockMvc.perform(request.with(user(stranger)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+					.content("{\"replied\":true,\"attach\":true}")).andExpect(status().isNotFound());
+		}
+		drafts.delete(email, answered);
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM outreach_drafts WHERE id = ?", Integer.class, open)).isZero();
 	}
 
 	@Test
@@ -477,6 +669,35 @@ class GmailSendIT {
 		return drafts.list(email).stream().filter(d -> d.id().equals(id)).findFirst().orElseThrow();
 	}
 
+	/** Stores a CV for the candidate in place of the one on file. */
+	private void cv(String filename, byte[] content) throws IOException {
+		String key = "resume/" + UUID.randomUUID() + ".pdf";
+		storage.current().put(key, content, "application/pdf");
+		jdbc.update("DELETE FROM resumes WHERE user_id = ?", owner);
+		jdbc.update("""
+				INSERT INTO resumes (user_id, original_filename, object_key, file_extension, mime_type, file_size, upload_status,
+				    storage_provider, malware_scan_status)
+				VALUES (?, ?, ?, 'pdf', 'application/pdf', ?, 'AVAILABLE', 'local', 'NOT_CONFIGURED')
+				""", owner, filename, key, content.length);
+	}
+
+	private void track(UUID draft, String stage) {
+		jdbc.update("INSERT INTO applications (id, user_id, job_id, stage) SELECT ?, user_id, job_id, ? FROM outreach_drafts "
+				+ "WHERE id = ?", UUID.randomUUID(), stage, draft);
+	}
+
+	/** The stage of the application for a draft's listing, or null when it isn't tracked. */
+	private String stage(UUID draft) {
+		return jdbc.queryForList("SELECT a.stage FROM applications a JOIN outreach_drafts d ON d.job_id = a.job_id "
+				+ "AND d.user_id = a.user_id WHERE d.id = ?", String.class, draft).stream().findFirst().orElse(null);
+	}
+
+	private void aWeekPasses() {
+		jdbc.update("UPDATE outreach_drafts SET sent_at = sent_at - interval '7 days'");
+		jdbc.update("UPDATE email_sends SET attempted_at = attempted_at - interval '7 days', "
+				+ "finished_at = finished_at - interval '7 days'");
+	}
+
 	private UUID untouchedReady() {
 		return readyDraft("Support Engineer", "support@else.example");
 	}
@@ -552,6 +773,8 @@ class GmailSendIT {
 		final List<String> revoked = new CopyOnWriteArrayList<>();
 		final List<byte[]> sent = new CopyOnWriteArrayList<>();
 		final List<String> authorizations = new CopyOnWriteArrayList<>();
+		/** The thread each message was sent to; empty for a new one. */
+		final List<String> threads = new CopyOnWriteArrayList<>();
 		final Deque<Reply> sendReplies = new ArrayDeque<>();
 
 		Google() {
@@ -585,6 +808,7 @@ class GmailSendIT {
 			revoked.clear();
 			sent.clear();
 			authorizations.clear();
+			threads.clear();
 			synchronized (sendReplies) {
 				sendReplies.clear();
 			}
@@ -624,6 +848,8 @@ class GmailSendIT {
 		private void send(HttpExchange exchange) throws IOException {
 			authorizations.add(exchange.getRequestHeaders().getFirst("Authorization"));
 			JsonNode body = JSON.readTree(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+			String thread = body.path("threadId").asString("");
+			threads.add(thread);
 			sent.add(Base64.getUrlDecoder().decode(body.path("raw").asString()));
 			Reply next;
 			synchronized (sendReplies) {
@@ -634,7 +860,7 @@ class GmailSendIT {
 				return;
 			}
 			int n = messages.incrementAndGet();
-			reply(exchange, 200, "{\"id\":\"msg-" + n + "\",\"threadId\":\"thread-" + n + "\",\"labelIds\":[\"SENT\"]}");
+			reply(exchange, 200, "{\"id\":\"msg-" + n + "\",\"threadId\":\"" + (thread.isEmpty() ? "thread-" + n : thread) + "\",\"labelIds\":[\"SENT\"]}");
 		}
 
 		private String idToken() {

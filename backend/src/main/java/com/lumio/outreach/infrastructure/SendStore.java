@@ -18,8 +18,12 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class SendStore {
 
+	/** {@code cvObjectKey} is the stored CV file that goes with the email, or null when none does. */
 	public record Send(UUID id, UUID userId, UUID draftId, String recipientHash, String status, Instant queuedAt,
-			Instant attemptedAt) { }
+			Instant attemptedAt, String cvObjectKey) { }
+
+	/** An email in a conversation: its Gmail thread and its Message-ID header, each null when Lumio doesn't know it. */
+	public record Sent(String threadId, String messageIdHeader) { }
 
 	public record Queue(UUID userId, Instant pausedAt, String pauseCode, Instant nextAt) {
 
@@ -28,7 +32,8 @@ public class SendStore {
 		}
 	}
 
-	private static final String SEND_COLUMNS = "id, user_id, draft_id, recipient_hash, status, queued_at, attempted_at";
+	private static final String SEND_COLUMNS = "id, user_id, draft_id, recipient_hash, status, queued_at, attempted_at, "
+			+ "cv_object_key";
 
 	private final JdbcTemplate jdbc;
 
@@ -36,9 +41,18 @@ public class SendStore {
 		this.jdbc = jdbc;
 	}
 
-	public void queue(UUID id, UUID userId, UUID draftId, String recipientHash) {
-		jdbc.update("INSERT INTO email_sends (id, user_id, draft_id, recipient_hash) VALUES (?, ?, ?, ?)", id, userId, draftId,
-				recipientHash);
+	public void queue(UUID id, UUID userId, UUID draftId, String recipientHash, String cvObjectKey) {
+		jdbc.update("INSERT INTO email_sends (id, user_id, draft_id, recipient_hash, cv_object_key) VALUES (?, ?, ?, ?, ?)", id,
+				userId, draftId, recipientHash, cvObjectKey);
+	}
+
+	/** What Lumio sent of a conversation: the first email and its follow-ups, oldest first. */
+	public List<Sent> conversation(UUID firstDraftId) {
+		return jdbc.query("""
+				SELECT s.gmail_thread_id, s.message_id_header
+				FROM email_sends s JOIN outreach_drafts d ON d.id = s.draft_id
+				WHERE s.status = 'SENT' AND (d.id = ? OR d.follow_up_to = ?) ORDER BY s.finished_at, s.seq
+				""", (rs, n) -> new Sent(rs.getString(1), rs.getString(2)), firstDraftId, firstDraftId);
 	}
 
 	/** The candidate's queue row, created on first use, locked for the rest of the transaction. */
@@ -111,8 +125,9 @@ public class SendStore {
 		return count == null ? 0 : count;
 	}
 
-	public void claim(UUID id) {
-		jdbc.update("UPDATE email_sends SET status = 'SENDING', attempted_at = now() WHERE id = ? AND status = 'QUEUED'", id);
+	public void claim(UUID id, String messageIdHeader) {
+		jdbc.update("UPDATE email_sends SET status = 'SENDING', attempted_at = now(), message_id_header = ? WHERE id = ? "
+				+ "AND status = 'QUEUED'", messageIdHeader, id);
 	}
 
 	public void sent(UUID id, String messageId, String threadId) {
@@ -169,6 +184,6 @@ public class SendStore {
 
 	private static Send send(ResultSet rs, int n) throws SQLException {
 		return new Send(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getObject(3, UUID.class), rs.getString(4),
-				rs.getString(5), instant(rs, 6), instant(rs, 7));
+				rs.getString(5), instant(rs, 6), instant(rs, 7), rs.getString(8));
 	}
 }

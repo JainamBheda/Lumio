@@ -29,11 +29,14 @@ public final class OutreachDraftController {
 	private final OutreachDraftService service;
 	private final DraftBatchService batches;
 	private final EmailDraftService emails;
+	private final FollowUpService followUps;
 
-	public OutreachDraftController(OutreachDraftService service, DraftBatchService batches, EmailDraftService emails) {
+	public OutreachDraftController(OutreachDraftService service, DraftBatchService batches, EmailDraftService emails,
+			FollowUpService followUps) {
 		this.service = service;
 		this.batches = batches;
 		this.emails = emails;
+		this.followUps = followUps;
 	}
 
 	@GetMapping("/options")
@@ -90,6 +93,27 @@ public final class OutreachDraftController {
 	public OutreachResponses.Draft recipient(@AuthenticationPrincipal UserDetails user, @PathVariable UUID id,
 			@Valid @RequestBody OutreachRequests.RecipientRequest request) {
 		return emails.recipient(email(user), id, request);
+	}
+
+	/** Whether the candidate's CV goes with the email. */
+	@PutMapping("/drafts/{id}/cv")
+	public OutreachResponses.Draft cv(@AuthenticationPrincipal UserDetails user, @PathVariable UUID id,
+			@Valid @RequestBody OutreachRequests.CvRequest request) {
+		return emails.attachCv(email(user), id, request.attach());
+	}
+
+	/** Writes the next follow-up to a sent email. It waits, ready, until the candidate sends it. */
+	@PostMapping("/drafts/{id}/follow-up")
+	@ResponseStatus(HttpStatus.CREATED)
+	public OutreachResponses.Draft followUp(@AuthenticationPrincipal UserDetails user, @PathVariable UUID id) {
+		return followUps.write(email(user), id);
+	}
+
+	/** The candidate says the employer answered a sent email, or takes that back. */
+	@PutMapping("/drafts/{id}/reply")
+	public OutreachResponses.Draft reply(@AuthenticationPrincipal UserDetails user, @PathVariable UUID id,
+			@Valid @RequestBody OutreachRequests.ReplyRequest request) {
+		return followUps.replied(email(user), id, request.replied());
 	}
 
 	@PostMapping("/drafts/{id}/rewrite")
