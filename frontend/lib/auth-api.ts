@@ -16,6 +16,9 @@ export type MessageResponse = {
   message: string;
 };
 
+/** Identity providers a candidate can sign in with. */
+export type OidcProvider = "google" | "linkedin";
+
 export type StatusResponse<T extends string> = {
   status: T;
 };
@@ -63,11 +66,11 @@ function endpoint(path: string): string {
 }
 
 /**
- * Browser entry point for Spring Security's Google authorization-code flow.
+ * Browser entry point for Spring Security's authorization-code flow with a provider.
  * This is a full-page navigation, never a fetch call with credentials.
  */
-export function googleAuthorizationUrl(): string {
-  return `${apiBaseUrl()}/oauth2/authorization/google`;
+export function oidcAuthorizationUrl(provider: OidcProvider): string {
+  return `${apiBaseUrl()}/oauth2/authorization/${provider}`;
 }
 
 function readCsrfCookie(): string | undefined {
@@ -306,6 +309,9 @@ export function confirmPasswordReset(
  * password is only sent in the JSON body over the existing CSRF-protected
  * `post` path; it is never placed in a URL or passed to the OAuth redirect.
  */
-export function startGoogleLink(password: string): Promise<MessageResponse> {
-  return post<MessageResponse>("/google/link/start", { password });
+export function startOidcLink(
+  provider: OidcProvider,
+  password: string,
+): Promise<MessageResponse> {
+  return post<MessageResponse>(`/${provider}/link/start`, { password });
 }

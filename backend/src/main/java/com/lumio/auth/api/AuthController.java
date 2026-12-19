@@ -18,6 +18,7 @@ import com.lumio.auth.api.AuthRequests.PasswordResetRequest;
 import com.lumio.auth.api.AuthResponses.MessageResponse;
 import com.lumio.auth.api.AuthResponses.SessionDetails;
 import com.lumio.auth.api.AuthResponses.SessionResponse;
+import com.lumio.auth.domain.OidcProvider;
 import com.lumio.common.error.ApiException;
 import com.lumio.common.error.ErrorCodes;
 
@@ -36,16 +37,16 @@ public final class AuthController {
 
 	private final AuthService service;
 	private final AuthSessionService sessions;
-	private final GoogleOidcLinkService googleLinks;
+	private final OidcLinkService oidcLinks;
 
 	private final com.lumio.common.security.AdminAuthorizationService admins;
 
-	public AuthController(AuthService service, AuthSessionService sessions, GoogleOidcLinkService googleLinks,
+	public AuthController(AuthService service, AuthSessionService sessions, OidcLinkService oidcLinks,
 			com.lumio.common.security.AdminAuthorizationService admins) {
 		this.admins = admins;
 		this.service = service;
 		this.sessions = sessions;
-		this.googleLinks = googleLinks;
+		this.oidcLinks = oidcLinks;
 	}
 
 	@PostMapping("/register")
@@ -118,10 +119,29 @@ public final class AuthController {
 			@AuthenticationPrincipal UserDetails principal,
 			@Valid @RequestBody PasswordRequest request,
 			HttpServletRequest httpRequest) {
-		String rawToken = googleLinks.issue(principal == null ? null : principal.getUsername(), request.password());
-		httpRequest.getSession(true).setAttribute(GoogleOidcLinkService.LINK_SESSION_ATTRIBUTE, rawToken);
+		return startLink(OidcProvider.GOOGLE, principal, request, httpRequest);
+	}
+
+	@PostMapping("/linkedin/link/start")
+	@Operation(summary = "Start an explicit LinkedIn account link",
+			description = "Requires an authenticated session and the current account password. "
+					+ "The opaque link token is kept in the server-side session, not in the response.")
+	@ApiResponse(responseCode = "202", description = "Link started; continue with LinkedIn")
+	@ApiResponse(responseCode = "401", description = "Authentication or password verification failed")
+	public ResponseEntity<MessageResponse> startLinkedInLink(
+			@AuthenticationPrincipal UserDetails principal,
+			@Valid @RequestBody PasswordRequest request,
+			HttpServletRequest httpRequest) {
+		return startLink(OidcProvider.LINKEDIN, principal, request, httpRequest);
+	}
+
+	private ResponseEntity<MessageResponse> startLink(OidcProvider provider, UserDetails principal,
+			PasswordRequest request, HttpServletRequest httpRequest) {
+		String rawToken = oidcLinks.issue(provider, principal == null ? null : principal.getUsername(),
+				request.password());
+		httpRequest.getSession(true).setAttribute(OidcLinkService.LINK_SESSION_ATTRIBUTE, rawToken);
 		return ResponseEntity.accepted().body(new MessageResponse(
-				"Continue with Google to finish linking your account."));
+				"Continue with " + provider.displayName() + " to finish linking your account."));
 	}
 
 }

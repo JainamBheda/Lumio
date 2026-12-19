@@ -18,6 +18,7 @@ import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 
 import com.lumio.auth.api.GoogleOidcProperties;
+import com.lumio.auth.api.LinkedInOidcProperties;
 
 /** Shared OIDC claims and client registration for mocked provider responses. */
 final class GoogleOidcTestFixtures {
@@ -27,6 +28,7 @@ final class GoogleOidcTestFixtures {
 	static final String ISSUER = "https://accounts.google.com";
 	static final String REDIRECT_URI = "http://localhost:8080/login/oauth2/code/google";
 	static final String SUBJECT = "google-subject-123";
+	static final String LINKEDIN_SUBJECT = "linkedin-subject-456";
 	static final String EMAIL = "person@example.com";
 	static final String NONCE = "test-nonce-value";
 	static final Instant NOW = Instant.parse("2026-11-26T00:00:00Z");
@@ -85,6 +87,30 @@ final class GoogleOidcTestFixtures {
 
 	static OidcUser oidcUser(OidcIdToken idToken) {
 		return new DefaultOidcUser(List.of(), idToken);
+	}
+
+	static LinkedInOidcProperties linkedInProperties() {
+		return new LinkedInOidcProperties("linkedin-client-id", "linkedin-client-secret",
+				"http://localhost:8080/login/oauth2/code/linkedin");
+	}
+
+	/** The registration the app builds for LinkedIn. */
+	static ClientRegistration linkedInRegistration() {
+		return new OidcClientConfig().oidcClientRegistrationRepository(properties(), linkedInProperties())
+				.findByRegistrationId("linkedin");
+	}
+
+	/** A LinkedIn identity: no nonce, and {@code email_verified} as LinkedIn's ID token sends it, a string. */
+	static OidcUser linkedInUser(Object emailVerified) {
+		Map<String, Object> claims = new HashMap<>();
+		claims.put("iss", "https://www.linkedin.com/oauth");
+		claims.put("aud", List.of("linkedin-client-id"));
+		claims.put("sub", LINKEDIN_SUBJECT);
+		claims.put("email", EMAIL);
+		if (emailVerified != null) {
+			claims.put("email_verified", emailVerified);
+		}
+		return oidcUser(new OidcIdToken("test-id-token", NOW, NOW.plusSeconds(3600), claims));
 	}
 
 	static String nonceHash(String nonce) {

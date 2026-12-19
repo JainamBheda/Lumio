@@ -21,8 +21,8 @@ import {
   AuthApiError,
   confirmPasswordReset,
   getCsrfToken,
-  googleAuthorizationUrl,
   login,
+  oidcAuthorizationUrl,
   register,
   requestPasswordReset,
 } from "@/lib/auth-api";
@@ -265,12 +265,20 @@ export function AuthForm({
 
           {isAccountPage ? (
             <>
-              <Button asChild variant="outline" size="lg" className="h-11 w-full">
-                <a href={googleAuthorizationUrl()}>
-                  <GoogleMark />
-                  Continue with Google
-                </a>
-              </Button>
+              <div className="space-y-2">
+                <Button asChild variant="outline" size="lg" className="h-11 w-full">
+                  <a href={oidcAuthorizationUrl("google")}>
+                    <GoogleMark />
+                    Continue with Google
+                  </a>
+                </Button>
+                <Button asChild variant="outline" size="lg" className="h-11 w-full">
+                  <a href={oidcAuthorizationUrl("linkedin")}>
+                    <LinkedInMark />
+                    Continue with LinkedIn
+                  </a>
+                </Button>
+              </div>
               <div className="flex items-center gap-3 text-xs text-muted-foreground">
                 <span className="h-px flex-1 bg-border" aria-hidden="true" />
                 or
@@ -372,6 +380,20 @@ function GoogleMark() {
       <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
       <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
       <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </svg>
+  );
+}
+
+/** LinkedIn's "in" mark in its brand blue, inlined for the same reason. */
+function LinkedInMark() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-5" aria-hidden="true">
+      {/* The letters are cut out of the blue; this keeps them white on a dark page. */}
+      <path fill="#fff" d="M2 2h20v20H2z" />
+      <path
+        fill="#0A66C2"
+        d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 0 1-2.063-2.065 2.064 2.064 0 1 1 2.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"
+      />
     </svg>
   );
 }

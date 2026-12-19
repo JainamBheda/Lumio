@@ -76,6 +76,12 @@ lumio:
       client-secret: ${LUMIO_GOOGLE_CLIENT_SECRET:local-google-client-secret}
       redirect-uri: ${LUMIO_GOOGLE_REDIRECT_URI:http://localhost:8080/login/oauth2/code/google}
       link-token-minutes: ${LUMIO_GOOGLE_LINK_TOKEN_MINUTES:10}
+    linkedin:
+      # Optional: without both credentials LinkedIn sign-in is off. LINKEDLN is an accepted misspelling, already in
+      # use in existing .env files.
+      client-id: ${LUMIO_LINKEDIN_CLIENT_ID:${LUMIO_LINKEDLN_CLIENT_ID:}}
+      client-secret: ${LUMIO_LINKEDIN_CLIENT_SECRET:${LUMIO_LINKEDLN_CLIENT_SECRET:}}
+      redirect-uri: ${LUMIO_LINKEDIN_REDIRECT_URI:http://localhost:8080/login/oauth2/code/linkedin}
     rate-limit:
       enabled: ${LUMIO_RATE_LIMIT_ENABLED:true}
       login-attempts: ${LUMIO_LOGIN_RATE_LIMIT:5}

@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.lumio.auth.domain.AuthTokenGenerator;
 import com.lumio.auth.domain.AuthTokenHasher;
 import com.lumio.auth.domain.EmailAddress;
-import com.lumio.auth.infrastructure.GoogleOidcClaimsValidator;
+import com.lumio.auth.domain.OidcProvider;
 import com.lumio.auth.infrastructure.OidcLinkRequestEntity;
 import com.lumio.auth.infrastructure.OidcLinkRequestRepository;
 import com.lumio.auth.infrastructure.UserAccountEntity;
@@ -19,9 +19,9 @@ import com.lumio.auth.infrastructure.UserAccountRepository;
 import com.lumio.common.error.ApiException;
 import com.lumio.common.error.ErrorCodes;
 
-/** Issues and consumes the explicit, single-use Google account-link request. */
+/** Issues and consumes the explicit, single-use request to link a Google or LinkedIn account. */
 @Service
-public class GoogleOidcLinkService {
+public class OidcLinkService {
 
 	public static final String LINK_SESSION_ATTRIBUTE = "lumio.oidc.link-token";
 
@@ -34,7 +34,7 @@ public class GoogleOidcLinkService {
 	private final GoogleOidcProperties properties;
 	private final Clock clock;
 
-	public GoogleOidcLinkService(AuthService authService, UserAccountRepository userRepository,
+	public OidcLinkService(AuthService authService, UserAccountRepository userRepository,
 			OidcLinkRequestRepository linkRepository, AuthTokenGenerator tokenGenerator,
 			AuthTokenHasher tokenHasher, AuthRequestValidator validator, GoogleOidcProperties properties,
 			Clock clock) {
@@ -50,32 +50,32 @@ public class GoogleOidcLinkService {
 
 	/** Requires proof of the current account password before starting a link. */
 	@Transactional
-	public String issue(String authenticatedEmail, String password) {
+	public String issue(OidcProvider provider, String authenticatedEmail, String password) {
 		if (authenticatedEmail == null || authenticatedEmail.isBlank()) {
 			throw unauthorized();
 		}
 		Authentication verified = authService.authenticate(authenticatedEmail, password);
 		String email = EmailAddress.normalize(verified.getName());
-		UserAccountEntity account = userRepository.findByEmail(email).orElseThrow(GoogleOidcLinkService::unauthorized);
+		UserAccountEntity account = userRepository.findByEmail(email).orElseThrow(OidcLinkService::unauthorized);
 
 		String rawToken = tokenGenerator.generate();
 		OidcLinkRequestEntity request = new OidcLinkRequestEntity(UUID.randomUUID(), account.id(),
-				GoogleOidcClaimsValidator.PROVIDER, tokenHasher.hash(rawToken),
+				provider.id(), tokenHasher.hash(rawToken),
 				clock.instant().plus(Duration.ofMinutes(properties.linkTokenMinutes())));
 		linkRepository.save(request);
 		return rawToken;
 	}
 
-	/** Atomically consumes a link token and returns the account it authorized. */
+	/** Atomically consumes a link token issued for this provider and returns the account it authorized. */
 	@Transactional
-	public UUID consume(String rawToken, String claimedEmail) {
+	public UUID consume(OidcProvider provider, String rawToken, String claimedEmail) {
 		validator.validateToken(rawToken);
 		String tokenHash = tokenHasher.hash(rawToken);
 		OidcLinkRequestEntity request = linkRepository
-				.findConsumable(tokenHash, GoogleOidcClaimsValidator.PROVIDER, clock.instant())
-				.orElseThrow(GoogleOidcLinkService::invalidToken);
+				.findConsumable(tokenHash, provider.id(), clock.instant())
+				.orElseThrow(OidcLinkService::invalidToken);
 		UserAccountEntity account = userRepository.findById(request.userId())
-				.orElseThrow(GoogleOidcLinkService::invalidToken);
+				.orElseThrow(OidcLinkService::invalidToken);
 		if (!account.email().equals(EmailAddress.normalize(claimedEmail))) {
 			throw invalidToken();
 		}

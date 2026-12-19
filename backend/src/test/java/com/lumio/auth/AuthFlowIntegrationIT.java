@@ -39,7 +39,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-import com.lumio.auth.api.GoogleOidcLinkService;
+import com.lumio.auth.api.OidcLinkService;
 import com.lumio.auth.domain.AuthNotificationPort;
 import com.lumio.auth.domain.AuthTokenHasher;
 import com.lumio.auth.domain.EmailAddress;
@@ -177,7 +177,7 @@ class AuthFlowIntegrationIT {
 				.andReturn();
 
 		Object rawToken = linkStart.getRequest().getSession(false)
-				.getAttribute(GoogleOidcLinkService.LINK_SESSION_ATTRIBUTE);
+				.getAttribute(OidcLinkService.LINK_SESSION_ATTRIBUTE);
 		assertThat(rawToken).isInstanceOf(String.class).asString().hasSizeGreaterThanOrEqualTo(20);
 		String storedHash = jdbc.queryForObject("SELECT token_hash FROM oidc_link_requests", String.class);
 		assertThat(storedHash).isEqualTo(tokenHasher.hash((String) rawToken)).doesNotContain((String) rawToken);

@@ -52,7 +52,7 @@ export function AccountData() {
           <summary className="cursor-pointer font-medium text-destructive">Delete my account</summary>
           <form onSubmit={remove} className="mt-2 flex flex-wrap items-end gap-2">
             <label className="grid gap-1">
-              Your password (or your email address if you sign in only with Google)
+              Your password (or your email address if you sign in only with Google or LinkedIn)
               <Input type="password" required maxLength={254} autoComplete="current-password" value={confirmation} onChange={(e) => setConfirmation(e.target.value)} />
             </label>
             <Button type="submit" variant="destructive" disabled={pending}>Delete account</Button>

@@ -23,21 +23,21 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 
 import com.lumio.auth.api.AuthSessionService;
-import com.lumio.auth.api.GoogleOidcAccountService;
+import com.lumio.auth.api.OidcAccountService;
 import com.lumio.common.error.ApiException;
 import com.lumio.common.error.ErrorCodes;
 
-/** Verifies Google sign-up, sign-in to existing accounts and explicit linking. */
-class GoogleOidcAccountServiceTest {
+/** Verifies sign-up, sign-in to existing accounts and explicit linking with Google and LinkedIn. */
+class OidcAccountServiceTest {
 
 	private ExternalIdentityRepository identityRepository;
 	private UserAccountRepository userRepository;
 	private AuthSessionService sessions;
-	private GoogleOidcAccountService service;
+	private OidcAccountService service;
 
 	@BeforeEach
 	void setUp() {
-		GoogleOidcClaimsValidator validator = mock(GoogleOidcClaimsValidator.class);
+		OidcClaimsValidator validator = mock(OidcClaimsValidator.class);
 		identityRepository = mock(ExternalIdentityRepository.class);
 		userRepository = mock(UserAccountRepository.class);
 		sessions = mock(AuthSessionService.class);
@@ -47,7 +47,7 @@ class GoogleOidcAccountServiceTest {
 		when(userRepository.findById(any(UUID.class))).thenAnswer(invocation -> Optional.of(
 				new UserAccountEntity(invocation.getArgument(0), GoogleOidcTestFixtures.EMAIL, null,
 						GoogleOidcTestFixtures.NOW)));
-		service = new GoogleOidcAccountService(validator, identityRepository, userRepository,
+		service = new OidcAccountService(validator, identityRepository, userRepository,
 				userDetailsService, Clock.fixed(GoogleOidcTestFixtures.NOW, ZoneOffset.UTC), sessions);
 	}
 
@@ -206,6 +206,62 @@ class GoogleOidcAccountServiceTest {
 				.satisfies(exception -> assertThat(((ApiException) exception).code())
 						.isEqualTo(ErrorCodes.UNAUTHORIZED));
 		verify(identityRepository, never()).saveAndFlush(any());
+	}
+
+	@Test
+	void firstLinkedInLoginCreatesAnAccountWithoutProvingItsAddress() {
+		when(userRepository.findByEmail(GoogleOidcTestFixtures.EMAIL)).thenReturn(Optional.empty());
+
+		service.signIn(GoogleOidcTestFixtures.linkedInUser("true"), GoogleOidcTestFixtures.linkedInRegistration());
+
+		ArgumentCaptor<UserAccountEntity> account = ArgumentCaptor.forClass(UserAccountEntity.class);
+		verify(userRepository).saveAndFlush(account.capture());
+		assertThat(account.getValue().email()).isEqualTo(GoogleOidcTestFixtures.EMAIL);
+		assertThat(account.getValue().passwordHash()).isNull();
+		// Admin access needs a proven address; LinkedIn's word is not enough for that.
+		assertThat(account.getValue().emailVerifiedAt()).isNull();
+		ArgumentCaptor<ExternalIdentityEntity> identity = ArgumentCaptor.forClass(ExternalIdentityEntity.class);
+		verify(identityRepository).saveAndFlush(identity.capture());
+		assertThat(identity.getValue().provider()).isEqualTo("linkedin");
+		assertThat(identity.getValue().subject()).isEqualTo(GoogleOidcTestFixtures.LINKEDIN_SUBJECT);
+	}
+
+	@Test
+	void linkedInNeverTakesOverARegisteredEmailNotEvenGmail() {
+		UserAccountEntity account = new UserAccountEntity(UUID.randomUUID(), "person@gmail.com",
+				"stored-hash", GoogleOidcTestFixtures.NOW);
+		when(userRepository.findByEmail("person@gmail.com")).thenReturn(Optional.of(account));
+		OidcUser user = GoogleOidcTestFixtures.oidcUser(GoogleOidcTestFixtures.idToken(
+				"https://www.linkedin.com/oauth", "linkedin-client-id", GoogleOidcTestFixtures.NOW.plusSeconds(3600),
+				"", "person@gmail.com", true));
+
+		assertThatThrownBy(() -> service.signIn(user, GoogleOidcTestFixtures.linkedInRegistration()))
+				.isInstanceOf(ApiException.class)
+				.satisfies(exception -> {
+					assertThat(((ApiException) exception).code()).isEqualTo(ErrorCodes.ACCOUNT_LINK_REQUIRED);
+					assertThat(exception).hasMessageContaining("LinkedIn");
+				});
+		assertThat(account.passwordHash()).isEqualTo("stored-hash");
+		verify(identityRepository, never()).saveAndFlush(any());
+		verify(sessions, never()).revokeAll(anyString());
+	}
+
+	@Test
+	void aPasswordConfirmedLinkedInLinkStoresTheIdentityOnly() {
+		UUID userId = UUID.randomUUID();
+		UserAccountEntity account = new UserAccountEntity(userId, GoogleOidcTestFixtures.EMAIL,
+				"stored-hash", GoogleOidcTestFixtures.NOW);
+		when(userRepository.findById(userId)).thenReturn(Optional.of(account));
+
+		service.linkAndSignIn(userId, GoogleOidcTestFixtures.linkedInUser("true"),
+				GoogleOidcTestFixtures.linkedInRegistration());
+
+		ArgumentCaptor<ExternalIdentityEntity> identity = ArgumentCaptor.forClass(ExternalIdentityEntity.class);
+		verify(identityRepository).saveAndFlush(identity.capture());
+		assertThat(identity.getValue().userId()).isEqualTo(userId);
+		assertThat(identity.getValue().provider()).isEqualTo("linkedin");
+		assertThat(account.passwordHash()).isEqualTo("stored-hash");
+		assertThat(account.emailVerifiedAt()).isNull();
 	}
 
 }

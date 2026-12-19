@@ -1,13 +1,14 @@
 import {
+  parseOidcProvider,
   parseOidcStatus,
   type OidcPage,
-} from "@/lib/google-oidc";
+} from "@/lib/oidc";
 
 import { OidcStatusNotice } from "./oidc-status-notice";
 
 type OidcStatusFromSearchParamsProps = {
   page: OidcPage;
-  searchParams: Promise<{ oidc?: string | string[] }>;
+  searchParams: Promise<{ oidc?: string | string[]; provider?: string | string[] }>;
   className?: string;
 };
 
@@ -20,11 +21,12 @@ export async function OidcStatusFromSearchParams({
   searchParams,
   className,
 }: OidcStatusFromSearchParamsProps) {
-  const { oidc } = await searchParams;
+  const { oidc, provider } = await searchParams;
   return (
     <OidcStatusNotice
       page={page}
       status={parseOidcStatus(oidc)}
+      provider={parseOidcProvider(provider)}
       className={className}
     />
   );

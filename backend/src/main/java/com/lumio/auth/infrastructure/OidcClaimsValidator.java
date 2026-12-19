@@ -12,32 +12,32 @@ import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.stereotype.Component;
 
-import com.lumio.auth.api.GoogleOidcProperties;
 import com.lumio.auth.domain.EmailAddress;
+import com.lumio.auth.domain.OidcProvider;
 
-/** Defense-in-depth checks on Google's mocked or real OIDC response claims. */
+/** Defense-in-depth checks on a provider's mocked or real OIDC response claims. */
 @Component
-public final class GoogleOidcClaimsValidator {
+public final class OidcClaimsValidator {
 
-	public static final String PROVIDER = "google";
 	private static final OAuth2Error INVALID_RESPONSE = new OAuth2Error("invalid_oidc_response",
 			"The OpenID Connect response was invalid.", null);
 
-	private final GoogleOidcProperties properties;
 	private final Clock clock;
 
-	public GoogleOidcClaimsValidator(GoogleOidcProperties properties, Clock clock) {
-		this.properties = properties;
+	public OidcClaimsValidator(Clock clock) {
 		this.clock = clock;
 	}
 
 	public void validate(OidcUser user, ClientRegistration registration) {
-		if (user == null || registration == null || !PROVIDER.equals(registration.getRegistrationId())) {
+		if (user == null || registration == null) {
 			throw invalid();
 		}
+		OidcProvider provider = OidcProvider.fromId(registration.getRegistrationId())
+				.orElseThrow(OidcClaimsValidator::invalid);
 
 		URL issuer = user.getIdToken().getIssuer();
-		if (issuer == null || !Objects.equals(properties.issuer(), issuer.toExternalForm())) {
+		if (issuer == null
+				|| !Objects.equals(registration.getProviderDetails().getIssuerUri(), issuer.toExternalForm())) {
 			throw invalid();
 		}
 
@@ -53,9 +53,10 @@ public final class GoogleOidcClaimsValidator {
 
 		// Spring Security compares this hash with the nonce stored in the
 		// authorization request. Requiring a value here prevents an unsigned or
-		// partially constructed response from reaching the account layer.
+		// partially constructed response from reaching the account layer. LinkedIn
+		// never returns a nonce, so none is sent; its sign-in relies on the state.
 		String nonce = user.getIdToken().getNonce();
-		if (nonce == null || nonce.isBlank()) {
+		if (provider != OidcProvider.LINKEDIN && (nonce == null || nonce.isBlank())) {
 			throw invalid();
 		}
 

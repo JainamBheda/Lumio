@@ -47,7 +47,7 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 
 /** Tests Spring Security's OIDC validation against mocked, signed provider responses. */
-class GoogleOidcProtocolValidationTest {
+class OidcProtocolValidationTest {
 
 	private static final String STATE = "stored-state";
 	private static final String NONCE = "stored-nonce";
