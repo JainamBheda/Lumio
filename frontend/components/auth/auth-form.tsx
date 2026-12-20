@@ -368,6 +368,13 @@ export function AuthForm({
               ))}
             </div>
           )}
+
+          {isAccountPage ? (
+            <p className="text-center text-xs leading-5 text-muted-foreground">
+              By continuing, you agree to the <Link href="/terms" className="link-brand">Terms of Service</Link> and confirm
+              you have read the <Link href="/privacy" className="link-brand">Privacy Policy</Link>.
+            </p>
+          ) : null}
         </CardContent>
       </Card>
     </div>

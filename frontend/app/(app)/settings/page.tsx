@@ -66,6 +66,10 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
       <ProviderLinkCard provider="linkedin" />
       <ReminderSettings />
       <AccountData />
+      <nav aria-label="Legal" className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+        <Link href="/privacy" className="link-brand">Privacy Policy</Link>
+        <Link href="/terms" className="link-brand">Terms of Service</Link>
+      </nav>
     </div>
   );
 }

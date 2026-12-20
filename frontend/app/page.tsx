@@ -145,9 +145,17 @@ export default function Home() {
         <p>
           {site.name}. {site.marketing.footerNote}
         </p>
-        <Link href="/opt-out" className="transition-colors hover:text-foreground">
-          Stop emails from {site.name} users
-        </Link>
+        <nav aria-label="Legal" className="flex flex-wrap gap-x-5 gap-y-2">
+          <Link href="/privacy" className="transition-colors hover:text-foreground">
+            Privacy Policy
+          </Link>
+          <Link href="/terms" className="transition-colors hover:text-foreground">
+            Terms of Service
+          </Link>
+          <Link href="/opt-out" className="transition-colors hover:text-foreground">
+            Stop emails from {site.name} users
+          </Link>
+        </nav>
       </footer>
     </div>
   );

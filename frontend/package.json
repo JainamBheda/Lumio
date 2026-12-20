@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "e2e": "playwright test",
-    "test": "node --experimental-strip-types --test tests/foundation.test.ts tests/auth.test.ts tests/oidc.test.ts tests/profile-onboarding.test.ts tests/resume-upload.test.ts tests/resume-api.test.ts tests/resume-manager.test.ts tests/career-api.test.ts tests/match-labels.test.ts tests/job-sources.test.ts tests/admin-access.test.ts tests/job-supply.test.ts tests/job-search.test.ts tests/resume-extraction-api.test.ts tests/credits-api.test.ts tests/match-profile.test.ts tests/matches-api.test.ts tests/contacts-api.test.ts tests/outreach-api.test.ts tests/gmail-api.test.ts tests/application-answers.test.ts tests/extension-api.test.ts tests/tailored-cv.test.ts tests/job-alerts.test.ts tests/operations.test.ts tests/dashboard.test.ts tests/theme.test.ts"
+    "test": "node --experimental-strip-types --test tests/foundation.test.ts tests/auth.test.ts tests/oidc.test.ts tests/profile-onboarding.test.ts tests/resume-upload.test.ts tests/resume-api.test.ts tests/resume-manager.test.ts tests/career-api.test.ts tests/match-labels.test.ts tests/job-sources.test.ts tests/admin-access.test.ts tests/job-supply.test.ts tests/job-search.test.ts tests/resume-extraction-api.test.ts tests/credits-api.test.ts tests/match-profile.test.ts tests/matches-api.test.ts tests/contacts-api.test.ts tests/outreach-api.test.ts tests/gmail-api.test.ts tests/application-answers.test.ts tests/extension-api.test.ts tests/tailored-cv.test.ts tests/job-alerts.test.ts tests/operations.test.ts tests/dashboard.test.ts tests/theme.test.ts tests/hosting.test.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",
