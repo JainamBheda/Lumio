@@ -125,7 +125,8 @@ Spring imports the root `.env` when run from `backend/`. New settings go in `app
 - All backend calls go through `lib/*-api.ts`, which send `credentials: "include"` and the cached CSRF token from `lib/auth-api.ts`. The API origin is `NEXT_PUBLIC_API_BASE_URL` (default `http://localhost:8080`).
 - Tests run on Node's built-in runner with type stripping, against `lib/` logic with a stubbed `fetch`. Modules they import must use relative paths with `.ts` extensions (not `@/`).
 - `npm test` lists test files explicitly in `package.json`; add new test files there or they will not run.
-- `next.config.ts` enables `cacheComponents` and `partialPrefetching`.
+- `next.config.ts` enables `cacheComponents` and `partialPrefetching`. With `LUMIO_API_PROXY_ORIGIN` set at build time it passes `/api`, `/oauth2` and `/login/oauth2` on to the API, so both share one address (`lib/api-proxy.ts`).
+- `/privacy` and `/terms` state what the code does with people's data (retention, AI, Gmail, hosting companies). Change them, and the date in `lib/legal.ts`, with any feature that makes a statement untrue.
 
 ## Browser extension
 
@@ -137,4 +138,4 @@ Spring imports the root `.env` when run from `backend/`. New settings go in `app
 
 ## Further docs
 
-`docs/architecture/` (API contract, data, modules, logging, frontend), `docs/deployment.md`, `docs/google-oidc.md`, `docs/linkedin-oidc.md`. Record major dependency upgrades in `docs/dependencies.md`.
+`docs/architecture/` (API contract, data, modules, logging, frontend), `docs/deployment.md`, `docs/test-hosting.md` (Vercel and Render), `docs/google-oidc.md`, `docs/linkedin-oidc.md`. Record major dependency upgrades in `docs/dependencies.md`.

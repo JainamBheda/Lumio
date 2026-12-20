@@ -1,5 +1,7 @@
 # Deployment and production readiness
 
+To let a few people try Pentalamp on free or cheap hosting first, see [test-hosting.md](test-hosting.md).
+
 ## Build artifacts
 
 The backend image is built from `backend/Dockerfile`; the frontend image is built

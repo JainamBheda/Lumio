@@ -1,7 +1,16 @@
 import type { NextConfig } from "next";
 
+import { apiProxyOrigin, apiProxyRewrites } from "./lib/api-proxy";
+
+const apiOrigin = apiProxyOrigin(process.env.LUMIO_API_PROXY_ORIGIN);
+
 const nextConfig: NextConfig = {
   output: "standalone",
+  // With the API behind the site's own address, the browser calls that address: an empty base makes every call relative.
+  env: apiOrigin ? { NEXT_PUBLIC_API_BASE_URL: "" } : undefined,
+  async rewrites() {
+    return apiProxyRewrites(apiOrigin);
+  },
   cacheComponents: true,
   partialPrefetching: true,
   // Baseline browser protections. A script policy would need per-request nonces and is not set yet.

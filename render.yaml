@@ -1,0 +1,131 @@
+# Test hosting on Render: the API and its database. The site runs on Vercel and passes /api and sign-in calls here, so
+# browsers see one address. Not for launch: see docs/test-hosting.md for the steps and the limits of these plans.
+services:
+  - type: web
+    name: pentalamp-api
+    runtime: docker
+    # $7 a month. "free" also starts, but it sleeps after 15 idle minutes and took over 7 minutes to wake in a test with
+    # its limits; it has no disk either, so remove the disk below with it.
+    plan: 0.5c-512mb
+    region: singapore
+    branch: main
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - backend/**
+        - render.yaml
+    healthCheckPath: /api/v1/health
+    # CV files. Without a disk they are lost on every restart.
+    disk:
+      name: pentalamp-files
+      mountPath: /app/var
+      sizeGB: 1
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      # The site's address on Vercel, for example https://pentalamp.vercel.app, with no slash at the end. Every other
+      # address below is built from it.
+      - key: LUMIO_APP_ORIGIN
+        sync: false
+      - key: LUMIO_AUTH_BASE_URL
+        value: ${LUMIO_APP_ORIGIN}
+      - key: LUMIO_CORS_ALLOWED_ORIGINS
+        value: ${LUMIO_APP_ORIGIN}
+      - key: LUMIO_PUBLIC_API_URL
+        value: ${LUMIO_APP_ORIGIN}
+      - key: LUMIO_GOOGLE_REDIRECT_URI
+        value: ${LUMIO_APP_ORIGIN}/login/oauth2/code/google
+      - key: LUMIO_GMAIL_REDIRECT_URI
+        value: ${LUMIO_APP_ORIGIN}/api/v1/gmail/callback
+      - key: LUMIO_LINKEDIN_REDIRECT_URI
+        value: ${LUMIO_APP_ORIGIN}/login/oauth2/code/linkedin
+
+      - key: LUMIO_GOOGLE_CLIENT_ID
+        sync: false
+      - key: LUMIO_GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: LUMIO_GMAIL_ENABLED
+        value: "true"
+      # Both made by Render once and kept: 32 random bytes in base64.
+      - key: LUMIO_TOKEN_ENCRYPTION_KEY
+        generateValue: true
+      - key: LUMIO_OPT_OUT_SECRET
+        generateValue: true
+
+      - key: LUMIO_DB_HOST
+        fromDatabase: { name: pentalamp-db, property: host }
+      - key: LUMIO_DB_PORT
+        fromDatabase: { name: pentalamp-db, property: port }
+      - key: LUMIO_DB_NAME
+        fromDatabase: { name: pentalamp-db, property: database }
+      - key: LUMIO_DB_USERNAME
+        fromDatabase: { name: pentalamp-db, property: user }
+      - key: LUMIO_DB_PASSWORD
+        fromDatabase: { name: pentalamp-db, property: password }
+      # Spring fills in the three names; Render passes this through as it is.
+      - key: LUMIO_DB_URL
+        value: jdbc:postgresql://${LUMIO_DB_HOST}:${LUMIO_DB_PORT}/${LUMIO_DB_NAME}
+
+      # Password-reset emails. Left empty, the API still starts and only those emails fail. Render's free plan blocks
+      # port 587; with it, use a provider that offers 2525.
+      - key: LUMIO_SMTP_HOST
+        sync: false
+      - key: LUMIO_SMTP_PORT
+        value: "587"
+      - key: LUMIO_SMTP_USERNAME
+        sync: false
+      - key: LUMIO_SMTP_PASSWORD
+        sync: false
+
+      - key: LUMIO_ADMIN_EMAILS
+        sync: false
+      # Job board platforms you approve as a whole, for example GREENHOUSE,LEVER,ASHBY. Empty: no jobs are imported.
+      - key: LUMIO_JOB_APPROVED_PROVIDERS
+        sync: false
+
+      # On the disk above.
+      - key: LUMIO_RESUME_STORAGE_PROVIDER
+        value: local
+      - key: LUMIO_RESUME_LOCAL_ROOT
+        value: /app/var/resumes
+
+      # Fits 512 MB: a small heap, and less work at once than the defaults.
+      - key: JAVA_TOOL_OPTIONS
+        value: -Xmx224m -Xss512k -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=64m
+      - key: LUMIO_JOB_SYNC_CONCURRENCY
+        value: "1"
+      - key: LUMIO_TASK_WORKERS
+        value: "2"
+      - key: LUMIO_CONTACTS_PREFETCH_TOP
+        value: "10"
+      - key: LUMIO_BOARD_CRAWL_SCHEDULE_DAYS
+        value: "0"
+
+      # Every visitor arrives through Vercel, so these limits are shared by all of them.
+      - key: LUMIO_LOGIN_RATE_LIMIT
+        value: "60"
+      - key: LUMIO_AUTH_REQUEST_RATE_LIMIT
+        value: "30"
+      - key: LUMIO_TOKEN_CONFIRM_RATE_LIMIT
+        value: "60"
+
+      # The API documentation is for development only.
+      - key: SPRINGDOC_API_DOCS_ENABLED
+        value: "false"
+      - key: SPRINGDOC_SWAGGER_UI_ENABLED
+        value: "false"
+      - key: PORT
+        value: "8080"
+
+databases:
+  - name: pentalamp-db
+    # Free for 30 days; Render then closes it and deletes it 14 days later. 0.1c-256mb ($6 a month) keeps it.
+    plan: free
+    region: singapore
+    postgresMajorVersion: "18"
+    databaseName: pentalamp
+    user: pentalamp
+    # No address outside Render may connect.
+    ipAllowList: []
