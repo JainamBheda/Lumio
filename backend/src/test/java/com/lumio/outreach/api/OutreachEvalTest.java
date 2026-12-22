@@ -127,8 +127,15 @@ class OutreachEvalTest {
 				f.path("company").asString(), text(f.path("observation")), text(f.path("recipientName")), 2026);
 	}
 
-	/** The providers with a key in the environment; none unless someone set one up for a live run. */
+	/**
+	 * With {@code -Dlumio.eval.ollama-model}, only that model on this computer's Ollama, so no hosted provider is called.
+	 * Otherwise the providers with a key in the environment; none unless someone set one up for a live run.
+	 */
 	static List<TextProvider> providers() {
+		String local = System.getProperty("lumio.eval.ollama-model");
+		// Ollama speaks the same protocol as Groq; it needs no key, only a header that isn't empty.
+		if (local != null) return List.of(new GroqTextProvider(MAPPER, System.getProperty("lumio.eval.ollama-url",
+				"http://127.0.0.1:11434") + "/v1/chat/completions", "ollama", local, true, true));
 		return Stream.of(
 				new GroqTextProvider(MAPPER, "https://api.groq.com/openai/v1/chat/completions", env("LUMIO_GROQ_API_KEY"),
 						System.getProperty("lumio.eval.groq-model", "openai/gpt-oss-120b"), true, true),

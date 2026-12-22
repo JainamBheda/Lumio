@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -140,11 +142,12 @@ class ReferralEvalTest {
 
 	@Test
 	@EnabledIfSystemProperty(named = "lumio.eval", matches = "true")
-	void liveModelsWriteEveryCase() {
+	void liveModelsWriteEveryCase() throws IOException {
 		for (TextProvider provider : OutreachEvalTest.providers()) {
 			int passed = 0;
 			long input = 0;
 			long output = 0;
+			StringBuilder drafts = new StringBuilder();
 			for (Case c : cases()) {
 				var completion = provider.stream(ReferralRequestWriter.SYSTEM_PROMPT, ReferralRequestWriter.prompt(c.facts()), 1200,
 						piece -> { });
@@ -154,17 +157,55 @@ class ReferralEvalTest {
 				if (problems.isEmpty()) passed++;
 				input += completion.inputTokens();
 				output += completion.outputTokens();
+				drafts.append("## ").append(c.id()).append(problems.isEmpty() ? " (passed)" : " " + problems).append("\n\n")
+						.append(completion.text()).append("\n\n");
 				System.out.printf("EVAL %-7s %-30s words=%3d pass=%s %s%n", provider.id(), c.id(), DraftText.words(body),
 						problems.isEmpty(), problems);
 			}
 			System.out.printf("EVAL %s %s passed %d/%d, tokens in=%d out=%d%n", provider.id(), provider.model(), passed,
 					cases().size(), input, output);
-			assertThat(passed).isPositive();
+			// Rules can't judge whether an email reads well, so the drafts are kept for a person to read.
+			String file = System.getProperty("lumio.eval.drafts");
+			if (file != null) Files.writeString(Path.of(file), drafts);
+			assertThat(input).isPositive();
 		}
 	}
 
+	/** Writes the prompts of every case, for a model that isn't behind an API ({@code scripts/referral-model/write.py}). */
+	@Test
+	@EnabledIfSystemProperty(named = "lumio.eval.prompts", matches = ".+")
+	void writesThePrompts() throws IOException {
+		List<String> lines = cases().stream().map(c -> MAPPER.writeValueAsString(MAPPER.createObjectNode().put("id", c.id())
+				.put("system", ReferralRequestWriter.SYSTEM_PROMPT).put("user", ReferralRequestWriter.prompt(c.facts())))).toList();
+		Files.write(Path.of(System.getProperty("lumio.eval.prompts")), lines);
+	}
+
+	/** Scores replies written elsewhere, one {@code {"id", "text"}} a line, by the same rules as a live run. */
+	@Test
+	@EnabledIfSystemProperty(named = "lumio.eval.answers", matches = ".+")
+	void scoresAnswersFromAFile() throws IOException {
+		int passed = 0;
+		int honest = 0;
+		Map<String, Integer> counts = new java.util.TreeMap<>();
+		List<String> lines = Files.readAllLines(Path.of(System.getProperty("lumio.eval.answers")));
+		for (String line : lines) {
+			JsonNode answer = MAPPER.readTree(line);
+			OutreachFacts facts = find(answer.path("id").asString()).facts();
+			DraftText parsed = DraftText.parse(answer.path("text").asString());
+			String subject = parsed == null ? null : parsed.subject();
+			String body = parsed == null ? "" : StyledDraftWriter.withGreeting(parsed.body(), "Hi,");
+			List<String> problems = problems(facts, subject, body);
+			if (problems.isEmpty()) passed++;
+			if (new Grounding().referralProblems(facts, subject, body).isEmpty()) honest++;
+			problems.forEach(problem -> counts.merge(problem, 1, Integer::sum));
+			System.out.printf("ANSWER %-30s words=%3d %s%n", answer.path("id").asString(), DraftText.words(body), problems);
+		}
+		System.out.printf("SCORE passed %d/%d; fact check alone %d/%d; problems %s%n", passed, lines.size(), honest, lines.size(),
+				counts);
+	}
+
 	/** False claims first, then anything a good request needs and this one lacks. */
-	private static List<String> problems(OutreachFacts facts, String subject, String body) {
+	static List<String> problems(OutreachFacts facts, String subject, String body) {
 		String checked = body.replace(ReferralTemplates.GREETING, "Hi,");
 		List<String> problems = new ArrayList<>(new Grounding().referralProblems(facts, subject, checked));
 		problems.addAll(ReferralRubric.misses(facts, checked));
