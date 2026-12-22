@@ -53,5 +53,20 @@ To score without a server: `ReferralEvalTest#writesThePrompts` (`-Dlumio.eval.pr
 `ReferralEvalTest#scoresAnswersFromAFile` (`-Dlumio.eval.answers`). To score a model in Ollama:
 `-Dlumio.eval=true -Dlumio.eval.ollama-model=<name>`, which calls no hosted provider.
 
-**Not tried yet:** Ollama. Version 0.40.25 doesn't import this model's safetensors, so `out/merged` first has to be
-converted to `referral.gguf` with llama.cpp's `convert_hf_to_gguf.py --outtype q8_0`; `merge.py` writes the `Modelfile`.
+## In Ollama
+
+Ollama 0.40.25 doesn't import this model's safetensors, so convert them first with llama.cpp (its converter also needs
+`pip install sentencepiece`). `merge.py` has already written the `Modelfile`:
+
+```bash
+python convert_hf_to_gguf.py out/merged --outtype q8_0 --outfile out/merged/referral.gguf
+cd out/merged && ollama create referral-email -f Modelfile
+```
+
+The same 64 cases through Ollama (8-bit, temperature 0.2, one attempt each, 2026-12-22): 59 pass every check, 63 pass the
+fact check, and 57 are also free of false "the listing asks for" claims. Three of the five failures gave no way to say no,
+one didn't name the role and one left a placeholder. This run picks words with some chance, so scores will move a little
+between runs. The untrained model wasn't run in Ollama.
+
+On the GTX 1650 the model takes 1.8 GB and about 2.5 seconds an email once warm. The first load took 20 to 118 seconds, and
+the first email after it about 45.
