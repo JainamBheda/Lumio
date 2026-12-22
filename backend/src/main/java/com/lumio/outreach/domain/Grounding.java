@@ -23,6 +23,9 @@ public final class Grounding {
 	private static final Pattern RELATIONSHIP = Pattern.compile("(?i)\\b(as (we )?discussed|we (have )?met|met you|"
 			+ "worked together|you may remember|mutual (friend|connection)|referred me|recommended me|told me about|"
 			+ "our (call|conversation|chat))\\b");
+	/** "We haven't worked together" is the opposite of claiming to know someone. */
+	private static final Pattern NOT_ACQUAINTED = Pattern.compile("(?i)\\b(?:haven['’]t|have not|have never|['’]ve never)"
+			+ " (?:actually |yet )?(?:met|worked together)\\b");
 	/** Ways to claim a person at the employer already knows the candidate, which Lumio can't know. */
 	private static final Pattern ACQUAINTANCE = Pattern.compile("(?i)\\b(fellow (alum\\w*|student|graduate)|as an? alum\\w*|"
 			+ "we (both|share|studied)|(former|old|ex-?) ?(colleague|classmate|teammate)|(reconnect|catch(ing)? up) with you|"
@@ -33,8 +36,11 @@ public final class Grounding {
 	private static final Pattern ACHIEVEMENT = Pattern.compile("(?i)\\b(increased|reduced|improved|cut|grew|boosted|saved|"
 			+ "led|managed|mentored|won|awarded|award|ranked|promoted|certified|certification|published|patent(ed)?|"
 			+ "top \\d+|first place|winner)\\b");
-	/** A capitalised name after at/with/for/from/joined; dots only inside a word (B.Tech, Node.js), never across sentences. */
-	private static final String NAME_WORD = "[A-Z][\\w&'’-]*(?:\\.[\\w&'’-]+)*";
+	/**
+	 * A capitalised name after at/with/for/from/joined; dots only inside a word (B.Tech, Node.js), never across sentences.
+	 * "I" is not part of a name: "At Infosys I built".
+	 */
+	private static final String NAME_WORD = "(?!I\\b)[A-Z][\\w&'’-]*(?:\\.[\\w&'’-]+)*";
 	private static final Pattern ORGANISATION = Pattern.compile("(?:\\b(?i:at|with|for|from|joined)[ \\t]+)(" + NAME_WORD
 			+ "(?:[ \\t]+(?:" + NAME_WORD + "|of|&)){0,4})");
 	private static final Pattern SENTENCES = Pattern.compile("(?<=[.!?:])\\s+|\\n+");
@@ -80,7 +86,9 @@ public final class Grounding {
 		if (words > maxWords + 30) problems.add("It was too long for this style.");
 		if (words < minWords - 30) problems.add("It was too short for this style.");
 		if (CONTACT.matcher(all).find()) problems.add("It included contact details or links.");
-		if (RELATIONSHIP.matcher(claims).find()) problems.add("It claimed a relationship or a referral.");
+		if (RELATIONSHIP.matcher(NOT_ACQUAINTED.matcher(claims).replaceAll(" ")).find()) {
+			problems.add("It claimed a relationship or a referral.");
+		}
 
 		List<String> statements = facts.statements();
 		String corpus = String.join("\n", statements);
@@ -131,7 +139,14 @@ public final class Grounding {
 		Set<String> allowed = new HashSet<>();
 		facts.skills().forEach(skill -> allowed.add(SkillCatalog.canonical(skill).toLowerCase(Locale.ROOT)));
 		SkillCatalog.find(corpus).forEach(skill -> allowed.add(skill.toLowerCase(Locale.ROOT)));
-		List<String> found = SkillCatalog.find(text).stream().map(skill -> skill.toLowerCase(Locale.ROOT)).toList();
+		// A confirmed "Embedded C" is one skill; its last word is not a claim to know C.
+		String named = text;
+		for (String skill : facts.skills()) {
+			if (!skill.strip().contains(" ")) continue;
+			named = Pattern.compile("(?<![\\p{L}\\p{N}])" + Pattern.quote(skill.strip()) + "(?![\\p{L}\\p{N}+#])",
+					Pattern.CASE_INSENSITIVE).matcher(named).replaceAll("this");
+		}
+		List<String> found = SkillCatalog.find(named).stream().map(skill -> skill.toLowerCase(Locale.ROOT)).toList();
 		// "Spring" inside "Spring Boot" is the same mention, not a second skill.
 		boolean unconfirmed = found.stream().anyMatch(skill -> !allowed.contains(skill) && found.stream()
 				.noneMatch(other -> !other.equals(skill) && allowed.contains(other) && other.contains(skill)));
