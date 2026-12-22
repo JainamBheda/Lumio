@@ -71,6 +71,38 @@ class GroundingTest {
 	}
 
 	@Test
+	void sayingYouHaveNotWorkedTogetherIsNotClaimingToKnowSomeone() {
+		assertThat(check("I know we haven't worked together, so I can send my CV first.")).isEmpty();
+		assertThat(check("We have never met, and I'd still like to ask.")).isEmpty();
+		assertThat(check("We worked together last summer.")).contains("It claimed a relationship or a referral.");
+		assertThat(check("We haven't worked together, but we met in Pune.")).contains("It claimed a relationship or a referral.");
+	}
+
+	@Test
+	void theWordIAfterAnEmployerIsNotPartOfItsName() {
+		assertThat(check("At Infosys I reduced API response time by 40% by adding Redis caching.")).isEmpty();
+		assertThat(check("At Globex I reduced API response time by 40% by adding Redis caching."))
+				.contains("It named an organisation that isn't in your details.");
+	}
+
+	@Test
+	void aConfirmedSkillOfTwoWordsIsNotAClaimToAnother() {
+		OutreachFacts f = facts;
+		OutreachFacts embedded = new OutreachFacts(f.candidateName(), f.degree(), f.fieldOfStudy(), f.institution(),
+				f.graduationYear(), f.experienceMonths(), List.of("Embedded C", "Python", "Git"), List.of(), f.wins(), f.employers(),
+				f.roles(), f.projects(), f.jobTitle(), f.company(), f.observation(), null, f.currentYear());
+		String unconfirmed = "It mentioned a skill you haven't confirmed.";
+
+		assertThat(skillProblems(embedded, "I work with Embedded C, Python and Git.")).doesNotContain(unconfirmed);
+		assertThat(skillProblems(embedded, "I work with Embedded C, C, Python and Git.")).contains(unconfirmed);
+		assertThat(skillProblems(embedded, "I work with Embedded C, Python and Kubernetes.")).contains(unconfirmed);
+	}
+
+	private List<String> skillProblems(OutreachFacts about, String sentence) {
+		return grounding.problems(EmailStyle.STRAIGHT_PITCH, about, "Hello", GREETING + sentence + PADDING + SIGN_OFF);
+	}
+
+	@Test
 	void aQuotedListingSentenceIsNotTheCandidatesClaim() {
 		String quote = "Your listing says: \"" + facts.observation() + "\" That is the kind of work I want to do.";
 

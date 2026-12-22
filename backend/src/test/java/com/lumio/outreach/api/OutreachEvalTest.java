@@ -50,16 +50,7 @@ class OutreachEvalTest {
 		try (InputStream in = OutreachEvalTest.class.getResourceAsStream("/outreach-eval/cases.json")) {
 			List<Case> cases = new ArrayList<>();
 			for (JsonNode c : MAPPER.readTree(in)) {
-				JsonNode f = c.path("facts");
-				List<OutreachFacts.Win> wins = new ArrayList<>();
-				f.path("wins").forEach(w -> wins.add(new OutreachFacts.Win(w.path("text").asString(), text(w.path("place")),
-						w.path("workplace").asBoolean(false), List.of())));
-				OutreachFacts facts = new OutreachFacts(text(f.path("candidateName")), text(f.path("degree")),
-						text(f.path("fieldOfStudy")), text(f.path("institution")), integer(f.path("graduationYear")),
-						integer(f.path("experienceMonths")), strings(f.path("skills")), strings(f.path("matchedSkills")), wins,
-						strings(f.path("employers")), strings(f.path("roles")), strings(f.path("projects")),
-						f.path("jobTitle").asString(), f.path("company").asString(), text(f.path("observation")),
-						text(f.path("recipientName")), 2026);
+				OutreachFacts facts = facts(c.path("facts"));
 				cases.add(new Case(c.path("id").asString(), EmailStyle.valueOf(c.path("style").asString()),
 						c.path("sparse").asBoolean(false), facts, strings(c.path("mustMention"))));
 			}
@@ -92,12 +83,7 @@ class OutreachEvalTest {
 	void liveModelsWriteEveryCase() throws IOException {
 		BigDecimal inputCost = new BigDecimal(System.getProperty("lumio.eval.input-cost", "0"));
 		BigDecimal outputCost = new BigDecimal(System.getProperty("lumio.eval.output-cost", "0"));
-		List<TextProvider> providers = Stream.of(
-				new GroqTextProvider(MAPPER, "https://api.groq.com/openai/v1/chat/completions", env("LUMIO_GROQ_API_KEY"),
-						System.getProperty("lumio.eval.groq-model", "openai/gpt-oss-120b"), true, true),
-				new GeminiTextProvider(MAPPER, "https://generativelanguage.googleapis.com/v1beta/models/",
-						env("LUMIO_GEMINI_API_KEY"), System.getProperty("lumio.eval.gemini-model", "gemini-3.8-flash"), true,
-						true)).map(TextProvider.class::cast).filter(TextProvider::ready).toList();
+		List<TextProvider> providers = providers();
 		Grounding grounding = new Grounding();
 		for (TextProvider provider : providers) {
 			int passed = 0;
@@ -129,6 +115,28 @@ class OutreachEvalTest {
 		}
 	}
 
+	/** Reads the facts of one case; the referral cases ({@link ReferralEvalTest}) are written the same way. */
+	static OutreachFacts facts(JsonNode f) {
+		List<OutreachFacts.Win> wins = new ArrayList<>();
+		f.path("wins").forEach(w -> wins.add(new OutreachFacts.Win(w.path("text").asString(), text(w.path("place")),
+				w.path("workplace").asBoolean(false), List.of())));
+		return new OutreachFacts(text(f.path("candidateName")), text(f.path("degree")), text(f.path("fieldOfStudy")),
+				text(f.path("institution")), integer(f.path("graduationYear")), integer(f.path("experienceMonths")),
+				strings(f.path("skills")), strings(f.path("matchedSkills")), wins, strings(f.path("employers")),
+				strings(f.path("roles")), strings(f.path("projects")), f.path("jobTitle").asString(),
+				f.path("company").asString(), text(f.path("observation")), text(f.path("recipientName")), 2026);
+	}
+
+	/** The providers with a key in the environment; none unless someone set one up for a live run. */
+	static List<TextProvider> providers() {
+		return Stream.of(
+				new GroqTextProvider(MAPPER, "https://api.groq.com/openai/v1/chat/completions", env("LUMIO_GROQ_API_KEY"),
+						System.getProperty("lumio.eval.groq-model", "openai/gpt-oss-120b"), true, true),
+				new GeminiTextProvider(MAPPER, "https://generativelanguage.googleapis.com/v1beta/models/",
+						env("LUMIO_GEMINI_API_KEY"), System.getProperty("lumio.eval.gemini-model", "gemini-3.8-flash"), true,
+						true)).map(TextProvider.class::cast).filter(TextProvider::ready).toList();
+	}
+
 	private static String text(JsonNode node) {
 		return node.isMissingNode() || node.isNull() ? null : node.asString();
 	}
@@ -137,7 +145,7 @@ class OutreachEvalTest {
 		return node.isMissingNode() || node.isNull() ? null : node.asInt();
 	}
 
-	private static List<String> strings(JsonNode node) {
+	static List<String> strings(JsonNode node) {
 		List<String> values = new ArrayList<>();
 		node.forEach(value -> values.add(value.asString()));
 		return values;
