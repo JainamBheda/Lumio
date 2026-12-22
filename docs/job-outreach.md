@@ -690,6 +690,9 @@ to pick the cheapest model that passes:
 ./mvnw test -Dtest=OutreachEvalTest -Dlumio.eval=true -Dlumio.eval.input-cost=0.15 -Dlumio.eval.output-cost=0.60
 ```
 
+Referral requests have their own set of 64 cases in 28 fields (`ReferralEvalTest`); see
+[referral-emails.md](referral-emails.md).
+
 ## Scale-up (phase 6)
 
 Chosen by the founder on 2026-12-08: more applicant tracking systems and board search, the operations panel and

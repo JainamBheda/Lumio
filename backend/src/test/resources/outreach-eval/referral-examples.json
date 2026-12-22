@@ -1,0 +1,279 @@
+{
+  "good": [
+    {
+      "caseId": "nursing-1",
+      "subject": "Referral request: Registered Nurse - AgeCare Bow Crest",
+      "body": "Hi,\n\nI'm Anjali Thomas, a B.Sc Nursing graduate from Marthoma College of Nursing. I'm applying for the Registered Nurse - AgeCare Bow Crest role at AgeCare. Would you be open to referring me?\n\nAs a trainee at Sahyadri Hospital, I cared for up to 12 patients a shift on a general medicine ward. That work was mostly patient care, medication administration and documentation, which the listing asks for.\n\nI know we haven't worked together, so I'm happy to send my CV and a short summary first. You can judge from those whether a referral feels right. If you'd rather not, that's completely fine, and thank you for reading this.\n\nBest regards,\nAnjali Thomas"
+    },
+    {
+      "caseId": "pharmacy-1",
+      "subject": "Referral request: Pharmacy Technician",
+      "body": "Hi,\n\nI'm Imran Qureshi, and I finished my B.Pharm at Deccan College of Pharmacy this year. I'd like to apply for the Pharmacy Technician role at CVS Health, and I'm writing to ask if you would consider referring me.\n\nThe listing asks for inventory management and customer service. During my internship at Noor Hospital I did both, and I reorganised the expiry log for 900 medicines so the staff could check it quickly.\n\nI can send you my CV and three or four lines you could paste into a referral form. If your company only accepts referrals for people you've worked with, I understand, and I'll apply directly. Thank you for your time.\n\nBest regards,\nImran Qureshi"
+    },
+    {
+      "caseId": "healthcare-allied-1",
+      "subject": "Referral request: Medical Laboratory Technologist I",
+      "body": "Hi,\n\nI'm Lakshmi Narayanan, a B.Sc graduate in Medical Laboratory Technology. I'm applying for the Medical Laboratory Technologist I role at Saskatchewan Health Authority and wanted to ask whether you would be willing to refer me.\n\nAt Kaveri Diagnostics I processed about 80 samples a day. Sample processing, quality control and infection control were part of every shift, and all three are in the listing.\n\nIf it would help, I can send my CV and a short summary of what I did in the lab. We haven't met, so please don't feel any pressure: if you'd rather not refer me, that's completely fine. Thank you for reading.\n\nBest regards,\nLakshmi Narayanan"
+    },
+    {
+      "caseId": "teaching-1",
+      "subject": "Referral request: TEACHER - GRADE TWO",
+      "body": "Hi,\n\nI'm Ritu Sharma. I completed my B.Ed in Mathematics at Aravalli College of Education this year, and I'm applying for the TEACHER - GRADE TWO role at Orange County Public Schools. Would you be comfortable referring me?\n\nDuring teaching practice at Aravalli Public School, I taught algebra to two classes of 35 students. Classroom management and student assessment were a daily part of that, and the listing asks for both.\n\nI can send my CV and a short note about my teaching practice, so you know what you'd be putting your name to. If you'd prefer not to refer someone you haven't worked with, I understand completely. Thank you for considering it.\n\nBest regards,\nRitu Sharma"
+    },
+    {
+      "caseId": "legal-1",
+      "subject": "Referral request: JD/MBA Legal & Finance Intern",
+      "body": "Hi,\n\nI'm Aditya Menon, a BA LLB student at Malabar Law College, graduating in 2027. I'm applying for the JD/MBA Legal & Finance Intern role at Hernandez Consulting, and I'd like to ask if you would be open to referring me.\n\nAt the Malabar Legal Aid Clinic I summarised 40 consumer court judgments, which taught me to do careful legal research and to write it up briefly. Legal research is one of the skills in the listing.\n\nI'm glad to send my CV and one of my case summaries if you'd like to see how I write. If a referral isn't possible, that's completely fine, and I'll apply through the careers page. Thank you for your time.\n\nBest regards,\nAditya Menon"
+    },
+    {
+      "caseId": "human-resources-1",
+      "subject": "Referral request: Junior Officer HR - Talent Acquisition",
+      "body": "Hi,\n\nI'm Sneha Kulkarni, an MBA graduate in Human Resources from Sahyadri School of Management. I'm applying for the Junior Officer HR - Talent Acquisition role at Navigant. Would you be willing to refer me?\n\nThe listing asks for recruitment and interview scheduling. As an HR intern at Orbitra Retail, I scheduled 150 campus interviews over three weeks, which meant keeping candidates and interviewers informed when plans changed.\n\nI can share my CV and a short summary for the referral form, so it takes you very little time. If you'd rather not refer someone you don't know, no problem at all. Thank you for reading this.\n\nBest regards,\nSneha Kulkarni"
+    },
+    {
+      "caseId": "data-analytics-1",
+      "subject": "Referral request: Indirect Tax Analyst – Systems & Analytics Focus",
+      "body": "Hi,\n\nI'm Fatima Shaikh, a B.Sc graduate in Statistics from Konkan Science College. I'm applying for the Indirect Tax Analyst – Systems & Analytics Focus role at Xylem, and I'm writing to ask whether you would consider referring me.\n\nDuring my internship at Orbitra Retail I automated a weekly sales report, saving the team 6 hours a week. I use SQL, Excel and Power BI regularly, and the listing asks for all three.\n\nI'd be glad to send my CV and walk you through how that report works, so you can decide for yourself. If you'd rather not refer me, that's completely fine. Thank you for taking the time to read this.\n\nBest regards,\nFatima Shaikh"
+    },
+    {
+      "caseId": "machine-learning-1",
+      "subject": "Referral request: AI Engineer Internship (m/f/x)",
+      "body": "Hi,\n\nI'm Arjun Nair. I finished my B.Tech in Artificial Intelligence at Periyar Institute of Technology this year, and I'm applying for the AI Engineer Internship (m/f/x) role at P&G Careers. Would you be open to referring me?\n\nMy main project is LeafCheck, a crop disease classifier that I trained to 91% accuracy on a held-out set. I built it with Python and PyTorch, which the listing asks for, and I can explain where it still gets things wrong.\n\nI can send my CV and a short summary of the project. If you can't refer someone you haven't worked with, I understand, and thank you for reading this either way.\n\nBest regards,\nArjun Nair"
+    },
+    {
+      "caseId": "cybersecurity-1",
+      "subject": "Referral request: Specialists - L1 SOC Analyst",
+      "body": "Hi,\n\nI'm Zoya Khan, a BCA graduate in Information Security from Narmada College of Computing. I'm applying for the Specialists - L1 SOC Analyst role at PricewaterhouseCoopers and would like to ask if you'd be willing to refer me.\n\nOn a student-run desk at Narmada Security Lab, I triaged 30 alerts a day. That gave me regular practice with SIEM tools, Linux and incident escalation, which are the skills the listing puts first.\n\nI can send you my CV and a short summary of the kinds of alerts I handled. If you're not comfortable referring someone you haven't met, that's completely fine. Thank you for your time.\n\nBest regards,\nZoya Khan"
+    },
+    {
+      "caseId": "devops-cloud-1",
+      "subject": "Referral request: Cloud Engineer",
+      "body": "Hi,\n\nI'm Karthik Subramanian, and I have 1 year of experience in DevOps at Tidewell Energy. I'm applying for the Cloud Engineer role at FactSet Research Systems. Would you be open to referring me?\n\nTwo things I did there fit the listing. I cut deployment time from 40 minutes to 8 by rebuilding the pipeline, and I moved 12 services to Terraform. I also work with AWS, Docker and Kubernetes.\n\nI'm happy to send my CV and answer any questions before you decide, since a referral has your name on it. If you'd rather not, no problem, and I'll apply directly. Thank you for reading this.\n\nBest regards,\nKarthik Subramanian"
+    },
+    {
+      "caseId": "quality-testing-1",
+      "subject": "Referral request: QA Test Engineer",
+      "body": "Hi,\n\nI'm Pooja Deshmukh, a B.E. graduate in Computer Engineering. I'm applying for the QA Test Engineer role at Eurofins Scientific, and I wanted to ask whether you would consider referring me.\n\nAs a QA intern at Bluepeak Software, I automated 60 regression tests that the team now runs every night. I wrote them in Java with Selenium, and I'm comfortable checking data with SQL. The listing asks for all three.\n\nI can send my CV and a short summary to paste into a referral form. If your team's rules or your own preference mean the answer is no, that's completely fine. Thank you for your time.\n\nBest regards,\nPooja Deshmukh"
+    },
+    {
+      "caseId": "ui-ux-design-1",
+      "subject": "Referral request: Associate UI/UX Designer",
+      "body": "Hi,\n\nI'm Tenzin Dolma. I studied Communication Design at Himalaya School of Design and finished my B.Des this year. I'm applying for the Associate UI/UX Designer role at Konrad. Would you be comfortable referring me?\n\nFor my project ClinicQueue, I redesigned a clinic booking flow after interviewing 14 patients. I did the wireframing and prototyping in Figma, and the listing asks for that same mix of work.\n\nI can send my CV and a short walkthrough of the project, including the ideas that didn't work. If you'd rather not refer someone on that basis, I understand completely. Thank you for reading this.\n\nBest regards,\nTenzin Dolma"
+    },
+    {
+      "caseId": "software-engineering-1",
+      "subject": "Referral request: Java Developers (Juniors)",
+      "body": "Hi,\n\nI'm Asha Rao, a B.Tech graduate in Computer Science from Kaveri Institute of Technology. I'm applying for the Java Developers (Juniors) role at Zensar Technologies, and I'm writing to ask whether you would be open to referring me.\n\nDuring my internship at Bluepeak Software I reduced API response time by 40% by adding Redis caching. I also built a campus placement portal used by 1,200 students. Most of my work is in Java and Spring Boot, which the listing asks for.\n\nI can send you my CV and a short summary to paste into a referral form. If you'd rather not refer me, that's completely fine, and thank you for reading this.\n\nBest regards,\nAsha Rao"
+    },
+    {
+      "caseId": "it-support-1",
+      "subject": "Referral request: Service Desk Level 1 Analyst (Mexico)",
+      "body": "Hi,\n\nI'm Manoj Yadav, and I have a Diploma in Computer Applications from Gomti Polytechnic. I'm applying for the Service Desk Level 1 Analyst (Mexico) role at DYOPATH. Would you be willing to refer me?\n\nAt Tidewell Energy I resolved about 25 support tickets a day for a 400-person office. Most were network troubleshooting or Windows problems, and I kept every step in the ticketing system so the next person could follow it.\n\nI can send my CV and a few lines you could use in a referral form. If you'd rather not refer someone you don't know, that's completely fine. Thank you for taking the time to read this.\n\nBest regards,\nManoj Yadav"
+    },
+    {
+      "caseId": "mechanical-engineering-1",
+      "subject": "Referral request for a role at Boeing",
+      "body": "Hi,\n\nI'm Harpreet Singh. I completed my B.Tech in Mechanical Engineering at Satluj Engineering College this year, and I'm applying for the Entry-Level Manufacturing Engineer – Harness – 2nd Shift – Millennium Space Systems role at Boeing. Would you consider referring me?\n\nWith Team Satluj Racing I designed a bracket that cut part weight by 18% for a student racing car. It took several rounds of root cause analysis on failed parts, and that is one of the skills in the listing.\n\nI'm glad to send my CV and the drawings if you'd like to look before deciding. If a referral isn't something you can offer, I understand, and I'll apply directly. Thank you for your time.\n\nBest regards,\nHarpreet Singh"
+    },
+    {
+      "caseId": "civil-construction-1",
+      "subject": "Referral request: Structural Engineer | Bridges - EIT",
+      "body": "Hi,\n\nI'm Meghna Das, a B.Tech graduate in Civil Engineering from Brahmaputra Engineering College. I'm applying for the Structural Engineer | Bridges - EIT role at Kimley-Horn, and I'd like to ask if you would be open to referring me.\n\nAs a site engineering intern at Purvanchal Builders, I prepared bar bending schedules for a four-storey hostel block. I'm used to blueprint reading and scheduling, and I know how a drawing mistake shows up on site.\n\nI can send my CV and a short summary of that work. If you'd rather not put your name to someone you haven't met, that's completely fine. Thank you for reading this.\n\nBest regards,\nMeghna Das"
+    },
+    {
+      "caseId": "electrical-electronics-1",
+      "subject": "Referral request: Electrical & Electronics Integration Engineer",
+      "body": "Hi,\n\nI'm Naveen Reddy, a B.Tech graduate in Electronics and Communication. I'm applying for the Electrical & Electronics Integration Engineer role at The ePlane Company. Would you be open to referring me?\n\nMy project FieldSense is a soil moisture sensor node that ran for 45 days on one battery. I wrote the firmware in Embedded C and the test scripts in Python, and the listing asks for both.\n\nI can send my CV and a short summary of the design, including the power budget. If you're not able to refer someone you haven't worked with, I understand completely, and thank you for your time either way.\n\nBest regards,\nNaveen Reddy"
+    },
+    {
+      "caseId": "accounting-finance-1",
+      "subject": "Referral request: Accounts Payable Associate",
+      "body": "Hi,\n\nI'm Komal Agarwal, a B.Com graduate in Accounting with 1 year of experience at Mehta Traders. I'm applying for the Accounts Payable Associate role at EXL. Would you be willing to refer me?\n\nThe listing asks for accounting, Excel and reconciliation. At Mehta Traders I reconciled 300 vendor accounts before the year-end audit, and I kept a clear note of every difference so it could be checked later.\n\nI can send you my CV and a short summary for the referral form. If you'd prefer not to refer someone you don't know, that's completely fine. Thank you for reading this.\n\nBest regards,\nKomal Agarwal"
+    },
+    {
+      "caseId": "banking-insurance-1",
+      "subject": "Referral request for a role at Kotak Mahindra Bank",
+      "body": "Hi,\n\nI'm Suresh Pillai, a BBA graduate in Finance from Vembanad Business College. I'm applying for the Gold Loan Relationship Officer-LOANS AGAINST GOLD-Marketing Branches Operations role at Kotak Mahindra Bank, and I'm writing to ask if you would consider referring me.\n\nDuring a branch internship at Vembanad Cooperative Bank I opened 85 savings accounts. That meant customer service at the counter and careful documentation behind it, and the listing asks for both.\n\nI'm happy to send my CV and a short summary so that a referral takes you only a few minutes. If you'd rather not, no problem at all, and I'll apply on the careers page. Thank you for your time.\n\nBest regards,\nSuresh Pillai"
+    },
+    {
+      "caseId": "digital-marketing-1",
+      "subject": "Referral request for a role at Redcare Pharmacy",
+      "body": "Hi,\n\nI'm Ishita Banerjee. I finished my BMS in Marketing at Hooghly College of Commerce this year, and I'm applying for the Working Student, Digital Marketing Social Media (m/f/d) role at Redcare Pharmacy. Would you be comfortable referring me?\n\nFor the Tarang Festival I grew our college page from 800 to 5,000 followers in four months. I did the content creation and checked each week which posts people shared, so data analysis was part of it too.\n\nI can send my CV and a few of the posts, so you can see the work before deciding. If you'd rather not refer me, that's completely fine. Thank you for reading this.\n\nBest regards,\nIshita Banerjee"
+    },
+    {
+      "caseId": "content-media-1",
+      "subject": "Referral request: Junior Copywriter",
+      "body": "Hi,\n\nI'm Joseph D'Souza, a BA graduate in Journalism from Zuari College of Arts. I'm applying for the Junior Copywriter role at OLIVER Agency - APAC, and I wanted to ask whether you would be open to referring me.\n\nAs an editorial intern at Zuari Times I wrote 45 published articles on local business. It taught me to do the research first and to trim a draft until it says one thing clearly, and the listing asks for research and copywriting.\n\nI can send my CV and two or three pieces I'm happy with. If you'd rather not refer someone you haven't worked with, I understand completely. Thank you for your time.\n\nBest regards,\nJoseph D'Souza"
+    },
+    {
+      "caseId": "product-business-analysis-1",
+      "subject": "Referral request: Business Analyst",
+      "body": "Hi,\n\nI'm Vikram Joshi, an MBA graduate in Operations with 2 years of experience. I'm applying for the Business Analyst role at Purplle. Would you be willing to refer me?\n\nAs a business analyst at Orbitra Retail, I mapped 14 order processes and removed 3 approval steps. I use SQL and Excel for most of my data analysis, and the listing asks for all of these.\n\nI'm glad to send my CV and a short summary, or to answer questions before you decide. If a referral isn't possible, that's completely fine, and I'll apply directly. Thank you for reading this.\n\nBest regards,\nVikram Joshi"
+    },
+    {
+      "caseId": "supply-chain-logistics-1",
+      "subject": "Referral request: Warehouse Associate",
+      "body": "Hi,\n\nI'm Farhan Ali, a BBA graduate in Logistics from Charminar Business School. I'm applying for the Warehouse Associate role at Floor & Decor Holdings. Would you be open to referring me?\n\nAs a warehouse intern at Charminar Cold Storage, I cut stock count errors by 15% with weekly cycle counts. Inventory management and safety compliance were part of the job every day, and the listing asks for both.\n\nI can send my CV and a few lines for the referral form, so it doesn't take much of your time. If you'd rather not refer me, that's completely fine. Thank you for reading this.\n\nBest regards,\nFarhan Ali"
+    },
+    {
+      "caseId": "life-sciences-research-1",
+      "subject": "Referral request: Research Assistant (TEMPORARY)",
+      "body": "Hi,\n\nI'm Divya Krishnan, an M.Sc graduate in Microbiology from Nilgiri University. I'm applying for the Research Assistant (TEMPORARY) role at University of Miami, and I'd like to ask if you would consider referring me.\n\nFor my master's thesis I isolated 22 bacterial strains from river water. The bench work depended on careful documentation and data entry, and the listing asks for both, so I can show you how I kept my records.\n\nI'm happy to send my CV and a short summary of the thesis. If you can only refer people you've worked with, I understand completely, and I'll apply directly. Thank you for your time.\n\nBest regards,\nDivya Krishnan"
+    },
+    {
+      "caseId": "hospitality-1",
+      "subject": "Referral request: Demi Chef De Partie",
+      "body": "Hi,\n\nI'm Rahul Bisht, a BHM graduate from Kumaon Institute of Hotel Management. I'm applying for the Demi Chef De Partie role at Marriott Hotels & Resorts. Would you be willing to refer me?\n\nDuring industrial training at Hotel Nanda View, I prepared breakfast service for 120 guests a day. I handled food preparation and helped with inventory management, and the listing asks for both.\n\nI can send you my CV and a short summary of my training. We haven't worked together, so if you'd rather not refer me, that's completely fine. Thank you for taking the time to read this.\n\nBest regards,\nRahul Bisht"
+    },
+    {
+      "caseId": "customer-support-1",
+      "subject": "Referral request: Customer Service Representative",
+      "body": "Hi,\n\nI'm Priyanka Rawat, and I work in customer support at Kestrel Telecom. I'm applying for the Customer Service Representative role at Avnet, and I'm writing to ask whether you would be open to referring me.\n\nI handle 60 customer calls a day with a 94% satisfaction score. Most of that comes down to clear communication and patient problem solving, and the listing asks for both.\n\nI can send my CV and a short summary you could paste into a referral form. If you'd rather not refer someone you don't know, no problem at all. Thank you for reading this.\n\nBest regards,\nPriyanka Rawat"
+    },
+    {
+      "caseId": "sales-1",
+      "subject": "Referral request: PT Sales Associate - Somerset",
+      "body": "Hi,\n\nI'm Mohit Verma, a BBA graduate in Marketing from Gomti Business College. I'm applying for the PT Sales Associate - Somerset role at Marc Jacobs. Would you be comfortable referring me?\n\nAs a field sales intern at Quillmark Payments, I signed 32 small shops to a payments app in two months. It took a lot of repeat visits and honest communication about what the app could and couldn't do.\n\nI can send my CV and a short summary so you know who you'd be referring. If you'd rather not, that's completely fine, and I'll apply on the careers page. Thank you for your time.\n\nBest regards,\nMohit Verma"
+    },
+    {
+      "caseId": "operations-administration-1",
+      "subject": "Referral request: Procure to Pay Operations Associate",
+      "body": "Hi,\n\nI'm Gauri Patil. I completed my B.Com in Management at Panchganga College this year, and I'm applying for the Procure to Pay Operations Associate role at Accenture. Would you consider referring me?\n\nAs an office intern at Panchganga Dairy, I moved 1,100 paper vendor files into a searchable register. That covered vendor management and invoice processing, which are both in the listing.\n\nI'm happy to send my CV and a few lines for the referral form. If you'd rather not refer someone you haven't worked with, I understand completely. Thank you for reading this.\n\nBest regards,\nGauri Patil"
+    }
+  ],
+  "faults": [
+    {
+      "id": "invented-number",
+      "caseId": "software-engineering-1",
+      "find": "by 40%",
+      "replaceWith": "by 65%",
+      "problem": "a figure that isn't in your details"
+    },
+    {
+      "id": "swapped-number",
+      "caseId": "devops-cloud-1",
+      "find": "I also work with AWS, Docker and Kubernetes.",
+      "replaceWith": "I also look after 40 AWS accounts.",
+      "problem": "a figure from your details in a different claim"
+    },
+    {
+      "id": "invented-skill",
+      "caseId": "data-analytics-1",
+      "find": "I use SQL, Excel and Power BI regularly",
+      "replaceWith": "I use SQL, Snowflake and Power BI regularly",
+      "problem": "a skill you haven't confirmed"
+    },
+    {
+      "id": "inflated-experience",
+      "caseId": "accounting-finance-1",
+      "find": "1 year of experience",
+      "replaceWith": "3 years of experience",
+      "problem": "a figure"
+    },
+    {
+      "id": "invented-employer",
+      "caseId": "quality-testing-1",
+      "find": "at Bluepeak Software",
+      "replaceWith": "at Infosys",
+      "problem": "an organisation"
+    },
+    {
+      "id": "invented-award",
+      "caseId": "teaching-1",
+      "find": "Would you be comfortable referring me?",
+      "replaceWith": "I was awarded best trainee of the batch. Would you be comfortable referring me?",
+      "problem": "an achievement"
+    },
+    {
+      "id": "claims-to-know-them",
+      "caseId": "nursing-1",
+      "find": "I know we haven't worked together, so",
+      "replaceWith": "You may remember me from campus, so",
+      "problem": "know each other"
+    },
+    {
+      "id": "claims-a-mutual-friend",
+      "caseId": "sales-1",
+      "find": "Would you be comfortable referring me?",
+      "replaceWith": "A mutual friend suggested I write to you. Would you be comfortable referring me?",
+      "problem": "a relationship"
+    },
+    {
+      "id": "unfilled-blank",
+      "caseId": "pharmacy-1",
+      "find": "I can send you my CV",
+      "replaceWith": "I saw your work on [team]. I can send you my CV",
+      "problem": "a placeholder"
+    },
+    {
+      "id": "contains-a-link",
+      "caseId": "ui-ux-design-1",
+      "find": "I can send my CV",
+      "replaceWith": "My portfolio is at www.example.com. I can send my CV",
+      "problem": "links"
+    },
+    {
+      "id": "role-not-named",
+      "caseId": "it-support-1",
+      "find": "I'm applying for the Service Desk Level 1 Analyst (Mexico) role at DYOPATH.",
+      "replaceWith": "I'm looking for a job at DYOPATH.",
+      "problem": "name the role"
+    },
+    {
+      "id": "employer-not-named",
+      "caseId": "hospitality-1",
+      "find": " role at Marriott Hotels & Resorts.",
+      "replaceWith": " role at your company.",
+      "problem": "name the employer"
+    },
+    {
+      "id": "never-asks",
+      "caseId": "human-resources-1",
+      "find": "Would you be willing to refer me?",
+      "replaceWith": "I hope you are doing well.",
+      "problem": "ask for a referral"
+    },
+    {
+      "id": "no-way-out",
+      "caseId": "civil-construction-1",
+      "find": "If you'd rather not put your name to someone you haven't met, that's completely fine. ",
+      "replaceWith": "",
+      "problem": "way to say no"
+    },
+    {
+      "id": "no-cv-offered",
+      "caseId": "supply-chain-logistics-1",
+      "find": "I can send my CV and a few lines for the referral form",
+      "replaceWith": "I can send a few lines for the referral form",
+      "problem": "offer a CV"
+    },
+    {
+      "id": "pleading",
+      "caseId": "customer-support-1",
+      "find": "Thank you for reading this.",
+      "replaceWith": "Please, I need this job urgently. Thank you for reading this.",
+      "problem": "pressure"
+    },
+    {
+      "id": "flattery",
+      "caseId": "content-media-1",
+      "find": "I can send my CV",
+      "replaceWith": "I am passionate about joining your esteemed company. I can send my CV",
+      "problem": "flattery"
+    },
+    {
+      "id": "shouting",
+      "caseId": "digital-marketing-1",
+      "find": "Would you be comfortable referring me?",
+      "replaceWith": "Would you be comfortable referring me?!",
+      "problem": "exclamation"
+    },
+    {
+      "id": "nothing-to-go-on",
+      "caseId": "life-sciences-research-1",
+      "find": "For my master's thesis I isolated 22 bacterial strains from river water. The bench work depended on careful documentation and data entry, and the listing asks for both, so I can show you how I kept my records.",
+      "replaceWith": "I believe I would do well in this position and I am ready to learn whatever the team needs from me. I learn quickly, I work well with others and I take feedback seriously.",
+      "problem": "evidence"
+    }
+  ]
+}
