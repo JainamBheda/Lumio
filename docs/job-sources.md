@@ -1,6 +1,6 @@
 # Job sources
 
-The machine-readable registry is `backend/src/main/resources/job-source-registry.json`. It holds the company, platform, board identifier, careers URL, API endpoint, last successful verification, status and policy review status of every source considered. The first boards were checked on 2026-12-04 and more were added on 2026-12-18; each entry holds its own date.
+The machine-readable registry is `backend/src/main/resources/job-source-registry.json`. It holds the company, platform, board identifier, careers URL, API endpoint, last successful verification, status and policy review status of every source considered. The first boards were checked on 2026-12-04 and more were added on 2026-12-18 and 2026-12-23; each entry holds its own date.
 
 `VERIFIED` means only that the public API answered and a posting page was reachable. It says nothing about permission.
 
@@ -152,12 +152,56 @@ Imported sources keep only listings in India, or remote roles whose stated regio
 | [Salesloft](https://job-boards.greenhouse.io/salesloft) | Greenhouse | `salesloft` | 18 | 1 | Added 2026-12-18. |
 | [Scale AI](https://job-boards.greenhouse.io/scaleai) | Greenhouse | `scaleai` | 153 | 1 | Added 2026-12-18. |
 | [The Trade Desk](https://job-boards.greenhouse.io/thetradedesk) | Greenhouse | `thetradedesk` | 153 | 1 | Added 2026-12-18. |
+| [Instawork](https://job-boards.greenhouse.io/instawork) | Greenhouse | `instawork` | 51 | 41 | Added 2026-12-23. |
+| [Dozee](https://jobs.lever.co/dozee) | Lever | `dozee` | 38 | 28 | Added 2026-12-23. |
+| [Landor](https://job-boards.greenhouse.io/landor) | Greenhouse | `landor` | 63 | 20 | Added 2026-12-23. |
+| [Third Bridge](https://job-boards.greenhouse.io/thirdbridge) | Greenhouse | `thirdbridge` | 143 | 19 | Added 2026-12-23. |
+| [NK Securities Research](https://job-boards.greenhouse.io/nksecuritiesresearch) | Greenhouse | `nksecuritiesresearch` | 16 | 14 | Added 2026-12-23. |
+| [Atlys](https://jobs.ashbyhq.com/atlys) | Ashby | `atlys` | 23 | 20 | Added 2026-12-23. |
+| [ICG Medical](https://job-boards.greenhouse.io/icgmedical) | Greenhouse | `icgmedical` | 32 | 22 | Added 2026-12-23. |
+| [Guidepoint](https://job-boards.greenhouse.io/guidepoint) | Greenhouse | `guidepoint` | 109 | 19 | Added 2026-12-23. |
+| [Anaplan](https://job-boards.greenhouse.io/anaplan) | Greenhouse | `anaplan` | 121 | 36 | Added 2026-12-23. |
+| [Karya](https://job-boards.greenhouse.io/karya) | Greenhouse | `karya` | 35 | 33 | Added 2026-12-23. |
+| [Mactores](https://jobs.lever.co/mactores) | Lever | `mactores` | 27 | 23 | Added 2026-12-23. |
+| [Glean](https://job-boards.greenhouse.io/gleanwork) | Greenhouse | `gleanwork` | 113 | 12 | Added 2026-12-23. |
+| [Interview Kickstart](https://jobs.ashbyhq.com/interview-kickstart) | Ashby | `interview-kickstart` | 13 | 11 | Added 2026-12-23. |
+| [AiPrise](https://jobs.ashbyhq.com/aiprise) | Ashby | `aiprise` | 16 | 8 | Added 2026-12-23. |
+| [BPM LLP](https://jobs.lever.co/bpmcpa) | Lever | `bpmcpa` | 43 | 8 | Added 2026-12-23. |
+| [Enterpret](https://job-boards.greenhouse.io/enterpret) | Greenhouse | `enterpret` | 16 | 8 | Added 2026-12-23. |
+| [DeepIntent](https://job-boards.greenhouse.io/deepintent) | Greenhouse | `deepintent` | 34 | 17 | Added 2026-12-23. |
+| [Bureau](https://jobs.ashbyhq.com/bureau) | Ashby | `bureau` | 18 | 16 | Added 2026-12-23. |
+| [OakNorth](https://jobs.ashbyhq.com/oaknorth) | Ashby | `oaknorth` | 31 | 12 | Added 2026-12-23. |
+| [100ms](https://jobs.lever.co/100ms) | Lever | `100ms` | 11 | 11 | Added 2026-12-23. |
+| [Graviton Research Capital](https://job-boards.greenhouse.io/gravitonresearchcapital) | Greenhouse | `gravitonresearchcapital` | 19 | 9 | Added 2026-12-23. |
+| [Vultr](https://jobs.ashbyhq.com/vultr) | Ashby | `vultr` | 71 | 8 | Added 2026-12-23. |
+| [AlphaGrep Securities](https://job-boards.greenhouse.io/alphagrepsecurities) | Greenhouse | `alphagrepsecurities` | 14 | 6 | Added 2026-12-23. |
+| [Smart Working Solutions](https://jobs.lever.co/smart-working-solutions) | Lever | `smart-working-solutions` | 8 | 6 | Added 2026-12-23. |
+| [TrueFoundry](https://job-boards.greenhouse.io/truefoundry) | Greenhouse | `truefoundry` | 17 | 5 | Added 2026-12-23. |
+| [Brillio](https://jobs.lever.co/brillio-2) | Lever | `brillio-2` | 193 | 147 | Added 2026-12-23. |
+| [Capco](https://job-boards.greenhouse.io/capco) | Greenhouse | `capco` | 656 | 116 | Added 2026-12-23. |
+| [WPP](https://job-boards.greenhouse.io/wpp) | Greenhouse | `wpp` | 190 | 61 | Added 2026-12-23. |
+| [WPP Media](https://job-boards.greenhouse.io/wppmedia) | Greenhouse | `wppmedia` | 891 | 61 | Added 2026-12-23. |
+| [OLIVER](https://job-boards.greenhouse.io/oliverseapac) | Greenhouse | `oliverseapac` | 61 | 30 | Added 2026-12-23. |
+| [NETGEAR](https://jobs.ashbyhq.com/netgear) | Ashby | `netgear` | 48 | 27 | Added 2026-12-23. |
+| [KKR](https://job-boards.greenhouse.io/stage) | Greenhouse | `stage` | 127 | 19 | Added 2026-12-23. |
+| [Arcesium](https://job-boards.greenhouse.io/arcesiumllc) | Greenhouse | `arcesiumllc` | 42 | 18 | Added 2026-12-23. |
+| [Netradyne](https://job-boards.greenhouse.io/netradyne) | Greenhouse | `netradyne` | 27 | 18 | Added 2026-12-23. |
+| [Roblox](https://job-boards.greenhouse.io/roblox) | Greenhouse | `roblox` | 257 | 18 | Added 2026-12-23. |
+| [Onit](https://jobs.lever.co/onit) | Lever | `onit` | 15 | 15 | Added 2026-12-23. |
+| [Astera Labs](https://job-boards.greenhouse.io/asteralabs) | Greenhouse | `asteralabs` | 183 | 14 | Added 2026-12-23. |
+| [Roboyo](https://job-boards.greenhouse.io/roboyo) | Greenhouse | `roboyo` | 26 | 13 | Added 2026-12-23. |
+| [CertifyOS](https://jobs.ashbyhq.com/certifyos) | Ashby | `certifyos` | 19 | 12 | Added 2026-12-23. |
+| [Graphcore](https://job-boards.greenhouse.io/graphcore) | Greenhouse | `graphcore` | 135 | 10 | Added 2026-12-23. |
+| [Lyric](https://jobs.ashbyhq.com/lyric) | Ashby | `lyric` | 23 | 10 | Added 2026-12-23. |
+| [Nebius](https://job-boards.greenhouse.io/nebius) | Greenhouse | `nebius` | 312 | 10 | Added 2026-12-23. |
 
 Counts are from the verification request and change daily. India counts there use a short city list and can differ slightly from ingestion.
 
 Ownership was checked by the name the board declares (Greenhouse board record or hosted page title). No company website was checked for a link back to its board.
 
 The boards added on 2026-12-18 were found by trying the names of employers that hire in India against the three public board APIs, at most one request a second to each. A board was added only if its API answered, it had a listing in India, it named its employer, and a posting page opened. They sync like any other source: India-only, and only once approved, which `LUMIO_JOB_APPROVED_PROVIDERS` does for these three providers where the operator has set it. LinkedIn, Naukri and Indeed are not read.
+
+The boards added on 2026-12-23 were found from public GitHub lists of India fresher openings, other projects' board lists and the [Career Site Jobs sample](https://github.com/AnointedxWolf/career-site-jobs-sample) (CC BY 4.0), used only for employer names and board identifiers. Each was then checked as above. A board was added if at least one India role looked open to freshers (by title or stated experience) or it had ten or more India roles. Left out: Paytm Payments Services (`paytmpayments`, Lever: 1,189 listings, nearly all field and account sales), Weekday (`weekdayworks`, Lever: a recruiter posting for unnamed clients, so the employer would be wrong) and Veeva (`veeva`, Lever: its board page returned HTTP 404).
 
 ## Job feeds
 
@@ -288,7 +332,7 @@ Private imports are never counted. "Show as tables" lists every charted value. T
 | Level AI | Lever | `levelai` | API returns postings, but the board page and a sample posting page returned HTTP 404, so candidates could not apply. |
 | Postman | Greenhouse | `postman` | Guessed identifier returned HTTP 404. The correct board, if any, is unknown. |
 | PhonePe | Greenhouse | `phonepe` | Guessed identifier returned HTTP 404. The correct board, if any, is unknown. |
-| Glean | Greenhouse | `glean` | Guessed identifier returned HTTP 404. The correct board, if any, is unknown. |
+| Glean | Greenhouse | `glean` | Guessed identifier returned HTTP 404. The working board is `gleanwork`, added 2026-12-23. |
 | Atomicwork | Ashby | `atomicwork` | Guessed identifier returned HTTP 404. The correct board, if any, is unknown. |
 | Portkey | Ashby | `portkey` | Guessed identifier returned HTTP 404. The correct board, if any, is unknown. |
 | Uniphore | Ashby | `uniphore` | Guessed identifier returned HTTP 404. The correct board, if any, is unknown. |
