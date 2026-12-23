@@ -40,7 +40,8 @@ final class ReferralRubric {
 		if (!text.contains(facts.jobTitle())) misses.add("It doesn't name the role.");
 		if (!text.contains(facts.company())) misses.add("It doesn't name the employer.");
 		if (!ASK.matcher(own).find()) misses.add("It doesn't ask for a referral.");
-		if (!evidence(facts, proof)) misses.add("It gives no evidence from the candidate's details.");
+		boolean anyToGive = !(facts.skills().isEmpty() && facts.projects().isEmpty() && facts.wins().isEmpty());
+		if (anyToGive && !evidence(facts, proof)) misses.add("It gives no evidence from the candidate's details.");
 		if (!CV.matcher(own).find()) misses.add("It doesn't offer a CV.");
 		if (!WAY_OUT.matcher(own).find()) misses.add("It gives no easy way to say no.");
 		if (PRESSURE.matcher(own).find()) misses.add("It uses pressure or pleading.");

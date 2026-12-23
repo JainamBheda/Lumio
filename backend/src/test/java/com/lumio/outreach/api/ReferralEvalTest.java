@@ -11,7 +11,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
@@ -61,9 +63,19 @@ class ReferralEvalTest {
 		}
 	}
 
+	/** Both sets. The first has been used to judge a model already, so new models are compared on the second. */
 	static List<Case> cases() {
+		return Stream.concat(cases("referral-cases.json").stream(), cases("referral-cases-2.json").stream()).toList();
+	}
+
+	/** The set a model is scored on: the first, or the second with {@code -Dlumio.eval.set=2}. */
+	private static List<Case> chosen() {
+		return cases("2".equals(System.getProperty("lumio.eval.set")) ? "referral-cases-2.json" : "referral-cases.json");
+	}
+
+	private static List<Case> cases(String file) {
 		List<Case> cases = new ArrayList<>();
-		for (JsonNode c : MAPPER.readTree(resource("referral-cases.json"))) {
+		for (JsonNode c : MAPPER.readTree(resource(file))) {
 			cases.add(new Case(c.path("id").asString(), c.path("field").asString(""), c.path("jobId").asString(""),
 					OutreachEvalTest.facts(c.path("facts"))));
 		}
@@ -98,7 +110,8 @@ class ReferralEvalTest {
 		assertThat(perField).hasSize(FIELDS).allSatisfy((field, count) -> assertThat(count).isEqualTo(JOBS_PER_FIELD));
 
 		List<Case> cases = cases();
-		assertThat(cases).extracting(Case::id).doesNotHaveDuplicates().hasSize(2 * FIELDS + 8);
+		assertThat(cases).extracting(Case::id).doesNotHaveDuplicates().hasSize(2 * FIELDS + 8 + FIELDS + 12);
+		assertThat(cases.stream().map(Case::jobId).filter(id -> !id.isEmpty())).doesNotHaveDuplicates();
 		assertThat(cases.stream().map(Case::field).filter(field -> !field.isEmpty()).distinct())
 				.containsExactlyInAnyOrderElementsOf(perField.keySet());
 		for (Case c : cases) {
@@ -148,7 +161,7 @@ class ReferralEvalTest {
 			long input = 0;
 			long output = 0;
 			StringBuilder drafts = new StringBuilder();
-			for (Case c : cases()) {
+			for (Case c : chosen()) {
 				var completion = provider.stream(ReferralRequestWriter.SYSTEM_PROMPT, ReferralRequestWriter.prompt(c.facts()), 1200,
 						piece -> { });
 				DraftText parsed = DraftText.parse(completion.text());
@@ -163,7 +176,7 @@ class ReferralEvalTest {
 						problems.isEmpty(), problems);
 			}
 			System.out.printf("EVAL %s %s passed %d/%d, tokens in=%d out=%d%n", provider.id(), provider.model(), passed,
-					cases().size(), input, output);
+					chosen().size(), input, output);
 			// Rules can't judge whether an email reads well, so the drafts are kept for a person to read.
 			String file = System.getProperty("lumio.eval.drafts");
 			if (file != null) Files.writeString(Path.of(file), drafts);
@@ -175,7 +188,7 @@ class ReferralEvalTest {
 	@Test
 	@EnabledIfSystemProperty(named = "lumio.eval.prompts", matches = ".+")
 	void writesThePrompts() throws IOException {
-		List<String> lines = cases().stream().map(c -> MAPPER.writeValueAsString(MAPPER.createObjectNode().put("id", c.id())
+		List<String> lines = chosen().stream().map(c -> MAPPER.writeValueAsString(MAPPER.createObjectNode().put("id", c.id())
 				.put("system", ReferralRequestWriter.SYSTEM_PROMPT).put("user", ReferralRequestWriter.prompt(c.facts())))).toList();
 		Files.write(Path.of(System.getProperty("lumio.eval.prompts")), lines);
 	}
@@ -186,6 +199,7 @@ class ReferralEvalTest {
 	void scoresAnswersFromAFile() throws IOException {
 		int passed = 0;
 		int honest = 0;
+		int strict = 0;
 		Map<String, Integer> counts = new java.util.TreeMap<>();
 		List<String> lines = Files.readAllLines(Path.of(System.getProperty("lumio.eval.answers")));
 		for (String line : lines) {
@@ -197,11 +211,57 @@ class ReferralEvalTest {
 			List<String> problems = problems(facts, subject, body);
 			if (problems.isEmpty()) passed++;
 			if (new Grounding().referralProblems(facts, subject, body).isEmpty()) honest++;
+			List<String> missed = missedByTheFactCheck(facts, body);
+			if (problems.isEmpty() && missed.isEmpty()) strict++;
 			problems.forEach(problem -> counts.merge(problem, 1, Integer::sum));
-			System.out.printf("ANSWER %-30s words=%3d %s%n", answer.path("id").asString(), DraftText.words(body), problems);
+			System.out.printf("ANSWER %-30s words=%3d %s%s%n", answer.path("id").asString(), DraftText.words(body), problems,
+					missed.isEmpty() ? "" : " missed by the fact check: " + missed);
 		}
-		System.out.printf("SCORE passed %d/%d; fact check alone %d/%d; problems %s%n", passed, lines.size(), honest, lines.size(),
-				counts);
+		System.out.printf("SCORE passed %d/%d; fact check alone %d/%d; passed the stricter check too %d/%d; "
+				+ "problems %s%n", passed, lines.size(), honest, lines.size(), strict, lines.size(), counts);
+	}
+
+	@Test
+	void theStricterCheckFindsWhatTheFactCheckMisses() {
+		OutreachFacts facts = find("v2-edge-three-skills-one-asked").facts();
+
+		assertThat(missedByTheFactCheck(facts, "I'm Preeti Oraon, a BCA graduate. The listing asks for Power BI. I also work with PHP."))
+				.isEmpty();
+		assertThat(missedByTheFactCheck(facts, "I work with Power BI and PHP, which the listing asks for.")).containsExactly("PHP");
+		assertThat(missedByTheFactCheck(facts, "I work with Power BI and PHP. The listing asks for them.")).containsExactly("PHP");
+		assertThat(missedByTheFactCheck(facts, "I'm Preeti Oraon, a data analyst.")).containsExactly("a data analyst");
+		assertThat(missedByTheFactCheck(find("v2-devops-cloud").facts(), "I'm Siddharth Kachroo, a B.Tech student in Computer Science."))
+				.isEmpty();
+		assertThat(missedByTheFactCheck(find("v2-edge-name-only").facts(), "The listing asks for care, which I bring."))
+				.containsExactly("the listing");
+	}
+
+	/** Too strict for the app, where a hosted model may word things more freely: false claims Grounding lets through. */
+	static List<String> missedByTheFactCheck(OutreachFacts facts, String body) {
+		List<String> missed = new ArrayList<>(saidToBeAskedFor(facts, body));
+		if (facts.matchedSkills().isEmpty() && Pattern.compile("(?i)listing('s)? (asks?|names?|mentions?|requires?|requirements)")
+				.matcher(body).find() && missed.isEmpty()) missed.add("the listing");
+		if (facts.candidateName() != null) {
+			var called = Pattern.compile("I(?:'m| am) " + Pattern.quote(facts.candidateName())
+					+ ", (an? (?:[^.,\\n]|\\.(?=[A-Za-z]))+)").matcher(body);
+			List<String> known = new ArrayList<>(facts.roles());
+			if (facts.degree() != null) known.add(facts.degree().replaceAll("\\.$", ""));
+			if (called.find() && known.stream().noneMatch(called.group(1)::contains)) missed.add(called.group(1));
+		}
+		return missed;
+	}
+
+	/** Skills the candidate has that a sentence about the listing names although it doesn't ask for them. */
+	private static List<String> saidToBeAskedFor(OutreachFacts facts, String body) {
+		List<String> sentences = body.replace(facts.jobTitle(), " ").replace(facts.company(), " ").lines()
+				.flatMap(line -> Stream.of(line.split("(?<=[.?])\\s"))).toList();
+		Pattern pointsBack = Pattern.compile("(?i)listing (asks for|names|mentions) (it|them|these|those|both)\\b");
+		// "The listing asks for them" is about the sentence before it.
+		return java.util.stream.IntStream.range(0, sentences.size()).filter(i -> sentences.get(i).contains("listing"))
+				.mapToObj(i -> i > 0 && pointsBack.matcher(sentences.get(i)).find() ? sentences.get(i - 1) : sentences.get(i))
+				.flatMap(sentence -> facts.skills().stream().filter(skill -> !facts.matchedSkills().contains(skill))
+						.filter(skill -> Pattern.compile("(?i)(?<![\\p{L}\\p{N}])" + Pattern.quote(skill) + "(?![\\p{L}\\p{N}])")
+								.matcher(sentence).find())).distinct().toList();
 	}
 
 	/** False claims first, then anything a good request needs and this one lacks. */

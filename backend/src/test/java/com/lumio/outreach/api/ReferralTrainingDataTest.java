@@ -53,8 +53,9 @@ class ReferralTrainingDataTest {
 			String body = StyledDraftWriter.withGreeting(text.body(), "Hi,");
 			List<String> problems = new ArrayList<>(ReferralEvalTest.problems(facts, text.subject(), body));
 			// The rubric's length is looser than the prompt's; a model learns the length it is shown.
-			boolean plenty = !facts.wins().isEmpty();
-			if (DraftText.words(body) > 150 || DraftText.words(body) < (plenty ? 85 : 60)) problems.add("Length.");
+			int least = !facts.wins().isEmpty() ? 85 : facts.skills().size() > 2 && facts.degree() != null ? 60 : 45;
+			if (DraftText.words(body) > 150 || DraftText.words(body) < least) problems.add("Length.");
+			problems.addAll(ReferralEvalTest.missedByTheFactCheck(facts, body));
 			problems.forEach(problem -> refused.merge(problem, 1, Integer::sum));
 			if (!problems.isEmpty()) continue;
 			var conversation = MAPPER.createObjectNode().put("id", example.path("id").asString());

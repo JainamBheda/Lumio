@@ -103,6 +103,40 @@ class GroundingTest {
 	}
 
 	@Test
+	void refusesHavingWorkedAtTheEmployerItIsWrittenTo() {
+		String claimed = "It said you have worked at this employer.";
+		String company = facts.company();
+
+		assertThat(check("At " + company + ", I worked with Java.")).contains(claimed);
+		assertThat(check("I have worked at " + company + " before.")).contains(claimed);
+		assertThat(check("At " + company + ", I would like to keep working with Java.")).doesNotContain(claimed);
+		assertThat(check("I'm applying for the Backend Engineer role at " + company + ". I work with Java.")).doesNotContain(claimed);
+	}
+
+	@Test
+	void aConfirmedResultAtTheEmployerMayBeMentioned() {
+		OutreachFacts visitor = new OutreachFacts("Asha Rao", "B.Sc", null, null, 2025, null, List.of("Hematology"), List.of(),
+				List.of(new OutreachFacts.Win("Built a sample tracker at an open day", "Northwind Labs", false, List.of())),
+				List.of(), List.of(), List.of(), "Lab Assistant", "Northwind Labs", null, null, 2026);
+
+		assertThat(skillProblems(visitor, "At Northwind Labs, I built a sample tracker at an open day."))
+				.doesNotContain("It said you have worked at this employer.");
+	}
+
+	@Test
+	void aRoleCalledCertifiedIsNotAClaimToBeCertified() {
+		OutreachFacts lab = new OutreachFacts("Asha Rao", "B.Sc", null, null, 2025, null, List.of("Hematology"),
+				List.of("Hematology"), List.of(), List.of(), List.of(), List.of(), "Certified Lab Scientist", "Northwind Labs",
+				null, null, 2026);
+		String claimed = "It claimed an achievement that isn't in your details.";
+
+		assertThat(skillProblems(lab, "I'm applying for the Certified Lab Scientist role.")).doesNotContain(claimed);
+		assertThat(skillProblems(lab, "I'm a Certified Lab Scientist.")).contains(claimed);
+		assertThat(skillProblems(lab, "As a Certified Lab Scientist, I work with care.")).contains(claimed);
+		assertThat(skillProblems(lab, "I'm applying for the Certified Lab Scientist role and I'm certified.")).contains(claimed);
+	}
+
+	@Test
 	void aQuotedListingSentenceIsNotTheCandidatesClaim() {
 		String quote = "Your listing says: \"" + facts.observation() + "\" That is the kind of work I want to do.";
 
