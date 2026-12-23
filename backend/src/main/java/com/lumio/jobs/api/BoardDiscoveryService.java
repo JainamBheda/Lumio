@@ -79,7 +79,7 @@ public class BoardDiscoveryService {
 		String note = candidates.stream().anyMatch(candidate -> candidate.postings() != null) ? null
 				: "No readable job board or structured job data was found."
 						+ (fetcher.canRender() ? " Boards on systems other than Greenhouse, Lever, Ashby, SmartRecruiters,"
-								+ " Workable, Recruitee, Personio and Workday are not supported."
+								+ " Workable, Recruitee, Personio, Workday, Keka, Zoho Recruit and Oracle are not supported."
 								: " Pages that build their job list with JavaScript need the render worker (LUMIO_CRAWLER_URL).")
 						+ (renderNote == null ? "" : " " + renderNote);
 		return new Discovery(pageUrl, candidates, note);
@@ -103,6 +103,8 @@ public class BoardDiscoveryService {
 			case "TOO_MANY_POSTINGS" -> "The board has more openings than Lumio reads one by one in a sync.";
 			case "NOT_CONFIGURED" -> "This provider needs a key the operator hasn't set.";
 			case "IllegalArgumentException" -> "The board identifier isn't in this provider's format.";
+			case "NOINDEX" -> "The employer asks search sites not to list this page (noindex), so Lumio doesn't.";
+			case "STAFFING_AGENCY" -> "A staffing agency's board, which does not say who the employer is.";
 			case "UNSAFE_ADDRESS" -> "Only public http or https addresses can be read.";
 			case "NOT_HTML" -> "The address is not a web page.";
 			case "NO_STRUCTURED_JOBS" -> "The page has no schema.org job postings.";

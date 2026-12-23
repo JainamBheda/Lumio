@@ -10,8 +10,8 @@ import java.util.regex.Pattern;
 
 /**
  * Finds job boards named in a careers page's address or HTML (links, embeds, iframes and API calls), or in an address
- * from a web index: Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee, Personio and Workday. A match is
- * only a candidate: the board must still answer before it is offered as a source.
+ * from a web index: Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee, Personio, Workday, Keka, Zoho
+ * Recruit and Oracle Recruiting. A match is only a candidate: the board must still answer before it is offered as a source.
  */
 public final class AtsLinks {
 
@@ -34,12 +34,18 @@ public final class AtsLinks {
 			new Finder(JobSourceType.PERSONIO, "(?<![.\\w-])([a-z0-9][a-z0-9-]{0,62})\\.jobs\\.personio\\.de"),
 			new Finder(JobSourceType.PERSONIO, "(?<![.\\w-])([a-z0-9][a-z0-9-]{0,62}\\.jobs\\.personio\\.com)"),
 			new Finder(JobSourceType.WORKDAY, "(?<![.\\w-])([a-z0-9-]+\\.wd\\d{1,3}\\.myworkdayjobs\\.com)/wday/cxs/[A-Za-z0-9_-]+/([A-Za-z0-9_-]+)"),
-			new Finder(JobSourceType.WORKDAY, "(?<![.\\w-])([a-z0-9-]+\\.wd\\d{1,3}\\.myworkdayjobs\\.com)/(?:[a-z]{2}-[A-Za-z]{2}/)?(?!wday\\b)([A-Za-z0-9_-]+)"));
+			new Finder(JobSourceType.WORKDAY, "(?<![.\\w-])([a-z0-9-]+\\.wd\\d{1,3}\\.myworkdayjobs\\.com)/(?:[a-z]{2}-[A-Za-z]{2}/)?(?!wday\\b)([A-Za-z0-9_-]+)"),
+			new Finder(JobSourceType.KEKA, "(?<![.\\w-])([a-z0-9][a-z0-9-]{0,62})\\.keka\\.com/careers\\b"),
+			new Finder(JobSourceType.ZOHO_RECRUIT, "(?<![.\\w-])([a-z0-9][a-z0-9-]{0,62}\\.zohorecruit\\.(?:in|com))/jobs/"),
+			new Finder(JobSourceType.ORACLE, "(?<![.\\w-])([a-z0-9-]+\\.fa(?:\\.[a-z0-9]+)?\\.oraclecloud\\.com)/hcmUI/CandidateExperience/[A-Za-z-]+/sites/([A-Za-z0-9_-]+)"));
 
 	/** Path parts and subdomains that are a provider's own pages, never a company's board. */
 	private static final Set<String> NOT_BOARDS = Set.of("embed", "v1", "api", "static", "assets", "favicon.ico",
 			"robots.txt", "sitemap.xml", "j", "www", "app", "apps", "help", "support", "docs", "blog", "login", "signin",
 			"signup", "careers", "jobs", "cdn", "status", "developers", "wday", "oneclick-ui", "sr-jobs", "en-us");
+
+	/** Demonstration and test portals, whose openings are made up. */
+	private static final Pattern MADE_UP = Pattern.compile("[a-z0-9-]*demo\\d*|(?:sandbox|test|testing|staging|uat)\\d*");
 
 	private AtsLinks() {
 	}
@@ -55,10 +61,12 @@ public final class AtsLinks {
 						.replaceAll("[._-]+$", "");
 				String lower = id.toLowerCase(Locale.ROOT);
 				if (id.isEmpty() || NOT_BOARDS.contains(lower)) continue;
+				boolean named = finder.provider() == JobSourceType.KEKA || finder.provider() == JobSourceType.ZOHO_RECRUIT;
+				if (named && MADE_UP.matcher(lower.split("\\.", 2)[0]).matches()) continue;
 				if (matcher.groupCount() > 1) {
 					// Workday sites are often called Careers or Jobs; only Workday's own paths and locales are skipped.
 					String site = matcher.group(2);
-					if (site.matches("(?i)wday|[a-z]{2}-[a-z]{2}|[a-z]{2}")) continue;
+					if (finder.provider() == JobSourceType.WORKDAY && site.matches("(?i)wday|[a-z]{2}-[a-z]{2}|[a-z]{2}")) continue;
 					id = lower + "/" + site;
 				}
 				else if (finder.lowerCase()) {
@@ -82,6 +90,10 @@ public final class AtsLinks {
 			case RECRUITEE -> "https://" + id + ".recruitee.com/";
 			case PERSONIO -> id.contains(".") ? "https://" + id + "/" : "https://" + id + ".jobs.personio.de/";
 			case WORKDAY -> "https://" + id;
+			case KEKA -> "https://" + id + ".keka.com/careers";
+			case ZOHO_RECRUIT -> "https://" + id + "/jobs/Careers";
+			case ORACLE -> id.contains("/") ? "https://" + id.substring(0, id.indexOf('/')) + "/hcmUI/CandidateExperience/en/sites/"
+					+ id.substring(id.indexOf('/') + 1) : null;
 			default -> null;
 		};
 	}
@@ -93,7 +105,10 @@ public final class AtsLinks {
 
 		/** Hosts are case-insensitive, so boards named by a subdomain are kept in lower case. */
 		boolean lowerCase() {
-			return provider == JobSourceType.RECRUITEE || provider == JobSourceType.PERSONIO;
+			return switch (provider) {
+				case RECRUITEE, PERSONIO, KEKA, ZOHO_RECRUIT -> true;
+				default -> false;
+			};
 		}
 	}
 }

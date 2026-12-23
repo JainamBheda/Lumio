@@ -39,8 +39,8 @@ import com.lumio.jobs.infrastructure.JobSourceAdapter;
 import com.lumio.jobs.infrastructure.ProviderException;
 
 /**
- * Finds job boards with openings in India from the Common Crawl URL index, when an operator starts a run and once a
- * week by itself for the providers the operator approved as a whole. For each provider it reads one page of captured
+ * Finds job boards with openings in India from the Common Crawl URL index, when an operator starts a run and
+ * daily by itself for the providers the operator approved as a whole. For each provider it reads one page of captured
  * addresses, picks out board identifiers, reads a capped number of boards it hasn't checked recently and adds the best
  * of those with at least one listing in India, or remote and open to India, as pending sources. Boards with software
  * roles a fresher could apply for come first. Adding a source never approves it: approval stays with a person, or with
@@ -52,7 +52,7 @@ public class BoardCrawlService {
 
 	public static final String TASK = "BOARD_CRAWL";
 	public static final String ACTOR = "system:board-crawl";
-	/** Who requested a run the weekly schedule started. */
+	/** Who requested a run the schedule started. */
 	public static final String SCHEDULE_ACTOR = "system:board-schedule";
 	private static final Logger log = LoggerFactory.getLogger(BoardCrawlService.class);
 	private static final Duration STALE_RUN = Duration.ofHours(3);
@@ -60,6 +60,8 @@ public class BoardCrawlService {
 	private static final Duration SCHEDULE_RETRY = Duration.ofDays(1);
 	private static final int DEAD_AFTER_FAILURES = 3;
 	private static final int MAX_REVALIDATIONS = 50;
+	/** Months of the index asked for a pattern before giving up on it. */
+	private static final int MAX_CRAWLS = 3;
 
 	/** What the index is asked for, per provider. */
 	static final Map<JobSourceType, List<String>> PATTERNS = patterns();
@@ -79,10 +81,10 @@ public class BoardCrawlService {
 	public BoardCrawlService(JdbcTemplate jdbc, TaskQueue tasks, CommonCrawlIndex index, JobIngestionService ingestion,
 			JobSourceOperationsService operations, JobRequirementsIndexer requirements,
 			@Value("${lumio.jobs.board-crawl.index-records:3000}") int indexRecords,
-			@Value("${lumio.jobs.board-crawl.max-checks:40}") int maxChecks,
-			@Value("${lumio.jobs.board-crawl.max-added:20}") int maxAdded,
+			@Value("${lumio.jobs.board-crawl.max-checks:150}") int maxChecks,
+			@Value("${lumio.jobs.board-crawl.max-added:40}") int maxAdded,
 			@Value("${lumio.jobs.board-crawl.recheck-days:30}") int recheckDays,
-			@Value("${lumio.jobs.board-crawl.schedule-days:7}") int scheduleDays) {
+			@Value("${lumio.jobs.board-crawl.schedule-days:1}") int scheduleDays) {
 		this.jdbc = jdbc;
 		this.tasks = tasks;
 		this.index = index;
@@ -187,9 +189,9 @@ public class BoardCrawlService {
 		List<String> notes = new ArrayList<>();
 		try {
 			Set<JobSourceType> providers = providers(run.providers());
-			CommonCrawlIndex.Crawl crawl = index.latest();
-			jdbc.update("UPDATE board_crawl_runs SET index_id=? WHERE id=?", crawl.id(), runId);
-			List<AtsLinks.Board> boards = boards(crawl, providers, counts, notes);
+			List<CommonCrawlIndex.Crawl> crawls = index.recent(MAX_CRAWLS);
+			jdbc.update("UPDATE board_crawl_runs SET index_id=? WHERE id=?", crawls.getFirst().id(), runId);
+			List<AtsLinks.Board> boards = boards(crawls, providers, counts, notes);
 			counts.found = boards.size();
 			checkBoards(runId, boards, counts, notes);
 			if (run.revalidate()) revalidate(runId, providers, counts, notes);
@@ -202,27 +204,36 @@ public class BoardCrawlService {
 		}
 	}
 
-	private List<AtsLinks.Board> boards(CommonCrawlIndex.Crawl crawl, Set<JobSourceType> providers, Counts counts,
+	private List<AtsLinks.Board> boards(List<CommonCrawlIndex.Crawl> crawls, Set<JobSourceType> providers, Counts counts,
 			List<String> notes) {
 		Set<AtsLinks.Board> boards = new LinkedHashSet<>();
 		for (JobSourceType provider : providers) {
 			int before = boards.size();
 			for (String pattern : PATTERNS.get(provider)) {
-				try {
-					List<String> urls = index.urls(crawl, pattern, indexRecords);
-					counts.urls += urls.size();
-					for (String url : urls) {
-						AtsLinks.find(url).stream().filter(board -> board.provider() == provider).forEach(boards::add);
-					}
-				}
-				catch (ProviderException exception) {
-					notes.add("The index didn't answer for " + pattern + " (" + exception.getMessage() + ").");
+				for (String url : urls(crawls, pattern, notes)) {
+					counts.urls++;
+					AtsLinks.find(url).stream().filter(board -> board.provider() == provider).forEach(boards::add);
 				}
 			}
 			int sampled = boards.size() - before;
 			notes.add(label(provider) + ": " + sampled + (sampled == 1 ? " board" : " boards") + " in the index sample.");
 		}
 		return new ArrayList<>(boards);
+	}
+
+	/** The newest index is often too busy to answer, and boards rarely move, so an older month is asked next. */
+	private List<String> urls(List<CommonCrawlIndex.Crawl> crawls, String pattern, List<String> notes) {
+		String failure = null;
+		for (CommonCrawlIndex.Crawl crawl : crawls) {
+			try {
+				return index.urls(crawl, pattern, indexRecords);
+			}
+			catch (ProviderException exception) {
+				failure = exception.getMessage();
+			}
+		}
+		notes.add("The index didn't answer for " + pattern + " (" + failure + ").");
+		return List.of();
 	}
 
 	/** A board with listings open to India, read in this run and waiting to be compared with the others. */
@@ -294,6 +305,11 @@ public class BoardCrawlService {
 		int listings = fetched.listings().size();
 		if (listings == 0) {
 			record(runId, board, "EMPTY", 0, 0, null, null, "No open listings.");
+			return null;
+		}
+		if (board.provider() == JobSourceType.KEKA && (fetched.employer() == null || fetched.employer().isBlank())) {
+			// Keka subdomains are often an old or a parent company's name, so one is never used as the employer.
+			record(runId, board, "FAILED", listings, null, null, null, "The portal doesn't name its employer.");
 			return null;
 		}
 		List<JobListing> india = fetched.listings().stream()
@@ -417,7 +433,7 @@ public class BoardCrawlService {
 			}
 			catch (IllegalArgumentException exception) {
 				throw new ApiException(400, ErrorCodes.VALIDATION_FAILED, "Invalid provider",
-						"Choose applicant tracking systems: Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee, Personio or Workday.");
+						"Choose applicant tracking systems: Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee, Personio, Workday, Keka or Zoho Recruit.");
 			}
 		}
 		if (result.isEmpty()) {
@@ -430,13 +446,14 @@ public class BoardCrawlService {
 	private static String companyFromBoard(AtsLinks.Board board) {
 		String id = board.boardId();
 		if (board.provider() == JobSourceType.WORKDAY) id = id.substring(0, id.indexOf('.'));
-		if (board.provider() == JobSourceType.PERSONIO && id.contains(".")) id = id.substring(0, id.indexOf('.'));
+		if ((board.provider() == JobSourceType.PERSONIO || board.provider() == JobSourceType.ZOHO_RECRUIT) && id.contains(".")) id = id.substring(0, id.indexOf('.'));
 		return clip(id, 200);
 	}
 
 	private static String label(JobSourceType provider) {
 		return switch (provider) {
 			case SMARTRECRUITERS -> "SmartRecruiters";
+			case ZOHO_RECRUIT -> "Zoho Recruit";
 			default -> provider.name().charAt(0) + provider.name().substring(1).toLowerCase(Locale.ROOT);
 		};
 	}
@@ -451,6 +468,9 @@ public class BoardCrawlService {
 		patterns.put(JobSourceType.RECRUITEE, List.of("*.recruitee.com"));
 		patterns.put(JobSourceType.PERSONIO, List.of("*.jobs.personio.de", "*.jobs.personio.com"));
 		patterns.put(JobSourceType.WORKDAY, List.of("*.myworkdayjobs.com"));
+		patterns.put(JobSourceType.KEKA, List.of("*.keka.com"));
+		// Employers on Zoho's Indian data centre.
+		patterns.put(JobSourceType.ZOHO_RECRUIT, List.of("*.zohorecruit.in"));
 		return Collections.unmodifiableMap(patterns);
 	}
 

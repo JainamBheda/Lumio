@@ -76,6 +76,19 @@ public interface JobSourceAdapter {
 		return java.net.URLEncoder.encode(value, java.nio.charset.StandardCharsets.UTF_8);
 	}
 
+	/**
+	 * Whether a page asks not to be listed by search sites ({@code <meta name="robots" content="noindex">}). An employer
+	 * that says so doesn't want its openings on a job site either, whatever robots.txt allows.
+	 */
+	static boolean noindex(String html) {
+		var tags = java.util.regex.Pattern.compile("(?i)<meta\\b[^>]*>").matcher(html == null ? "" : html);
+		while (tags.find()) {
+			String tag = tags.group().toLowerCase(Locale.ROOT);
+			if (tag.matches("(?s).*\\bname\\s*=\\s*[\"']?robots\\b.*") && tag.matches("(?s).*\\b(noindex|none)\\b.*")) return true;
+		}
+		return false;
+	}
+
 	/** An unreadable payload is not evidence that every listing closed. */
 	static JsonNode requireArray(JsonNode node) {
 		if (!node.isArray()) throw new ProviderException("Invalid provider response", 0);
@@ -137,6 +150,19 @@ public interface JobSourceAdapter {
 			default -> "";
 		};
 		return currency.strip().toUpperCase(Locale.ROOT) + " " + amount + unit;
+	}
+
+	/**
+	 * The experience an employer states in its own field, as a line for the description, so matching reads it like any
+	 * other requirement. Empty when the field says nothing usable.
+	 */
+	static String experienceLine(String value) {
+		String text = value == null ? "" : value.replace("<", "&lt;").strip();
+		if (text.isEmpty() || text.length() > 60 || !text.matches("(?i).*(\\d|fresher).*")) return "";
+		if (text.matches("(?i)freshers?")) return "Experience: open to freshers\n";
+		// "Fresher to 1 year" starts at none, not at one.
+		text = text.replaceFirst("(?i)^freshers?\\s*(?:to|-|–|/|or)\\s*(?=\\d)", "0 - ");
+		return "Experience: " + text + (text.matches("(?i).*\\b(years?|yrs?|months?|freshers?)\\b.*|.*\\d(years?|yrs?|months?)\\b.*") ? "" : " years") + "\n";
 	}
 
 	/** Maps only wording that clearly names an employment type; anything else stays UNKNOWN. */

@@ -26,21 +26,30 @@ class LiveSourceCheckTest {
 	void everyVerifiedBoardCanBeReadAndMapped() throws Exception {
 		var mapper = new JsonMapper();
 		var client = new ProviderClient(mapper, 1000, 2000);
+		var pages = new WebPageFetcher(client, false);
+		// -Dlumio.live.platforms=KEKA,ORACLE checks only those; -Dlumio.live.every=20 checks every twentieth board.
+		var only = List.of(System.getProperty("lumio.live.platforms", "").split(","));
+		int every = Integer.getInteger("lumio.live.every", 1);
+		int position = 0;
 		var adapters = List.of(new GreenhouseAdapter(client, "https://boards-api.greenhouse.io"),
 				new LeverAdapter(client, "https://api.lever.co", 100), new AshbyAdapter(client, "https://api.ashbyhq.com"),
 				new JobicyAdapter(client, "https://jobicy.com", java.time.Clock.systemUTC()),
-				new RemoteOkAdapter(client, "https://remoteok.com"));
+				new RemoteOkAdapter(client, "https://remoteok.com"), new KekaAdapter(client, pages, "https://%s.keka.com"),
+				new ZohoRecruitAdapter(pages, mapper, java.time.Clock.systemUTC(), "https://%s"),
+				new OracleRecruitingAdapter(client, pages, ""));
 		var normalization = new JobNormalizationService();
 		var analysis = new JobDescriptionAnalysisService();
 		JsonNode registry = mapper.readTree(getClass().getResourceAsStream("/job-source-registry.json").readAllBytes());
 		List<String> failures = new ArrayList<>();
 		for (JsonNode source : registry.path("sources")) {
 			if (!"VERIFIED".equals(source.path("status").asString(""))) continue;
+			if (!only.contains("") && !only.contains(source.path("platform").asString(""))) continue;
+			if (position++ % every != 0) continue;
 			String board = source.path("boardId").asString("");
 			var adapter = adapters.stream().filter(a -> a.type().name().equals(source.path("platform").asString("")))
 					.findFirst().orElseThrow();
 			try {
-				var listings = adapter.fetch(board).listings();
+				var listings = adapter.fetch(board, true).listings();
 				var india = listings.stream().filter(job -> IndiaLocations.openToIndia(job.location(), job.workMode())).toList();
 				var results = india.stream().map(job -> analysis.analyze(job.title(), job.location(), job.employmentType(),
 						normalization.readableDescription(job.description()))).toList();

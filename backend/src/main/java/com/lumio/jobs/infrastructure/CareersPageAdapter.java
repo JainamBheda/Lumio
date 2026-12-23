@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import com.lumio.jobs.domain.JobListing;
@@ -26,6 +27,8 @@ import com.lumio.jobs.domain.JobSourceType;
  * or one where nothing above found a posting, is crawled instead: the worker follows
  * the site's job and listing pages and returns their JobPosting data, and
  * {@link WebPageFetcher#crawl} keeps only same-site pages robots.txt allows.
+ *
+ * <p>A linked page without JobPosting data is read by {@link CareersPageReader} where the operator has AI on.
  */
 @Component
 public class CareersPageAdapter implements JobSourceAdapter {
@@ -36,11 +39,19 @@ public class CareersPageAdapter implements JobSourceAdapter {
 	private final WebPageFetcher fetcher;
 	private final JobPostingParser parser;
 	private final Clock clock;
+	private final CareersPageReader reader;
 
+	/** Without reading pages with AI. */
 	public CareersPageAdapter(WebPageFetcher fetcher, JobPostingParser parser, Clock clock) {
+		this(fetcher, parser, clock, null);
+	}
+
+	@Autowired
+	public CareersPageAdapter(WebPageFetcher fetcher, JobPostingParser parser, Clock clock, CareersPageReader reader) {
 		this.fetcher = fetcher;
 		this.parser = parser;
 		this.clock = clock;
+		this.reader = reader;
 	}
 
 	@Override
@@ -65,6 +76,7 @@ public class CareersPageAdapter implements JobSourceAdapter {
 		}
 		if (listings.isEmpty()) {
 			Map<String, JobListing> found = new LinkedHashMap<>();
+			CareersPageReader.Session reading = reader == null ? null : reader.start();
 			List<URI> links = parser.jobLinks(index.html(), index.uri());
 			if (links.size() > MAX_JOB_PAGES) {
 				if (!fetcher.canCrawl()) throw new ProviderException("TOO_MANY_JOB_PAGES", 0);
@@ -85,7 +97,12 @@ public class CareersPageAdapter implements JobSourceAdapter {
 				List<JobListing> onPage = parser.parse(page.html(), page.uri(), now);
 				if (onPage.isEmpty() && fetcher.canRender() && renders[0] < MAX_RENDERS) {
 					renders[0]++;
-					onPage = parser.parse(fetcher.render(page.uri()).page().html(), page.uri(), now);
+					page = fetcher.render(page.uri()).page();
+					onPage = parser.parse(page.html(), page.uri(), now);
+				}
+				if (onPage.isEmpty() && reading != null) {
+					JobListing read = reading.read(page.uri(), page.html());
+					if (read != null) onPage = List.of(read);
 				}
 				for (JobListing listing : onPage) found.putIfAbsent(listing.externalId(), listing);
 			}

@@ -22,7 +22,7 @@ import com.lumio.jobs.domain.JobListing;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * SmartRecruiters, Workable, Recruitee, Personio, Workday, Adzuna and Jooble against a local stub server, with made-up
+ * SmartRecruiters, Workable, Recruitee, Personio, Workday, Keka, Zoho Recruit, Oracle, Adzuna and Jooble against a local stub server, with made-up
  * listings in each provider's field names. robots.txt answers 404 (allow all) unless a test says otherwise.
  */
 class AtsAdapterTest {
@@ -291,6 +291,167 @@ class AtsAdapterTest {
 			assertThat(job.compensation()).isEqualTo("₹15,000 a month");
 			assertThat(job.publishedAt()).isEqualTo(Instant.parse("2026-12-04T10:15:00Z"));
 		});
+	}
+
+	@Test
+	void kekaReadsTheFeedItsCareersPageNamesWithStatedExperienceAndPay() {
+		String feed = "19d678f6-8b79-4532-a5f0-d57b593a822e";
+		String base = serve(path -> switch (path) {
+			case "/robots.txt" -> new Reply(200, "text/plain", "User-agent: *\nDisallow: /\nAllow: /acme/careers\n");
+			case "/acme/careers" -> new Reply(200, "text/html", "<title>Careers at Acme &amp; Sons</title><script>fetch('/ats/documents/"
+					+ feed + "/careerportal/abc')</script>");
+			case "/acme/careers/api/embedjobs/default/active/19d678f6-8b79-4532-a5f0-d57b593a822e" -> Reply.json("""
+					[{"id":7,"title":"Software Engineer","description":"<p>Java.</p>","jobType":2,"experience":"0 - 1",
+					  "jobLocations":[{"name":"HQ","city":"Bhopal","state":"MP","countryCode":"IN","countryName":"India"}],
+					  "salaryRange":{"minimum":400000.0,"maximum":600000.0,"currency":"INR","salaryPeriod":4},
+					  "publishedOn":"2026-12-21T10:35:58.4Z"},
+					 {"id":8,"title":"Marketing Intern","jobType":1,"experience":"Fresher","jobLocations":[],"salaryRange":null}]""");
+			default -> null;
+		});
+
+		var fetched = new KekaAdapter(client, robots, base + "/%s").fetch("acme");
+
+		assertThat(fetched.employer()).isEqualTo("Acme & Sons");
+		assertThat(fetched.listings()).hasSize(2);
+		JobListing engineer = fetched.listings().get(0);
+		assertThat(engineer.location()).isEqualTo("Bhopal, India");
+		assertThat(engineer.employmentType()).isEqualTo("FULL_TIME");
+		assertThat(engineer.description()).isEqualTo("Experience: 0 - 1 years\n<p>Java.</p>");
+		assertThat(engineer.compensation()).isEqualTo("INR 400,000–600,000 a year");
+		assertThat(engineer.publishedAt()).isEqualTo(Instant.parse("2026-12-21T10:35:58.4Z"));
+		assertThat(engineer.applyUrl()).isEqualTo(base + "/acme/careers/jobdetails/7");
+		assertThat(fetched.listings().get(1).employmentType()).isEqualTo("INTERNSHIP");
+		assertThat(fetched.listings().get(1).description()).startsWith("Experience: open to freshers");
+		assertThat(fetched.listings().get(1).compensation()).isNull();
+	}
+
+	@Test
+	void portalsKeptOutOfSearchSitesAreNotRead() {
+		String base = serve(path -> path.equals("/acme/careers") || path.equals("/acme.zohorecruit.in/jobs/Careers")
+				? new Reply(200, "text/html", "<meta name=\"robots\" content=\"noindex\"><script>'/ats/documents/"
+						+ "19d678f6-8b79-4532-a5f0-d57b593a822e/x'</script>") : null);
+
+		assertThatThrownBy(() -> new KekaAdapter(client, robots, base + "/%s").fetch("acme")).hasMessage("NOINDEX");
+		assertThatThrownBy(() -> new ZohoRecruitAdapter(robots, mapper, java.time.Clock.systemUTC(), base + "/%s")
+				.fetch("acme.zohorecruit.in")).hasMessage("NOINDEX");
+		assertThat(requests).noneMatch(path -> path.contains("/api/"));
+		assertThat(JobSourceAdapter.noindex("<META content='index, follow' NAME='robots'>")).isFalse();
+		assertThat(JobSourceAdapter.noindex("<meta content='noindex, nofollow' name=robots>")).isTrue();
+		assertThat(JobSourceAdapter.noindex("<p>noindex</p><meta name='description' content='noindex'>")).isFalse();
+	}
+
+	@Test
+	void kekaTellsAMissingCompanyFromAPageItCannotRead() {
+		String base = serve(path -> path.equals("/acme/careers") ? new Reply(200, "text/html", "<title>Our jobs</title>") : null);
+
+		assertThatThrownBy(() -> new KekaAdapter(client, robots, base + "/%s").fetch("acme")).hasMessage("Invalid provider response");
+		assertThatThrownBy(() -> new KekaAdapter(client, robots, base + "/%s").fetch("gone")).hasMessage("HTTP_404");
+	}
+
+	/** The list as Zoho writes it into an HTML attribute, and an opening as it writes it into a script. */
+	private static Reply zohoList(String organisationType, String jobs) {
+		return new Reply(200, "text/html", "<meta property=\"og:site_name\" content=\"Acme Labs\" />"
+				+ "<input type=\"hidden\" value=\"" + jobs.replace("\"", "&#34;") + "\" id=\"jobs\">"
+				+ "<script>var meta = {\"org_info\":{\"mode\":1,\"type\":\"" + organisationType + "\"}};</script>");
+	}
+
+	@Test
+	void zohoRecruitReadsOpenRolesInIndiaOnceAndSkipsFilledOnes() {
+		String list = """
+				[{"id":"11","Posting_Title":"Developer","Country":"India","City":"Pune","Publish":true,"Is_Locked":false,"Remote_Job":false},
+				 {"id":"12","Posting_Title":"Filled","Country":"India","Publish":false,"Is_Locked":true},
+				 {"id":"13","Posting_Title":"Clerk","Country":"Kenya","Publish":true,"Is_Locked":false}]""";
+		String detail = "<script>var jobs = JSON.parse('[{\\x22Posting_Title\\x22:\\x22Developer\\x22,\\x22Job_Description\\x22:"
+				+ "\\x22<p class=\\\\\\x22a\\\\\\x22>It\\x27s Java.<\\/p>\\x22,\\x22Work_Experience\\x22:\\x22Fresher\\x22,\\x22Job_Type\\x22:"
+				+ "\\x22Full time\\x22,\\x22City\\x22:\\x22Pune\\x22,\\x22State\\x22:\\x22Maharashtra\\x22,\\x22Country\\x22:"
+				+ "\\x22India\\x22,\\x22Date_Opened\\x22:\\x222026\\-12\\-22\\x22}]');</script>";
+		String base = serve(path -> switch (path) {
+			case "/acme.zohorecruit.in/jobs/Careers" -> zohoList("internal", list);
+			case "/acme.zohorecruit.in/jobs/Careers/11" -> new Reply(200, "text/html", detail);
+			default -> null;
+		});
+		var adapter = new ZohoRecruitAdapter(robots, mapper, java.time.Clock.systemUTC(), base + "/%s");
+
+		var fetched = adapter.fetch("acme.zohorecruit.in", true);
+
+		assertThat(fetched.employer()).isEqualTo("Acme Labs");
+		assertThat(fetched.listings()).singleElement().satisfies(job -> {
+			assertThat(job.externalId()).isEqualTo("11");
+			assertThat(job.location()).isEqualTo("Pune, Maharashtra, India");
+			assertThat(job.employmentType()).isEqualTo("FULL_TIME");
+			assertThat(job.description()).isEqualTo("Experience: open to freshers\n<p class=\"a\">It's Java.</p>");
+			assertThat(job.publishedAt()).isEqualTo(Instant.parse("2026-12-22T00:00:00Z"));
+		});
+		assertThat(adapter.fetch("acme.zohorecruit.in", true).listings()).hasSize(1);
+		assertThat(requests).filteredOn(path -> path.endsWith("/11")).hasSize(1);
+		assertThat(requests).filteredOn(path -> path.endsWith("/Careers")).hasSize(2);
+		assertThatThrownBy(() -> adapter.fetch("acme.example.com")).isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@Test
+	void zohoRecruitRefusesStaffingAgenciesAndNeverTakesAnUnreadablePageForAnEmptyBoard() {
+		String base = serve(path -> switch (path) {
+			case "/agency.zohorecruit.in/jobs/Careers" -> zohoList("staffing", "[]");
+			case "/odd.zohorecruit.in/jobs/Careers" -> new Reply(200, "text/html", "<p>Jobs</p>");
+			default -> null;
+		});
+		var adapter = new ZohoRecruitAdapter(robots, mapper, java.time.Clock.systemUTC(), base + "/%s");
+
+		assertThatThrownBy(() -> adapter.fetch("agency.zohorecruit.in")).hasMessage("STAFFING_AGENCY");
+		assertThatThrownBy(() -> adapter.fetch("odd.zohorecruit.in")).hasMessage("Invalid provider response");
+	}
+
+	@Test
+	void oracleReadsOnlyIndianOpeningsOneByOne() {
+		String base = serve(path -> path.contains("recruitingCEJobRequisitions?") ? Reply.json("""
+				{"items":[{"TotalJobsCount":3,"requisitionList":[
+				 {"Id":"1","Title":"Graduate Engineer Trainee","PrimaryLocation":"BENGALURU, KARNATAKA, India","PrimaryLocationCountry":"IN",
+				  "PostedDate":"2026-12-20","WorkplaceType":"Hybrid","secondaryLocations":[]},
+				 {"Id":"2","Title":"Analyst","PrimaryLocation":"London","PrimaryLocationCountry":"GB","secondaryLocations":[]},
+				 {"Id":"3","Title":"Tester","PrimaryLocation":"Singapore","PrimaryLocationCountry":"SG",
+				  "secondaryLocations":[{"Name":"Powai Campus","CountryCode":"IN"}]}]}]}""")
+				: path.contains("Id=%221%22") ? Reply.json("""
+				{"items":[{"ExternalDescriptionStr":"<p>Build.</p>","ExternalQualificationsStr":"<p>B.Tech.</p>","JobSchedule":"Full time",
+				 "ExternalPostedStartDate":"2026-12-20T08:00:00+00:00","ExternalPostedEndDate":"2027-01-10T00:00:00+00:00"}]}""")
+				: path.contains("Id=%223%22") ? Reply.json("{\"items\":[{\"ExternalDescriptionStr\":\"Test.\"}]}") : null);
+
+		var fetched = new OracleRecruitingAdapter(client, robots, base).fetch("acme.fa.us2.oraclecloud.com/CX_1", true);
+
+		assertThat(fetched.listings()).extracting(JobListing::externalId).containsExactly("1", "3");
+		JobListing trainee = fetched.listings().get(0);
+		assertThat(trainee.employmentType()).isEqualTo("INTERNSHIP");
+		assertThat(trainee.workMode()).isEqualTo("HYBRID");
+		assertThat(trainee.description()).contains("Build.", "B.Tech.");
+		assertThat(trainee.publishedAt()).isEqualTo(Instant.parse("2026-12-20T08:00:00Z"));
+		assertThat(trainee.expiresAt()).isEqualTo(Instant.parse("2027-01-10T00:00:00Z"));
+		assertThat(trainee.applyUrl()).isEqualTo("https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/1");
+		assertThat(fetched.listings().get(1).location()).isEqualTo("Singapore; Powai Campus, India");
+		assertThat(requests).noneMatch(path -> path.contains("Id=%222%22"));
+		assertThatThrownBy(() -> new OracleRecruitingAdapter(client, robots, base).fetch("evil.example/CX_1"))
+				.isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@Test
+	void compressedPagesAreUnpackedWithinTheSizeLimit() throws IOException {
+		var packed = new java.io.ByteArrayOutputStream();
+		try (var out = new java.util.zip.GZIPOutputStream(packed)) {
+			out.write("a".repeat(5000).getBytes(StandardCharsets.UTF_8));
+		}
+		server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+		server.createContext("/", exchange -> {
+			exchange.getResponseHeaders().add("Content-Encoding", "gzip");
+			boolean moved = exchange.getRequestURI().getPath().equals("/moved");
+			exchange.sendResponseHeaders(moved ? 302 : 200, moved ? -1 : packed.size());
+			if (!moved) exchange.getResponseBody().write(packed.toByteArray());
+			exchange.close();
+		});
+		server.start();
+		String base = "http://127.0.0.1:" + server.getAddress().getPort();
+
+		assertThat(client.fetchText(java.net.URI.create(base + "/a"), "text/html", 5000, 0).body()).hasSize(5000);
+		assertThat(client.fetchText(java.net.URI.create(base + "/moved"), "text/html", 5000, 0).status()).isEqualTo(302);
+		assertThatThrownBy(() -> client.fetchText(java.net.URI.create(base + "/a"), "text/html", 4999, 0))
+				.hasMessageContaining("too large");
 	}
 
 	/** Each reply is chosen by path and query; null answers 404. robots.txt is 404 unless the function answers it. */
