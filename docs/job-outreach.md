@@ -706,7 +706,7 @@ switched on.
   are in [job-sources.md](job-sources.md). Every new provider starts with its sources pending review.
 - **Board search** over the Common Crawl index finds boards of those platforms, checks a capped number and adds the
   ones with roles in India as pending, India-only sources, those with the most software roles for freshers first. An
-  administrator starts it, and since 2026-12-18 it also runs weekly for platforms approved as a whole. See
+  administrator starts it, and since 2026-12-18 it also runs by itself (daily since 2026-12-23) for platforms approved as a whole. See
   job-sources.md.
 - SmartRecruiters' API robots.txt allowed only LinkedIn's crawler on 2026-12-08, so that adapter reads nothing for
   now. Adzuna and Jooble need the founder's keys and their terms accepted.
@@ -926,7 +926,7 @@ Changing a weight or label threshold triggers a full refresh for each candidate 
   - `OutreachBatchIT` also checks that with sending switched off nothing can be sent.
   - `ScaleUpIT` (one local stub for the Common Crawl index, a board and Wikidata): board search access, caps, outcomes,
     pending India-only sources and their audit, no second check of a known board; boards with software roles for freshers
-    added first and the rest left for the next run; when the weekly search starts; re-checking failing boards; logo and
+    added first and the rest left for the next run; when the scheduled search starts; re-checking failing boards; logo and
     Wikidata facts on the job page with the right User-Agent; logo headers, ETag and sign-in; a job-platform website
     ignored; the operations panel's access, window and figures.
   - `ContactDiscoveryIT` also covers the address finder: only suggestions shown on the employer's own page are kept,

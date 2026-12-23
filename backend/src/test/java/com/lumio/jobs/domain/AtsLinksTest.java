@@ -32,6 +32,27 @@ class AtsLinksTest {
 	}
 
 	@Test
+	void findsTheIndianPlatformsAndLeavesTheirOwnPagesOut() {
+		String html = """
+				<a href="https://Acme.keka.com/careers/jobdetails/12">Keka</a>
+				<a href="https://acme.keka.com/#/login">Staff sign-in</a>
+				<a href="https://www.keka.com/careers">Keka itself</a>
+				<a href="https://acmelabs.zohorecruit.in/jobs/Careers/123/Developer">Zoho</a>
+				<a href="https://ab.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/job/1">Oracle</a>
+				<a href="https://jpx.fa.oraclecloud.com/hcmUI/CandidateExperience/en-GB/sites/CX_1001/jobs">Oracle</a>
+				""";
+
+		assertThat(AtsLinks.find(html)).containsExactly(
+				new Board(JobSourceType.KEKA, "acme"),
+				new Board(JobSourceType.ZOHO_RECRUIT, "acmelabs.zohorecruit.in"),
+				new Board(JobSourceType.ORACLE, "ab.fa.us2.oraclecloud.com/CX"),
+				new Board(JobSourceType.ORACLE, "jpx.fa.oraclecloud.com/CX_1001"));
+		assertThat(AtsLinks.boardPage(JobSourceType.KEKA, "acme")).isEqualTo("https://acme.keka.com/careers");
+		assertThat(AtsLinks.boardPage(JobSourceType.ORACLE, "ab.fa.us2.oraclecloud.com/CX"))
+				.isEqualTo("https://ab.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX");
+	}
+
+	@Test
 	void findsTheNewerPlatformsAndKeepsWorkdaySitesWithTheirCase() {
 		String html = """
 				<a href="https://jobs.smartrecruiters.com/AcmeCorp/744000-engineer">SR</a>

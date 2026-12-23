@@ -81,7 +81,7 @@ public class ProviderClient {
 
 	/** Like {@link #fetchText}, without decoding the body. */
 	public BytesResponse fetchBytes(URI uri, String accept, int maxBytes, long minIntervalMillis) {
-		HttpRequest request = request(uri, accept, Map.of()).GET().build();
+		HttpRequest request = request(uri, accept, Map.of("Accept-Encoding", "gzip")).GET().build();
 		int rateLimited = 0;
 		String failure = "FETCH_FAILED";
 		for (int attempt = 1; attempt <= ATTEMPTS; attempt++) {
@@ -92,7 +92,9 @@ public class ProviderClient {
 					int status = response.statusCode();
 					if (status == 429) rateLimited++;
 					if (status != 429 && status < 500) {
-						byte[] bytes = stream.readNBytes(maxBytes + 1);
+						// The limit is on what a page unpacks to, so a small compressed reply can't grow past it.
+						boolean packed = "gzip".equalsIgnoreCase(response.headers().firstValue("Content-Encoding").orElse(""));
+						byte[] bytes = packed ? unpack(stream, maxBytes + 1) : stream.readNBytes(maxBytes + 1);
 						if (bytes.length > maxBytes) throw new ProviderException("Invalid provider response: too large", rateLimited);
 						return new BytesResponse(status, response.headers().firstValue("Location").orElse(null),
 								response.headers().firstValue("Content-Type").orElse(""), bytes, rateLimited);
@@ -110,6 +112,17 @@ public class ProviderClient {
 			if (attempt < ATTEMPTS) sleep(backoffMillis * attempt);
 		}
 		throw new ProviderException(failure, rateLimited);
+	}
+
+	/** An empty body (a redirect, say) has no gzip header to read. */
+	private static byte[] unpack(InputStream stream, int limit) throws IOException {
+		var buffered = new java.io.BufferedInputStream(stream);
+		buffered.mark(1);
+		if (buffered.read() < 0) return new byte[0];
+		buffered.reset();
+		try (var unpacked = new java.util.zip.GZIPInputStream(buffered)) {
+			return unpacked.readNBytes(limit);
+		}
 	}
 
 	private HttpRequest.Builder request(URI uri, String accept, Map<String, String> headers) {

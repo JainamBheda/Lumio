@@ -37,6 +37,7 @@ public class AiGateway {
 	private final String providerId;
 	private final int userQuota;
 	private final int globalLimit;
+	private final int platformLimit;
 	private final BigDecimal monthlyBudget;
 	private final BigDecimal inputCost;
 	private final BigDecimal outputCost;
@@ -46,6 +47,7 @@ public class AiGateway {
 			@Value("${lumio.ai.provider:groq}") String providerId,
 			@Value("${lumio.ai.monthly-quota:20}") int userQuota,
 			@Value("${lumio.ai.monthly-global-limit:500}") int globalLimit,
+			@Value("${lumio.ai.monthly-platform-limit:1000}") int platformLimit,
 			@Value("${lumio.ai.monthly-budget-usd:5}") BigDecimal monthlyBudget,
 			@Value("${lumio.ai.input-cost-per-million:0}") BigDecimal inputCost,
 			@Value("${lumio.ai.output-cost-per-million:0}") BigDecimal outputCost) {
@@ -58,6 +60,7 @@ public class AiGateway {
 		this.providerId = providerId.strip().toLowerCase(java.util.Locale.ROOT);
 		this.userQuota = Math.max(0, userQuota);
 		this.globalLimit = Math.max(0, globalLimit);
+		this.platformLimit = Math.max(0, platformLimit);
 		this.monthlyBudget = monthlyBudget;
 		this.inputCost = inputCost;
 		this.outputCost = outputCost;
@@ -77,6 +80,19 @@ public class AiGateway {
 	 */
 	public Result generate(UUID userId, String feature, String promptVersion, String systemPrompt, String userPrompt) {
 		return call(userId, feature, promptVersion, provider -> provider.complete(systemPrompt, userPrompt, MAX_OUTPUT_TOKENS));
+	}
+
+	/** Whether a provider is on and reviewed, for work that belongs to no candidate. */
+	public boolean available() {
+		return active().isPresent();
+	}
+
+	/**
+	 * For Lumio's own work on public text, such as reading an employer's careers page. Never send anything about a
+	 * candidate this way: it asks for no consent. It has its own monthly limit, so it can't use up candidates' drafts.
+	 */
+	public Result generateForPlatform(String feature, String promptVersion, String systemPrompt, String userPrompt) {
+		return call(null, feature, promptVersion, provider -> provider.complete(systemPrompt, userPrompt, MAX_OUTPUT_TOKENS));
 	}
 
 	/**
@@ -124,13 +140,14 @@ public class AiGateway {
 	private void reserve(UUID id, UUID userId, TextProvider provider, String feature, String promptVersion) {
 		// One reservation at a time, so parallel requests cannot pass the same limit.
 		jdbc.query("SELECT pg_advisory_xact_lock(hashtext('lumio-ai-quota'))", rs -> { });
-		if (count("SELECT count(*) FROM ai_usage WHERE user_id=? AND created_at>?", userId, since()) >= userQuota) {
+		if (userId != null && count("SELECT count(*) FROM ai_usage WHERE user_id=? AND created_at>?", userId, since()) >= userQuota) {
 			throw new ApiException(429, ErrorCodes.RATE_LIMITED, "AI limit reached",
 					"You have used this month's AI drafts. Template drafts are still available.");
 		}
 		BigDecimal spent = jdbc.queryForObject("SELECT coalesce(sum(estimated_cost),0) FROM ai_usage WHERE created_at>?",
 				BigDecimal.class, since());
-		if (count("SELECT count(*) FROM ai_usage WHERE created_at>?", since()) >= globalLimit
+		long used = count("SELECT count(*) FROM ai_usage WHERE created_at>? AND (user_id IS NULL) = ?", since(), userId == null);
+		if (used >= (userId == null ? platformLimit : globalLimit)
 				|| (spent != null && monthlyBudget.signum() > 0 && spent.compareTo(monthlyBudget) >= 0)) {
 			throw new ApiException(429, ErrorCodes.RATE_LIMITED, "AI limit reached",
 					"AI drafting is paused for this month. Template drafts are still available.");

@@ -128,6 +128,8 @@ class JobSourceAdapterTest {
 		assertThat(listings.get(0).compensation()).isEqualTo("₹6L – ₹8L");
 		assertThat(listings.get(1).compensation()).isNull();
 		assertThat(IndiaLocations.matches("Bengaluru, Karnataka")).isTrue();
+		assertThat(IndiaLocations.matches("Bhopal")).isTrue();
+		assertThat(IndiaLocations.matches("Remote, Kerala")).isTrue();
 		assertThat(IndiaLocations.matches("Indianapolis, US")).isFalse();
 	}
 

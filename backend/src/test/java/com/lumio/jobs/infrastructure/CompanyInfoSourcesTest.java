@@ -169,7 +169,7 @@ class CompanyInfoSourcesTest {
 				""" });
 		var index = new CommonCrawlIndex(client, mapper, origin, 0);
 
-		var crawl = index.latest();
+		var crawl = index.recent(1).getFirst();
 		var urls = index.urls(crawl, "jobs.lever.co/*", 50);
 
 		assertThat(crawl.id()).isEqualTo("CC-MAIN-2026-47");
@@ -183,7 +183,7 @@ class CompanyInfoSourcesTest {
 		site.put("/collinfo.json", new Object[] { 200, "application/json",
 				"[{\"id\":\"CC-MAIN-2026-47\",\"cdx-api\":\"https://evil.example/CC-MAIN-2026-47-index\"}]" });
 
-		assertThatThrownBy(() -> new CommonCrawlIndex(client, mapper, origin, 0).latest()).hasMessage("Invalid provider response");
+		assertThatThrownBy(() -> new CommonCrawlIndex(client, mapper, origin, 0).recent(3)).hasMessage("Invalid provider response");
 	}
 
 	/** Serves {@code site}: each entry is status, content type (or redirect target) and a body (String or bytes). */

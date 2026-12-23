@@ -54,7 +54,7 @@ class IdentitySchemaMigrationIT {
 				WHERE success = true
 				ORDER BY installed_rank
 				""")).contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17",
-						"18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31");
+						"18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32");
 	}
 
 	@Test
@@ -518,7 +518,7 @@ class IdentitySchemaMigrationIT {
 				FROM information_schema.tables
 				WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
 				ORDER BY table_name
-				""")).containsExactly("ai_usage", "application_answers", "application_events", "application_reminders", "applications", "auth_tokens", "background_tasks", "board_crawl_candidates", "board_crawl_runs", "candidate_feedback", "candidate_profiles", "companies", "company_contacts", "company_logos", "contact_discovery_runs", "contact_reports", "contact_site_checks",
+				""")).containsExactly("ai_usage", "application_answers", "application_events", "application_reminders", "applications", "auth_tokens", "background_tasks", "board_crawl_candidates", "board_crawl_runs", "candidate_feedback", "candidate_profiles", "careers_page_readings", "companies", "company_contacts", "company_logos", "contact_discovery_runs", "contact_reports", "contact_site_checks",
 					"credit_accounts", "credit_reservations", "credit_transactions", "email_domains", "email_finder_checks", "email_finder_usage", "email_send_queues", "email_sends", "extension_keys", "external_identities", "flyway_schema_history", "gmail_connections", "hidden_jobs", "ingestion_runs", "ingestion_source_locks", "job_alert_items", "job_alerts", "job_match_state", "job_matches", "job_reports", "job_skills", "job_source_audit", "job_source_references", "job_sources", "job_status_history", "jobs", "oidc_link_requests", "opt_out_requests", "outreach_drafts", "product_events",
 					"public_hiring_contacts", "readiness_dismissals", "readiness_rubrics", "reminder_notifications", "reminder_preferences", "resume_extractions", "resume_storage_cleanup", "resume_upload_intents", "resumes", "saved_answers", "saved_jobs", "suppression_list", "users");
 	}
@@ -548,7 +548,9 @@ class IdentitySchemaMigrationIT {
 		assertThat(queryStrings("""
 				SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'job_sources_provider_check'
 				""")).singleElement().asString().contains("'JOBICY'", "'REMOTE_OK'", "'CAREERS_PAGE'", "'USER_SUBMITTED'",
-						"'SMARTRECRUITERS'", "'WORKABLE'", "'RECRUITEE'", "'PERSONIO'", "'WORKDAY'", "'ADZUNA'", "'JOOBLE'");
+						"'SMARTRECRUITERS'", "'WORKABLE'", "'RECRUITEE'", "'PERSONIO'", "'WORKDAY'", "'ADZUNA'", "'JOOBLE'",
+						"'KEKA'", "'ZOHO_RECRUIT'", "'ORACLE'");
+		assertThat(columns("ai_usage").get("user_id").nullable()).isEqualTo("YES");
 	}
 
 	@Test

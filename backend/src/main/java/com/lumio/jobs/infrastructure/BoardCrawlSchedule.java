@@ -9,7 +9,7 @@ import com.lumio.jobs.api.BoardCrawlService;
 
 /**
  * Asks every hour, and soon after startup, whether the regular board search is due. The last run is read from the
- * database, so a backend that isn't always on still searches once a week, and several instances start one run.
+ * database, so a backend that isn't always on still searches, and several instances start one run.
  */
 @Component
 public class BoardCrawlSchedule {

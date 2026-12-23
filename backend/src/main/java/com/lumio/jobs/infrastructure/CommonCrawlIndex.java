@@ -38,8 +38,8 @@ public class CommonCrawlIndex {
 	/** One crawl's index: its id (such as CC-MAIN-2026-47) and its CDX endpoint. */
 	public record Crawl(String id, String cdxApi) { }
 
-	/** The newest crawl. Its endpoint must be on the configured index server. */
-	public Crawl latest() {
+	/** The newest crawls, newest first. Their endpoints must be on the configured index server. */
+	public List<Crawl> recent(int count) {
 		var response = client.fetchText(URI.create(indexUrl + "/collinfo.json"), "application/json", MAX_BYTES, intervalMillis);
 		if (response.status() != 200) throw new ProviderException("HTTP_" + response.status(), response.rateLimitResponses());
 		JsonNode list;
@@ -50,13 +50,16 @@ public class CommonCrawlIndex {
 			throw new ProviderException("Invalid provider response", response.rateLimitResponses());
 		}
 		if (!list.isArray() || list.isEmpty()) throw new ProviderException("Invalid provider response", 0);
-		JsonNode newest = list.get(0);
-		String id = newest.path("id").asString("");
-		String api = newest.path("cdx-api").asString("");
-		if (!id.matches("[A-Za-z0-9-]{1,40}") || !api.startsWith(indexUrl + "/")) {
-			throw new ProviderException("Invalid provider response", 0);
+		List<Crawl> crawls = new ArrayList<>();
+		for (int i = 0; i < Math.min(count, list.size()); i++) {
+			String id = list.get(i).path("id").asString("");
+			String api = list.get(i).path("cdx-api").asString("");
+			if (!id.matches("[A-Za-z0-9-]{1,40}") || !api.startsWith(indexUrl + "/")) {
+				throw new ProviderException("Invalid provider response", 0);
+			}
+			crawls.add(new Crawl(id, api));
 		}
-		return new Crawl(id, api);
+		return crawls;
 	}
 
 	/**

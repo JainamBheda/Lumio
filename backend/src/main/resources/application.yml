@@ -121,6 +121,9 @@ lumio:
     sync-delay-ms: ${LUMIO_JOB_SYNC_DELAY_MS:60000}
     # Careers pages on loopback or private addresses are refused. Only tests turn this on.
     allow-private-hosts: ${LUMIO_JOB_ALLOW_PRIVATE_HOSTS:false}
+    # Openings on careers pages without structured data are read with the AI provider below, when it is on. Public page
+    # text only, never anything about a candidate.
+    ai-reader-enabled: ${LUMIO_JOB_AI_READER_ENABLED:true}
     retry-poll-ms: ${LUMIO_JOB_RETRY_POLL_MS:30000}
     max-retries: ${LUMIO_JOB_MAX_RETRIES:3}
     # Lock lease per running sync, renewed every heartbeat. After a crash the source is free again within this time.
@@ -134,18 +137,18 @@ lumio:
       country: ${LUMIO_ADZUNA_COUNTRY:in}
     jooble:
       api-key: ${LUMIO_JOOBLE_API_KEY:}
-    # Board search over the Common Crawl index, weekly (below) or started by an administrator in Admin > Job sources.
+    # Board search over the Common Crawl index, daily (below) or started by an administrator in Admin > Job sources.
     board-crawl:
       # Index records read per platform and run.
       index-records: ${LUMIO_BOARD_CRAWL_INDEX_RECORDS:3000}
       # Boards fetched to check for India listings per run, and boards added per run.
-      max-checks: ${LUMIO_BOARD_CRAWL_MAX_CHECKS:40}
-      max-added: ${LUMIO_BOARD_CRAWL_MAX_ADDED:20}
+      max-checks: ${LUMIO_BOARD_CRAWL_MAX_CHECKS:150}
+      max-added: ${LUMIO_BOARD_CRAWL_MAX_ADDED:40}
       # A board checked before is checked again after this many days.
       recheck-days: ${LUMIO_BOARD_CRAWL_RECHECK_DAYS:30}
       # A search starts by itself this many days after the last one, for the board platforms in approved-providers
       # (whose boards are then approved and synced). 0, or no approved platform, leaves it to an administrator.
-      schedule-days: ${LUMIO_BOARD_CRAWL_SCHEDULE_DAYS:7}
+      schedule-days: ${LUMIO_BOARD_CRAWL_SCHEDULE_DAYS:1}
       index-interval-ms: ${LUMIO_BOARD_CRAWL_INDEX_INTERVAL_MS:5000}
   company-info:
     # Employer logos from their own sites and Wikidata headquarters and size, for employers with open listings.
@@ -172,6 +175,8 @@ lumio:
     provider: ${LUMIO_AI_PROVIDER:groq}
     monthly-quota: ${LUMIO_AI_MONTHLY_QUOTA:20}
     monthly-global-limit: ${LUMIO_AI_MONTHLY_GLOBAL_LIMIT:500}
+    # Requests a month for Lumio's own work on public text (careers pages), apart from candidates' drafts.
+    monthly-platform-limit: ${LUMIO_AI_MONTHLY_PLATFORM_LIMIT:1000}
     monthly-budget-usd: ${LUMIO_AI_MONTHLY_BUDGET_USD:5}
     input-cost-per-million: ${LUMIO_AI_INPUT_COST_PER_MILLION:0}
     output-cost-per-million: ${LUMIO_AI_OUTPUT_COST_PER_MILLION:0}

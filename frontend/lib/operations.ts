@@ -5,6 +5,7 @@ import type {
 /** Systems a board search can look for, in display order. Feeds and careers pages aren't boards to discover. */
 export const BOARD_SEARCH_PROVIDERS = [
   "GREENHOUSE", "LEVER", "ASHBY", "SMARTRECRUITERS", "WORKABLE", "RECRUITEE", "PERSONIO", "WORKDAY",
+  "KEKA", "ZOHO_RECRUIT",
 ] as const;
 
 export const runActive = (run: Pick<BoardSearchRun, "status">) => run.status === "QUEUED" || run.status === "RUNNING";
