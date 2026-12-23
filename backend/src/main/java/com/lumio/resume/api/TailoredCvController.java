@@ -38,7 +38,10 @@ public class TailoredCvController {
 	@Operation(summary = "The same CV as a PDF or Word file")
 	public ResponseEntity<byte[]> file(@AuthenticationPrincipal UserDetails user, @RequestParam UUID jobId,
 			@RequestParam TailoredCvService.Format format) {
-		CvFileService.CvFile file = service.file(email(user), jobId, format);
+		return attachment(service.file(email(user), jobId, format));
+	}
+
+	static ResponseEntity<byte[]> attachment(CvFileService.CvFile file) {
 		return ResponseEntity.ok()
 				.header(HttpHeaders.CONTENT_DISPOSITION,
 						ContentDisposition.attachment().filename(file.filename(), StandardCharsets.UTF_8).build().toString())

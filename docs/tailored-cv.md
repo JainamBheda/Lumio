@@ -28,5 +28,12 @@ to use the Word file, which can show them.
 API: `GET /api/v1/resume/me/tailored?jobId=` (preview with `changes` and `missing`; `cv` is null until details are confirmed)
 and `GET /api/v1/resume/me/tailored/file?jobId=&format=PDF|DOCX`. Both need the session and a listing the candidate may see.
 
-The browser extension offers this CV next to the uploaded one when it knows the listing ([autofill.md](autofill.md)); the
+## The whole CV in a design
+
+The resume page prints the same confirmed facts for no listing in particular, in the candidate's own order:
+`GET /api/v1/resume/me/designed/file?format=PDF|DOCX&layout=CLASSIC|CENTERED|COMPACT&accent=BLACK|BLUE|GREEN|MAROON`. `CvLook` holds
+the designs. A design changes spacing, alignment and one color, never a word; `TailoredCvTest.everyDesignSaysTheSame` checks
+that. The choice is kept in the browser only. A CV for one listing always uses the plain look.
+
+The browser extension offers the CV for one job next to the uploaded one when it knows the listing ([autofill.md](autofill.md)); the
 uploaded one is the default. Application emails still attach the uploaded CV.

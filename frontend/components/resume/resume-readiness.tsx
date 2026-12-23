@@ -80,7 +80,7 @@ export function ResumeReadiness() {
               ))}
             </ul>
             <p className="text-xs text-muted-foreground">
-              Rubric {report.version}. If a detail was read wrongly, correct it under Review extracted details.
+              Rubric {report.version}. If a detail was read wrongly, correct it in the cards above.
               {data.dismissed ? " Dismissed suggestions are hidden but still count." : ""}
             </p>
             {data.dismissed ? <Button size="sm" variant="outline" onClick={() => void act(restoreRecommendations)}>Show {data.dismissed} dismissed</Button> : null}

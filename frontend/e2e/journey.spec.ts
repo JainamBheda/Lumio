@@ -50,14 +50,42 @@ test("a candidate can go from sign-up to a tracked application and a draft", asy
   await page.locator('input[type="file"]').setInputFiles({
     name: "resume.pdf",
     mimeType: "application/pdf",
-    buffer: textPdf(["Journey Candidate", email, "Education", "B.Tech Example Institute 2022 2026", "Skills", "Java, SQL, Git",
-      "Projects", "Placement Portal", "- Built a REST API in Java for a placement portal"]),
+    buffer: textPdf(["Journey Candidate", "Software Engineer", email, "Education", "B.Tech Example Institute 2022 2026", "Skills", "Java, SQL, Git, Javascript",
+      "Projects", "Placement Portal", "- Responsible for building a REST API in Java for a placement portal"]),
   });
-  await page.getByRole("link", { name: "Review extracted details" }).click();
-  await page.getByRole("button", { name: "Confirm reviewed details" }).click();
-  await expect(page.getByText("Details confirmed").first()).toBeVisible();
-  await shot(page, "04-resume-review");
-  await page.goto("/resume");
+  const contact = page.getByRole("region", { name: "Contact", exact: true });
+  await expect(contact).toContainText("Software Engineer");
+  await expect(page.getByRole("img", { name: "Your uploaded resume, page 1 of 1" })).toBeVisible();
+  await page.getByRole("button", { name: "Confirm details" }).click();
+  await expect(page.getByText("Details confirmed.")).toBeVisible();
+
+  // Correct one card: a value the server would refuse is named, then the right one is saved.
+  await contact.getByRole("button", { name: "Edit contact" }).click();
+  await contact.getByLabel("GitHub").fill("my page");
+  await contact.getByRole("button", { name: "Save" }).click();
+  await expect(contact.getByText("Enter a full web address")).toBeVisible();
+  await contact.getByLabel("GitHub").fill("github.com/journey");
+  await contact.getByRole("button", { name: "Save" }).click();
+  await expect(contact.getByText("https://github.com/journey")).toBeVisible();
+
+  // Enhance: accept one fix and skip the other.
+  await page.getByRole("button", { name: "Enhance", exact: true }).click();
+  await expect(page.getByText("Built a REST API in Java for a placement portal", { exact: true })).toBeVisible();
+  await shot(page, "04-resume-enhance");
+  await page.getByRole("dialog").getByRole("checkbox").last().click();
+  await page.getByRole("button", { name: "Apply 1 change" }).click();
+  await expect(page.getByRole("region", { name: "Projects" })).toContainText("Built a REST API in Java");
+  await expect(page.getByRole("region", { name: "Skills", exact: true })).toContainText("Javascript");
+
+  // Design and download.
+  await expect(page.getByRole("img", { name: "Your designed resume, page 1 of 1" })).toBeVisible();
+  await page.getByRole("button", { name: "Design", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: /Centered/ }).click();
+  await expect(page.getByRole("img", { name: "Your designed resume, page 1 of 1" })).toBeVisible();
+  await page.getByRole("button", { name: "Download", exact: true }).click();
+  const saved = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: "Designed PDF" }).click();
+  expect((await saved).suggestedFilename()).toBe("Journey Candidate - CV.pdf");
   await expect(page.getByText("Structure and readability")).toBeVisible();
   await shot(page, "05-resume-readiness");
 

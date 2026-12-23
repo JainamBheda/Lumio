@@ -56,7 +56,7 @@ async function fail(response: Response): Promise<ResumeApiError> {
   return new ResumeApiError(resumeApiSafeMessage(code, response.status), response.status,
     typeof code === "string" ? code : "REQUEST_FAILED");
 }
-async function request(path = "", method = "GET", body?: unknown): Promise<ResumeExtraction> {
+async function request<T = ResumeExtraction>(path = "", method = "GET", body?: unknown): Promise<T> {
   const headers: Record<string, string> = {};
   // Every state-changing request needs the token, whether or not it carries a body.
   if (method !== "GET") {
@@ -69,10 +69,19 @@ async function request(path = "", method = "GET", body?: unknown): Promise<Resum
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   if (!response.ok) throw await fail(response);
-  return await response.json() as ResumeExtraction;
+  return await response.json() as T;
 }
 export const startResumeExtraction = () => request("", "POST");
 export const getResumeExtraction = () => request();
 export const saveResumeReview = (reviewData: ReviewData) => request("/review", "PUT", { reviewData });
 export const confirmResumeReview = () => request("/confirm", "POST", {});
 export const reopenResumeReview = () => request("/reopen", "POST", {});
+/** Saves a correction to confirmed details and confirms them again, in one step on the server. */
+export const correctResumeReview = (reviewData: ReviewData) => request("/confirmed", "PUT", { reviewData });
+
+/** One wording fix to accept or ignore. `field` is null for a skill, `item` when the field isn't a list; an empty `after` removes a repeat. */
+export type ResumeSuggestion = {
+  section: "identity" | "experience" | "projects" | "education" | "skills";
+  index: number; field: string | null; item: number | null; before: string; after: string; reasons: string[];
+};
+export const getResumeSuggestions = () => request<ResumeSuggestion[]>("/suggestions");

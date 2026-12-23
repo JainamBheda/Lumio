@@ -28,6 +28,7 @@ Spring Boot 4.2 splits the web starter. This project uses `spring-boot-starter-w
 | Node.js | 26 LTS (26.13.1) | Active LTS. Next.js 16 requires Node 20.9 or newer. |
 | Next.js | 16.4.6 | Current stable release (9 November 2026), from `create-next-app@16.4.6`. |
 | React | 19.3.0 | Installed by `create-next-app` for Next.js 16.4.6. |
+| pdfjs-dist | 6.5.438 | Added 23 December 2026 (Apache-2.0). Draws the resume preview in the browser; loaded only on `/resume` once there is a PDF. The `legacy` build is used for older phones and browsers. |
 | Tailwind CSS | 4.3.3 | Pinned by `create-next-app` 16.4.6. |
 | TypeScript | 5.9.3 | Official template version, pinned in `frontend/package-lock.json`. |
 | ESLint | 9.39.5 | Official template with `eslint-config-next` 16.4.6. npm warns that ESLint 9 is outside its current support window; it stays because that is the version the Next.js template installs. |

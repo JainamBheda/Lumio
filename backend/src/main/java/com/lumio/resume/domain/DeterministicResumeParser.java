@@ -64,6 +64,8 @@ public class DeterministicResumeParser {
 			+ "|interests|hobbies|languages(?: known)?|declaration|references)\\s*:?$");
 	private static final String[] KNOWN_SKILLS = {"Java", "Python", "C", "C++", "C#", "JavaScript", "TypeScript", "Go", "Rust", "Kotlin", "Swift", "PHP", "Ruby", "SQL", "HTML", "CSS", "React", "Next.js", "Angular", "Vue", "Node.js", "Spring Boot", "Spring", "Django", "Flask", "FastAPI", ".NET", "Express", "PostgreSQL", "MySQL", "MongoDB", "Redis", "Oracle", "SQLite", "Docker", "Kubernetes", "AWS", "Azure", "GCP", "Google Cloud", "Terraform", "Jenkins", "Git", "GitHub", "Linux", "Kafka", "RabbitMQ", "GraphQL", "REST", "Machine Learning", "TensorFlow", "PyTorch", "Pandas", "NumPy", "Power BI", "Tableau", "Figma", "Excel"};
 
+	private static final Pattern SUMMARY_HEADING = Pattern.compile("(?i)^(?:about(?: me)?|(?:professional )?summary|profile|(?:career )?objective)\\s*:?$");
+
 	public ResumeData parse(String source) {
 		String normalized = new ResumeTextNormalizer().normalize(source);
 		if (normalized.isBlank()) return empty();
@@ -115,7 +117,8 @@ public class DeterministicResumeParser {
 		for (String line : lines) {
 			Matcher emailMatch = EMAIL.matcher(line);
 			if (email == null && emailMatch.find()) email = field(emailMatch.group(), line, SourceSection.IDENTITY, .99, ValidationStatus.VALID);
-			Matcher phoneMatch = PHONE.matcher(visible(line));
+			// Digits in an address, such as asha9876543210@example.com, are not a phone number.
+			Matcher phoneMatch = PHONE.matcher(EMAIL.matcher(visible(line)).replaceAll(" | "));
 			if (phone == null && phoneMatch.find() && phoneMatch.group().replaceAll("\\D", "").length() >= 10) {
 				phone = field(phoneMatch.group().strip(), line, SourceSection.IDENTITY, .88, ValidationStatus.NEEDS_REVIEW);
 			}
@@ -155,7 +158,42 @@ public class DeterministicResumeParser {
 			if (first.matches("[\\p{L}][\\p{L} .'-]{1,79}") && first.trim().split("\\s+").length <= 6)
 				name = field(first, lines.get(0), SourceSection.HEADER, .55, ValidationStatus.NEEDS_REVIEW);
 		}
-		return new Identity(name, email, phone, location, linkedIn, gitHub, portfolio, List.copyOf(otherLinks));
+		return new Identity(name, email, phone, location, linkedIn, gitHub, portfolio, List.copyOf(otherLinks),
+				headline(lines, name), summary(lines));
+	}
+
+	/** The job title printed right under the name, such as "Software Engineer". */
+	private static FieldValue headline(List<String> lines, FieldValue name) {
+		if (name == null || lines.size() < 2 || !lines.get(0).contains(name.normalizedValue())) return null;
+		String line = lines.get(1);
+		String shown = visible(line);
+		if (shown.length() > 100 || SECTION.matcher(shown).matches() || !ROLE_WORD.matcher(shown).find() || shown.endsWith(".")
+				|| shown.matches(".*\\d.*") || EMAIL.matcher(line).find() || URL.matcher(line).find()) return null;
+		return field(shown, line, SourceSection.HEADER, .75, ValidationStatus.NEEDS_REVIEW);
+	}
+
+	/** The text under a "Summary", "Profile" or "Objective" heading, joined over its lines. */
+	private static FieldValue summary(List<String> lines) {
+		String first = null;
+		StringBuilder text = new StringBuilder();
+		boolean inside = false;
+		for (String line : lines) {
+			if (SECTION.matcher(line).matches()) {
+				if (first != null) break;
+				inside = SUMMARY_HEADING.matcher(line).matches();
+				continue;
+			}
+			// Contact lines set beside a summary are not part of it.
+			if (!inside || EMAIL.matcher(line).find() || URL.matcher(line).find() || PHONE.matcher(line).find()) continue;
+			Matcher bullet = BULLET.matcher(line);
+			String part = bullet.matches() ? bullet.group(1).strip() : line;
+			// Longer than one field can hold: left for the candidate rather than cut in the middle.
+			if (text.length() + part.length() > 990) return null;
+			if (first == null) first = line;
+			else text.append(' ');
+			text.append(part);
+		}
+		return first == null ? null : field(text.toString(), first, SourceSection.HEADER, .85, ValidationStatus.NEEDS_REVIEW);
 	}
 
 	// ---- shared block splitting for experience and projects ----
@@ -592,7 +630,7 @@ public class DeterministicResumeParser {
 	}
 
 	private static ResumeData empty() {
-		return new ResumeData(new Identity(null, null, null, null, null, null, null, List.of()),
+		return new ResumeData(new Identity(null, null, null, null, null, null, null, List.of(), null, null),
 				List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
 	}
 }

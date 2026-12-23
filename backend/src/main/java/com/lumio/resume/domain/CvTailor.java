@@ -84,10 +84,10 @@ public final class CvTailor {
 		if (!closest.equals(projects)) changes.add("Your project closest to the role comes first: " + closest.get(0).title() + ".");
 
 		var person = data.identity();
-		return new TailoredCv(person == null ? null : clean(person.fullName()),
+		return new TailoredCv(person == null ? null : clean(person.fullName()), person == null ? null : clean(person.headline()),
 				person == null ? List.of() : strings(Arrays.asList(person.email(), person.phone(), person.location(), bare(person.linkedIn()),
-						bare(person.gitHub()), bare(person.portfolio()))),
-				ordered, experience, closest, list(data.education()).map(CvTailor::entry).filter(CvTailor::hasContent).toList(),
+						bare(person.gitHub()), bare(person.portfolio())), list(person.otherProfessionalLinks()).map(CvTailor::bare).toList()),
+				person == null ? null : clean(person.summary()), ordered, experience, closest, list(data.education()).map(CvTailor::entry).filter(CvTailor::hasContent).toList(),
 				list(data.certifications()).map(CvTailor::line).filter(Objects::nonNull).toList(),
 				list(data.achievements()).map(CvTailor::line).filter(Objects::nonNull).toList(), matched, missing, List.copyOf(changes));
 	}
@@ -122,11 +122,12 @@ public final class CvTailor {
 	}
 
 	private static String line(CertificationReview item) {
-		return blankToNull(join(" | ", item.name(), item.issuingOrganization(), date(item.issueDate()), bare(item.verificationUrl())));
+		return blankToNull(join(" | ", item.name(), item.issuingOrganization(), dates(item.issueDate(), item.expiryDate()),
+				clean(item.credentialId()) == null ? null : "ID " + clean(item.credentialId()), bare(item.verificationUrl())));
 	}
 
 	private static String line(AchievementReview item) {
-		return blankToNull(join(" | ", item.title(), item.description(), item.organization(), date(item.date())));
+		return blankToNull(join(" | ", item.title(), item.description(), item.organization(), date(item.date()), bare(item.verificationUrl())));
 	}
 
 	private static boolean hasContent(Entry entry) {

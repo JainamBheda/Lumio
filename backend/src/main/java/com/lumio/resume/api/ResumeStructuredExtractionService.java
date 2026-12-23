@@ -16,6 +16,7 @@ import com.lumio.auth.api.AccountIdentityService;
 import com.lumio.common.error.ApiException;
 import com.lumio.common.error.ErrorCodes;
 import com.lumio.profile.api.CandidateProfileService;
+import com.lumio.resume.domain.CvPolisher;
 import com.lumio.resume.domain.DeterministicResumeParser;
 import com.lumio.resume.domain.ResumeExtractionSchema;
 import com.lumio.resume.domain.ResumeExtractionSchema.ResumeData;
@@ -146,8 +147,36 @@ public class ResumeStructuredExtractionService {
 		UUID ownerId = identity.requireUserId(authenticatedEmail);
 		ResumeExtractionEntity entity = currentExtraction(ownerId);
 		if (entity.reviewStatus() == ReviewStatus.CONFIRMED) return response(entity);
+		validateReview(read(entity.reviewData(), ResumeReviewData.class));
+		promote(ownerId, entity);
+		return response(entity);
+	}
+
+	/**
+	 * Saves a correction to details that are already confirmed and confirms them again, in one step: the candidate's
+	 * facts are never left half changed.
+	 */
+	@Transactional
+	public ResumeExtraction correct(String authenticatedEmail, ResumeReviewData reviewData) {
+		UUID ownerId = identity.requireUserId(authenticatedEmail);
+		ResumeExtractionEntity entity = currentExtraction(ownerId);
+		if (entity.reviewStatus() != ReviewStatus.CONFIRMED) throw notConfirmed();
+		validateReview(reviewData);
+		entity.reopen();
+		entity.updateReview(ReviewStatus.IN_REVIEW, mapper.valueToTree(reviewData));
+		promote(ownerId, entity);
+		return response(entity);
+	}
+
+	/** Wording fixes the candidate may accept, for the details as they are saved now. Changes nothing. */
+	@Transactional(readOnly = true)
+	public List<CvPolisher.Suggestion> suggestions(String authenticatedEmail) {
+		ResumeExtractionEntity entity = currentExtraction(identity.requireUserId(authenticatedEmail));
+		return CvPolisher.suggest(read(entity.reviewData(), ResumeReviewData.class));
+	}
+
+	private void promote(UUID ownerId, ResumeExtractionEntity entity) {
 		JsonNode data = entity.reviewData();
-		validateReview(read(data, ResumeReviewData.class));
 		var facts = mapper.createObjectNode();
 		facts.put("schemaVersion", entity.schemaVersion());
 		facts.put("sourceResumeId", entity.resumeId().toString());
@@ -155,7 +184,6 @@ public class ResumeStructuredExtractionService {
 		facts.set("data", data.deepCopy());
 		profiles.confirmResumeFacts(ownerId, facts);
 		entity.confirm(data.deepCopy(), clock.instant());
-		return response(entity);
 	}
 
 	private ResumeExtractionEntity currentExtraction(UUID ownerId) {
@@ -213,7 +241,8 @@ public class ResumeStructuredExtractionService {
 	private static ResumeReviewData initialReview(ResumeData data) {
 		var i = data.identity();
 		var identity = new ResumeExtractionSchema.IdentityReview(value(i.fullName()), value(i.email()), value(i.phone()),
-				value(i.location()), value(i.linkedIn()), value(i.gitHub()), value(i.portfolio()), values(i.otherProfessionalLinks()));
+				value(i.location()), value(i.linkedIn()), value(i.gitHub()), value(i.portfolio()), values(i.otherProfessionalLinks()),
+				value(i.headline()), value(i.summary()));
 		var education = data.education().stream().map(e -> new ResumeExtractionSchema.EducationReview(value(e.institution()), value(e.degree()),
 				value(e.specialization()), value(e.startDate()), value(e.endDate()), value(e.grade()), values(e.achievements()))).toList();
 		var experience = data.experience().stream().map(e -> new ResumeExtractionSchema.ExperienceReview(value(e.company()), value(e.designation()),
@@ -233,7 +262,7 @@ public class ResumeStructuredExtractionService {
 	}
 	private static int size(List<?> values) { return values == null ? 0 : values.size(); }
 	private static ResumeData emptyData() {
-		return new ResumeData(new ResumeExtractionSchema.Identity(null, null, null, null, null, null, null, List.of()), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+		return new ResumeData(new ResumeExtractionSchema.Identity(null, null, null, null, null, null, null, List.of(), null, null), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
 	}
 	private static String extractionError(String status) { return "NEEDS_OCR".equals(status) ? "OCR_REQUIRED" : "EMPTY_OR_UNREADABLE_RESUME"; }
 	private <T> T read(JsonNode node, Class<T> type) {
@@ -245,6 +274,9 @@ public class ResumeStructuredExtractionService {
 	}
 	private static ApiException alreadyConfirmed() {
 		return new ApiException(HttpStatus.CONFLICT.value(), ErrorCodes.CONFLICT, "Review complete", "Confirmed resume facts can no longer be edited.");
+	}
+	private static ApiException notConfirmed() {
+		return new ApiException(HttpStatus.CONFLICT.value(), ErrorCodes.CONFLICT, "Not confirmed yet", "Confirm your resume details before correcting them.");
 	}
 	private static ApiException validationFailed() {
 		return new ApiException(HttpStatus.BAD_REQUEST.value(), ErrorCodes.VALIDATION_FAILED, "Invalid review data", "Review values contain unsupported formats or exceed allowed limits.");

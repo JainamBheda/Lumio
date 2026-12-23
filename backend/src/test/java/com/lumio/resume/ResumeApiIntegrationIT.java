@@ -110,6 +110,60 @@ class ResumeApiIntegrationIT {
 	}
 
 	@Test
+	void aConfirmedResumeIsCorrectedSuggestedForAndPrintedByItsOwnerOnly() throws Exception {
+		String details = """
+				{"reviewData":{"identity":{"fullName":"Jordan %s","headline":"Developer","summary":null,"email":%s},"education":[],"experience":[{"company":"Acme","designation":"Developer","responsibilities":["Responsible for developing services in order to cut costs"]}],"projects":[],"skills":["Javascript"],"certifications":[],"achievements":[]}}
+				""";
+		String base = "/api/v1/resume/me/extraction";
+		mockMvc.perform(multipart("/api/v1/resume/me").file(pdf("owner.pdf", "Jordan Example jordan@example.com"))
+				.with(user(OWNER)).with(csrf())).andExpect(status().isCreated());
+		mockMvc.perform(get(base).with(user(OWNER))).andExpect(status().isOk());
+		var correct = put(base + "/confirmed").contentType(MediaType.APPLICATION_JSON);
+
+		// Nothing is confirmed yet, so there is nothing to correct or print.
+		mockMvc.perform(put(base + "/confirmed").contentType(MediaType.APPLICATION_JSON).content(details.formatted("Early", "null"))
+				.with(user(OWNER)).with(csrf())).andExpect(status().isConflict());
+		mockMvc.perform(get("/api/v1/resume/me/designed/file").param("format", "PDF").with(user(OWNER))).andExpect(status().isConflict());
+
+		mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(base + "/confirm")
+				.with(user(OWNER)).with(csrf())).andExpect(status().isOk());
+		mockMvc.perform(put(base + "/confirmed").contentType(MediaType.APPLICATION_JSON).content(details.formatted("Corrected", "null"))
+				.with(user(OWNER)).with(csrf())).andExpect(status().isOk())
+				.andExpect(jsonPath("$.reviewStatus").value("CONFIRMED"))
+				.andExpect(jsonPath("$.confirmedData.identity.headline").value("Developer"));
+		// A refused correction leaves the confirmed facts as they were.
+		mockMvc.perform(put(base + "/confirmed").contentType(MediaType.APPLICATION_JSON).content(details.formatted("Broken", "\"not an email\""))
+				.with(user(OWNER)).with(csrf())).andExpect(status().isBadRequest());
+		mockMvc.perform(get("/api/v1/profile/me/resume-facts").with(user(OWNER)))
+				.andExpect(jsonPath("$.data.identity.fullName").value("Jordan Corrected"));
+		mockMvc.perform(get(base).with(user(OWNER))).andExpect(jsonPath("$.reviewStatus").value("CONFIRMED"));
+
+		mockMvc.perform(get(base + "/suggestions").with(user(OWNER))).andExpect(status().isOk())
+				.andExpect(jsonPath("$[0].section").value("experience")).andExpect(jsonPath("$[0].field").value("responsibilities"))
+				.andExpect(jsonPath("$[0].after").value("Developed services to cut costs"))
+				.andExpect(jsonPath("$[1].section").value("skills")).andExpect(jsonPath("$[1].after").value("JavaScript"));
+
+		byte[] file = mockMvc.perform(get("/api/v1/resume/me/designed/file").param("format", "PDF").param("layout", "CENTERED")
+				.param("accent", "BLUE").with(user(OWNER))).andExpect(status().isOk())
+				.andExpect(header().string("Cache-Control", "private, no-store"))
+				.andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("Jordan%20Corrected%20-%20CV.pdf")))
+				.andReturn().getResponse().getContentAsByteArray();
+		assertThat(file).startsWith(new byte[] {'%', 'P', 'D', 'F', '-'});
+		mockMvc.perform(get("/api/v1/resume/me/designed/file").param("format", "DOCX").with(user(OWNER))).andExpect(status().isOk());
+		mockMvc.perform(get("/api/v1/resume/me/designed/file").param("format", "PDF").param("layout", "NEON").with(user(OWNER)))
+				.andExpect(status().isBadRequest());
+
+		for (String path : java.util.List.of(base + "/suggestions", "/api/v1/resume/me/designed/file?format=PDF")) {
+			mockMvc.perform(get(path)).andExpect(status().isUnauthorized());
+		}
+		mockMvc.perform(get(base + "/suggestions").with(user(OTHER))).andExpect(status().isNotFound());
+		mockMvc.perform(get("/api/v1/resume/me/designed/file").param("format", "PDF").with(user(OTHER))).andExpect(status().isConflict());
+		mockMvc.perform(correct.content(details.formatted("Other", "null")).with(user(OTHER)).with(csrf())).andExpect(status().isNotFound());
+		mockMvc.perform(put(base + "/confirmed").contentType(MediaType.APPLICATION_JSON).content(details.formatted("Forged", "null"))
+				.with(user(OWNER))).andExpect(status().isForbidden());
+	}
+
+	@Test
 	void onlyDraftsTheCandidateHasNotSavedAreParsedAgain() throws Exception {
 		mockMvc.perform(multipart("/api/v1/resume/me").file(pdf("owner.pdf", "Jordan Example jordan@example.com"))
 					.with(user(OWNER)).with(csrf())).andExpect(status().isCreated());

@@ -59,4 +59,38 @@ class DeterministicResumeParserTest {
 		assertThat(result.identity().fullName().normalizedValue()).isEqualTo("Casey Candidate");
 		assertThat(result.education()).noneMatch(value -> value.startDate() != null || value.endDate() != null);
 	}
+
+	@Test
+	void readsTheJobTitleUnderTheNameAndTheSummary() {
+		var result = parser.parse("""
+				JORDAN EXAMPLE
+				SOFTWARE ENGINEER
+				jordan@example.com | +91 90000 00001 | Mumbai, India
+				Professional Summary
+				Backend developer with two internships in payments,
+				now looking for a first full-time role.
+				Skills
+				Java
+				""");
+		assertThat(result.identity().headline().normalizedValue()).isEqualTo("SOFTWARE ENGINEER");
+		assertThat(result.identity().summary().normalizedValue())
+				.isEqualTo("Backend developer with two internships in payments, now looking for a first full-time role.");
+		assertThat(result.identity().summary().evidenceSnippet()).isEqualTo("Backend developer with two internships in payments,");
+		assertThat(result.identity().location().normalizedValue()).isEqualTo("Mumbai, India");
+	}
+
+	@Test
+	void digitsInAnEmailAddressAreNotAPhoneNumber() {
+		assertThat(parser.parse("Asha Rao\nasha-9876543210@example.com").identity().phone()).isNull();
+		assertThat(parser.parse("Asha Rao\nasha-9876543210@example.com | +91 90000 00001").identity().phone().normalizedValue())
+				.isEqualTo("+91 90000 00001");
+	}
+
+	@Test
+	void doesNotTakeOtherLinesForAJobTitleOrSummary() {
+		assertThat(parser.parse("Jordan Example\nMumbai, India\nSkills\nJava").identity().headline()).isNull();
+		assertThat(parser.parse("Jordan Example\njordan@example.com\nEXPERIENCE\nEngineer at Acme").identity().headline()).isNull();
+		assertThat(parser.parse("Jordan Example\nSkills\nJava").identity().summary()).isNull();
+		assertThat(parser.parse("Jordan Example\nSummary\n" + "A long line about work done well. \n".repeat(60)).identity().summary()).isNull();
+	}
 }
