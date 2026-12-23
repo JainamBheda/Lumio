@@ -44,6 +44,9 @@ public final class AtsLinks {
 			"robots.txt", "sitemap.xml", "j", "www", "app", "apps", "help", "support", "docs", "blog", "login", "signin",
 			"signup", "careers", "jobs", "cdn", "status", "developers", "wday", "oneclick-ui", "sr-jobs", "en-us");
 
+	/** Demonstration and test portals, whose openings are made up. */
+	private static final Pattern MADE_UP = Pattern.compile("[a-z0-9-]*demo\\d*|(?:sandbox|test|testing|staging|uat)\\d*");
+
 	private AtsLinks() {
 	}
 
@@ -58,6 +61,8 @@ public final class AtsLinks {
 						.replaceAll("[._-]+$", "");
 				String lower = id.toLowerCase(Locale.ROOT);
 				if (id.isEmpty() || NOT_BOARDS.contains(lower)) continue;
+				boolean named = finder.provider() == JobSourceType.KEKA || finder.provider() == JobSourceType.ZOHO_RECRUIT;
+				if (named && MADE_UP.matcher(lower.split("\\.", 2)[0]).matches()) continue;
 				if (matcher.groupCount() > 1) {
 					// Workday sites are often called Careers or Jobs; only Workday's own paths and locales are skipped.
 					String site = matcher.group(2);

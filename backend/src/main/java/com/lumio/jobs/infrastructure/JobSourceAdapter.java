@@ -160,6 +160,8 @@ public interface JobSourceAdapter {
 		String text = value == null ? "" : value.replace("<", "&lt;").strip();
 		if (text.isEmpty() || text.length() > 60 || !text.matches("(?i).*(\\d|fresher).*")) return "";
 		if (text.matches("(?i)freshers?")) return "Experience: open to freshers\n";
+		// "Fresher to 1 year" starts at none, not at one.
+		text = text.replaceFirst("(?i)^freshers?\\s*(?:to|-|–|/|or)\\s*(?=\\d)", "0 - ");
 		return "Experience: " + text + (text.matches("(?i).*\\b(years?|yrs?|months?|freshers?)\\b.*|.*\\d(years?|yrs?|months?)\\b.*") ? "" : " years") + "\n";
 	}
 

@@ -203,6 +203,13 @@ The boards added on 2026-12-18 were found by trying the names of employers that 
 
 The boards added on 2026-12-23 were found from public GitHub lists of India fresher openings, other projects' board lists and the [Career Site Jobs sample](https://github.com/AnointedxWolf/career-site-jobs-sample) (CC BY 4.0), used only for employer names and board identifiers. Each was then checked as above. A board was added if at least one India role looked open to freshers (by title or stated experience) or it had ten or more India roles. Left out: Paytm Payments Services (`paytmpayments`, Lever: 1,189 listings, nearly all field and account sales), Weekday (`weekdayworks`, Lever: a recruiter posting for unnamed clients, so the employer would be wrong) and Veeva (`veeva`, Lever: its board page returned HTTP 404).
 
+**A larger batch, also added on 2026-12-23**, is listed only in the registry (its note reads "Public job data answered and a sample posting page loaded."), not in the table above: 786 employers with about 14,696 listings in India when checked. 396 are on Zoho Recruit, 113 on Greenhouse, 107 on Keka, 76 on Oracle Recruiting, 66 on Ashby and 28 on Lever.
+
+- Board addresses came from public lists: the [career-ops employer registry](https://github.com/career-ops-hq/career-ops/tree/main/employers) (CC BY 4.0, with its third-party notices), the [ats-scrapers company lists](https://github.com/kalil0321/ats-scrapers) (MIT) and links in public GitHub repositories. No job listing was taken from them.
+- Each board was read once, at about one request a second per platform. It was added if it named its employer, one of its job pages opened, and it had a role in India that looked open to freshers, or at least three roles in India (five on Greenhouse, Lever, Ashby and Oracle).
+- Left out: sites marked `noindex` (565 Keka portals with India roles), staffing agencies and employers whose name or job text showed they recruit for others, demonstration sites, and boards with more openings than Lumio reads one by one (such as Fortis Healthcare and KPMG Global Services). The name and text checks are rules, so look through new sources on `/admin` for any that slipped past.
+- About 2,400 Greenhouse and Lever boards on the lists were not reached. The daily board search can still find them.
+
 ## Job feeds
 
 Feeds list many employers. Each listing is filed under the employer it names (a listing with no employer is skipped), and the source's own company is the feed. Every job card and job page names the feed ("via Jobicy") and links to the feed's listing, as both feeds' terms require. Checked 2026-12-05.

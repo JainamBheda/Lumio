@@ -37,6 +37,8 @@ class AtsLinksTest {
 				<a href="https://Acme.keka.com/careers/jobdetails/12">Keka</a>
 				<a href="https://acme.keka.com/#/login">Staff sign-in</a>
 				<a href="https://www.keka.com/careers">Keka itself</a>
+				<a href="https://salesdemo.keka.com/careers">Made-up jobs</a>
+				<a href="https://test1.zohorecruit.in/jobs/Careers">Made-up jobs</a>
 				<a href="https://acmelabs.zohorecruit.in/jobs/Careers/123/Developer">Zoho</a>
 				<a href="https://ab.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/job/1">Oracle</a>
 				<a href="https://jpx.fa.oraclecloud.com/hcmUI/CandidateExperience/en-GB/sites/CX_1001/jobs">Oracle</a>

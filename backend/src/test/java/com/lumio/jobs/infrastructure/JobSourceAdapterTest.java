@@ -40,6 +40,23 @@ class JobSourceAdapterTest {
 	}
 
 	@Test
+	void statedExperienceIsReadTheWayTheEmployerMeantIt() {
+		var analysis = new com.lumio.jobs.analysis.JobDescriptionAnalysisService();
+		java.util.function.Function<String, Integer> years = stated -> {
+			var found = analysis.analyze("Developer", "Pune", "FULL_TIME", JobSourceAdapter.experienceLine(stated) + "Java.").experience();
+			return found == null ? null : found.minimumYears();
+		};
+		assertThat(years.apply("Fresher to 1 year")).isZero();
+		assertThat(years.apply("Fresher")).isZero();
+		assertThat(years.apply("0")).isZero();
+		assertThat(years.apply("0 - 1")).isZero();
+		assertThat(years.apply("3 – 5 years")).isEqualTo(3);
+		assertThat(years.apply("4+ Yrs")).isEqualTo(4);
+		assertThat(JobSourceAdapter.experienceLine("As per norms")).isEmpty();
+		assertThat(JobSourceAdapter.experienceLine(null)).isEmpty();
+	}
+
+	@Test
 	void greenhouseFixtureMapsEveryPosting() {
 		var listings = new GreenhouseAdapter(client, "unused").map(fixture("greenhouse-rubrik"));
 
