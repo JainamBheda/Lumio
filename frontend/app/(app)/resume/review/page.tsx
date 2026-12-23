@@ -1,5 +1,6 @@
-import { ResumeExtractionReview } from "@/components/resume/resume-extraction-review";
+import { redirect } from "next/navigation";
 
+/** Checking and correcting the details is part of the resume page now; old links and bookmarks land there. */
 export default function ResumeReviewPage() {
-  return <ResumeExtractionReview />;
+  redirect("/resume");
 }

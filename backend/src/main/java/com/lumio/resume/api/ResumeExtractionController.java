@@ -1,5 +1,7 @@
 package com.lumio.resume.api;
 
+import java.util.List;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -12,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.lumio.resume.api.ResumeExtractionRequests.SaveReviewRequest;
+import com.lumio.resume.domain.CvPolisher;
 import com.lumio.resume.domain.ResumeExtractionSchema.ResumeExtraction;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -42,6 +45,19 @@ public final class ResumeExtractionController {
 	public ResumeExtraction review(@AuthenticationPrincipal UserDetails principal,
 			@RequestBody SaveReviewRequest request) {
 		return service.saveReview(principal == null ? null : principal.getUsername(), request.reviewData());
+	}
+
+	@PutMapping("/confirmed")
+	@Operation(summary = "Correct confirmed details and confirm them again in one step")
+	public ResumeExtraction correct(@AuthenticationPrincipal UserDetails principal,
+			@RequestBody SaveReviewRequest request) {
+		return service.correct(principal == null ? null : principal.getUsername(), request.reviewData());
+	}
+
+	@GetMapping("/suggestions")
+	@Operation(summary = "Wording fixes to accept or ignore; fixed rules, no AI, and nothing is changed")
+	public List<CvPolisher.Suggestion> suggestions(@AuthenticationPrincipal UserDetails principal) {
+		return service.suggestions(principal == null ? null : principal.getUsername());
 	}
 
 	@PostMapping("/reopen")

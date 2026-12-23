@@ -24,26 +24,36 @@ public final class CvPdfWriter {
 	public static final class UnprintableException extends Exception { }
 
 	private static final String FONT = "/org/apache/pdfbox/resources/ttf/LiberationSans-Regular.ttf";
-	private static final float MARGIN = 50;
-	private static final float WIDTH = PDRectangle.A4.getWidth() - 2 * MARGIN;
-	private static final float TEXT = 10;
 	private static final float INDENT = 12;
 
 	private final PDDocument document;
 	private final PDFont font;
+	private final CvLook look;
+	private final float margin;
+	private final float width;
+	/** The size of body text; the other sizes are set from it. */
+	private final float body;
 	private PDPageContentStream page;
 	private float y;
 
-	private CvPdfWriter(PDDocument document, PDFont font) {
+	private CvPdfWriter(PDDocument document, PDFont font, CvLook look) {
 		this.document = document;
 		this.font = font;
+		this.look = look;
+		this.margin = look.layout().margin;
+		this.width = PDRectangle.A4.getWidth() - 2 * margin;
+		this.body = look.layout().text;
 	}
 
 	public static byte[] write(TailoredCv cv) throws IOException, UnprintableException {
+		return write(cv, CvLook.PLAIN);
+	}
+
+	public static byte[] write(TailoredCv cv, CvLook look) throws IOException, UnprintableException {
 		try (PDDocument document = new PDDocument(); InputStream ttf = PDDocument.class.getResourceAsStream(FONT);
 				ByteArrayOutputStream output = new ByteArrayOutputStream()) {
 			if (ttf == null) throw new IOException("The PDF font is missing.");
-			var writer = new CvPdfWriter(document, PDType0Font.load(document, ttf, true));
+			var writer = new CvPdfWriter(document, PDType0Font.load(document, ttf, true), look);
 			writer.print(cv);
 			document.getDocumentInformation().setTitle(cv.fullName() == null ? "CV" : cv.fullName() + " - CV");
 			document.getDocumentCatalog().setLanguage("en-IN");
@@ -55,13 +65,14 @@ public final class CvPdfWriter {
 	private void print(TailoredCv cv) throws IOException, UnprintableException {
 		newPage();
 		try {
-			if (cv.fullName() != null) paragraph(cv.fullName(), 18, true, 0);
-			if (!cv.contact().isEmpty()) paragraph(String.join("  |  ", cv.contact()), 9, false, 0);
+			if (cv.fullName() != null) header(cv.fullName(), body + 8, true, look.accent().rgb);
+			if (cv.headline() != null) header(cv.headline(), body + 1, false, 0);
+			if (!cv.contact().isEmpty()) header(String.join("  |  ", cv.contact()), body - 1, false, 0);
 			for (TailoredCv.Section section : cv.sections()) {
 				heading(section.heading());
 				// A lone line reads as text; several are a list.
 				for (String line : section.lines()) {
-					if (section.lines().size() == 1) paragraph(line, TEXT, false, 0);
+					if (section.lines().size() == 1) paragraph(line, body);
 					else bullet(line);
 				}
 				for (TailoredCv.Entry entry : section.entries()) entry(entry);
@@ -75,7 +86,7 @@ public final class CvPdfWriter {
 	private void entry(TailoredCv.Entry entry) throws IOException, UnprintableException {
 		room(3);
 		titled(entry.title().isEmpty() ? entry.detail() : entry.title(), entry.dates());
-		if (!entry.title().isEmpty() && !entry.detail().isEmpty()) paragraph(entry.detail(), 9, false, 0);
+		if (!entry.title().isEmpty() && !entry.detail().isEmpty()) paragraph(entry.detail(), body - 1);
 		for (String point : entry.bullets()) bullet(point);
 		// As points, not bare lines: parsers take a bare line in this place for the next job.
 		if (!entry.technologies().isEmpty()) bullet("Technologies: " + String.join(", ", entry.technologies()));
@@ -85,45 +96,64 @@ public final class CvPdfWriter {
 
 	private void heading(String text) throws IOException, UnprintableException {
 		room(4);
-		y -= 8;
-		paragraph(text.toUpperCase(java.util.Locale.ROOT), 11, true, 0);
-		page.setLineWidth(0.5f);
-		// Below the letters: y is the line they stand on.
-		page.moveTo(MARGIN, y - 4);
-		page.lineTo(MARGIN + WIDTH, y - 4);
-		page.stroke();
-		y -= 7;
+		y -= body * 0.8f;
+		float size = body + 1;
+		step(size);
+		// y is the line the letters stand on, so the band and the rule are drawn a little below it.
+		if (look.layout().banded) {
+			fill(look.accent().tint());
+			page.addRect(margin, y - 4, width, size + 5);
+			page.fill();
+		}
+		text(printable(text.toUpperCase(java.util.Locale.ROOT)), margin + (look.layout().banded ? 4 : 0), size, true, look.accent().rgb);
+		if (!look.layout().banded) {
+			stroke(look.accent().rgb);
+			page.setLineWidth(0.5f);
+			page.moveTo(margin, y - 4);
+			page.lineTo(margin + width, y - 4);
+			page.stroke();
+		}
+		y -= body * 0.7f;
+	}
+
+	private void header(String value, float size, boolean strong, int color) throws IOException, UnprintableException {
+		for (String line : wrap(printable(value), size, width)) {
+			step(size);
+			text(line, look.layout().centered ? margin + (width - width(line, size)) / 2 : margin, size, strong, color);
+		}
 	}
 
 	/** The title with its dates at the right edge; the title wraps before it reaches them. */
 	private void titled(String title, String dates) throws IOException, UnprintableException {
 		String when = printable(dates);
-		float space = when.isEmpty() ? 0 : width(when, 9) + 12;
-		List<String> lines = wrap(printable(title), TEXT + 0.5f, WIDTH - space);
+		float space = when.isEmpty() ? 0 : width(when, body - 1) + 12;
+		List<String> lines = wrap(printable(title), body + 0.5f, width - space);
 		for (int line = 0; line < lines.size(); line++) {
-			step(TEXT + 0.5f);
-			text(lines.get(line), MARGIN, TEXT + 0.5f, true);
-			if (line == 0 && !when.isEmpty()) text(when, MARGIN + WIDTH - width(when, 9), 9, false);
+			step(body + 0.5f);
+			text(lines.get(line), margin, body + 0.5f, true, 0);
+			if (line == 0 && !when.isEmpty()) text(when, margin + width - width(when, body - 1), body - 1, false, 0);
 		}
 	}
 
 	private void bullet(String value) throws IOException, UnprintableException {
-		List<String> lines = wrap(printable(value), TEXT, WIDTH - INDENT);
+		List<String> lines = wrap(printable(value), body, width - INDENT);
 		for (int line = 0; line < lines.size(); line++) {
-			step(TEXT);
-			if (line == 0) text("\u2022", MARGIN + 2, TEXT, false);
-			text(lines.get(line), MARGIN + INDENT, TEXT, false);
+			step(body);
+			if (line == 0) text("\u2022", margin + 2, body, false, 0);
+			text(lines.get(line), margin + INDENT, body, false, 0);
 		}
 	}
 
-	private void paragraph(String value, float size, boolean strong, float indent) throws IOException, UnprintableException {
-		for (String line : wrap(printable(value), size, WIDTH - indent)) {
+	private void paragraph(String value, float size) throws IOException, UnprintableException {
+		for (String line : wrap(printable(value), size, width)) {
 			step(size);
-			text(line, MARGIN + indent, size, strong);
+			text(line, margin, size, false, 0);
 		}
 	}
 
-	private void text(String value, float x, float size, boolean strong) throws IOException {
+	private void text(String value, float x, float size, boolean strong, int color) throws IOException {
+		fill(color);
+		stroke(color);
 		page.beginText();
 		page.setFont(font, size);
 		// The bundled font has one weight, so headings get a thin outline of the same colour.
@@ -134,16 +164,24 @@ public final class CvPdfWriter {
 		page.endText();
 	}
 
+	private void fill(int rgb) throws IOException {
+		page.setNonStrokingColor((rgb >> 16 & 0xFF) / 255f, (rgb >> 8 & 0xFF) / 255f, (rgb & 0xFF) / 255f);
+	}
+
+	private void stroke(int rgb) throws IOException {
+		page.setStrokingColor((rgb >> 16 & 0xFF) / 255f, (rgb >> 8 & 0xFF) / 255f, (rgb & 0xFF) / 255f);
+	}
+
 	/** Moves down one line of this size, onto a new page when there is no room left. */
 	private void step(float size) throws IOException {
-		float height = size * 1.35f;
-		if (y - height < MARGIN) newPage();
+		float height = size * look.layout().leading;
+		if (y - height < margin) newPage();
 		y -= height;
 	}
 
 	/** Keeps a heading or title with the lines that follow it. */
 	private void room(int lines) throws IOException {
-		if (y - lines * TEXT * 1.35f < MARGIN) newPage();
+		if (y - lines * body * look.layout().leading < margin) newPage();
 	}
 
 	private void newPage() throws IOException {
@@ -151,7 +189,7 @@ public final class CvPdfWriter {
 		PDPage next = new PDPage(PDRectangle.A4);
 		document.addPage(next);
 		page = new PDPageContentStream(document, next);
-		y = PDRectangle.A4.getHeight() - MARGIN;
+		y = PDRectangle.A4.getHeight() - margin;
 	}
 
 	private List<String> wrap(String value, float size, float limit) throws IOException {

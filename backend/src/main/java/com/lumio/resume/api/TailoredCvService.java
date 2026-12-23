@@ -18,6 +18,7 @@ import com.lumio.jobs.api.JobCatalogService;
 import com.lumio.jobs.api.JobPostingFacts;
 import com.lumio.profile.api.CandidateProfileService;
 import com.lumio.resume.domain.CvDocxWriter;
+import com.lumio.resume.domain.CvLook;
 import com.lumio.resume.domain.CvPdfWriter;
 import com.lumio.resume.domain.CvTailor;
 import com.lumio.resume.domain.ResumeExtractionSchema.ResumeReviewData;
@@ -74,12 +75,21 @@ public class TailoredCvService {
 	@Transactional(readOnly = true)
 	public CvFileService.CvFile file(String email, UUID jobId, Format format) {
 		Tailored made = tailor(email, jobId);
-		if (made.cv() == null) {
-			throw new ApiException(409, ErrorCodes.CONFLICT, "CV not confirmed", "Review and confirm your CV details first.");
-		}
+		if (made.cv() == null) throw notConfirmed();
+		return print(made.cv(), CvLook.PLAIN, format, filename(format, made.cv().fullName(), made.posting().title(), made.posting().company()));
+	}
+
+	/** The whole confirmed CV in the candidate's own order, for no listing in particular, printed in the look they chose. */
+	@Transactional(readOnly = true)
+	public CvFileService.CvFile designed(String email, CvLook look, Format format) {
+		TailoredCv cv = facts(email).map(data -> CvTailor.tailor(data, List.of())).orElseThrow(TailoredCvService::notConfirmed);
+		return print(cv, look, format, filename(format, cv.fullName(), "CV"));
+	}
+
+	private static CvFileService.CvFile print(TailoredCv cv, CvLook look, Format format, String filename) {
 		try {
-			byte[] content = format == Format.PDF ? CvPdfWriter.write(made.cv()) : CvDocxWriter.write(made.cv());
-			return new CvFileService.CvFile(filename(made, format), format.mimeType, content);
+			byte[] content = format == Format.PDF ? CvPdfWriter.write(cv, look) : CvDocxWriter.write(cv, look);
+			return new CvFileService.CvFile(filename, format.mimeType, content);
 		}
 		catch (CvPdfWriter.UnprintableException letters) {
 			throw new ApiException(409, ErrorCodes.CONFLICT, "Use the Word file",
@@ -88,6 +98,10 @@ public class TailoredCvService {
 		catch (IOException failure) {
 			throw new IllegalStateException("The CV could not be written.", failure);
 		}
+	}
+
+	private static ApiException notConfirmed() {
+		return new ApiException(409, ErrorCodes.CONFLICT, "CV not confirmed", "Review and confirm your CV details first.");
 	}
 
 	/** Whether there are confirmed facts to build a CV from. */
@@ -113,8 +127,8 @@ public class TailoredCvService {
 	}
 
 	/** "Asha Rao - Java Developer - Acme.pdf", with only letters, digits and plain punctuation. */
-	private static String filename(Tailored made, Format format) {
-		String name = Stream.of(made.cv().fullName(), made.posting().title(), made.posting().company())
+	private static String filename(Format format, String... parts) {
+		String name = Stream.of(parts)
 				.filter(part -> part != null && !part.isBlank())
 				.map(part -> part.replaceAll("[^\\p{L}\\p{M}\\p{N} .,&+()-]+", " ").replaceAll("\\s+", " ").strip())
 				.filter(part -> !part.isEmpty()).map(part -> part.length() > 60 ? part.substring(0, 60).strip() : part)

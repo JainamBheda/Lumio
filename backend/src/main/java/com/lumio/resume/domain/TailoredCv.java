@@ -7,7 +7,7 @@ import java.util.List;
  * A CV built from the candidate's confirmed facts and ordered for one listing. {@code changes} says what moved, and
  * {@code missing} names what the listing asks for that the confirmed CV doesn't mention: those are never written in.
  */
-public record TailoredCv(String fullName, List<String> contact, List<String> skills, List<Entry> experience,
+public record TailoredCv(String fullName, String headline, List<String> contact, String summary, List<String> skills, List<Entry> experience,
 		List<Entry> projects, List<Entry> education, List<String> certifications, List<String> achievements,
 		List<String> matched, List<String> missing, List<String> changes) {
 
@@ -20,6 +20,7 @@ public record TailoredCv(String fullName, List<String> contact, List<String> ski
 	/** The sections in print order, without empty ones. The PDF, the Word file and the preview all use this order. */
 	public List<Section> sections() {
 		List<Section> sections = new ArrayList<>();
+		if (summary != null) sections.add(new Section("Summary", List.of(), List.of(summary)));
 		if (!skills.isEmpty()) sections.add(new Section("Skills", List.of(), List.of(String.join(", ", skills))));
 		if (!experience.isEmpty()) sections.add(new Section("Experience", experience, List.of()));
 		if (!projects.isEmpty()) sections.add(new Section("Projects", projects, List.of()));

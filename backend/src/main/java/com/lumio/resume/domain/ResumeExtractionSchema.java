@@ -27,7 +27,8 @@ public final class ResumeExtractionSchema {
 			ExtractionMethod extractionMethod, double confidence, ValidationStatus validationStatus) { }
 
 	public record Identity(FieldValue fullName, FieldValue email, FieldValue phone, FieldValue location,
-			FieldValue linkedIn, FieldValue gitHub, FieldValue portfolio, List<FieldValue> otherProfessionalLinks) { }
+			FieldValue linkedIn, FieldValue gitHub, FieldValue portfolio, List<FieldValue> otherProfessionalLinks,
+			FieldValue headline, FieldValue summary) { }
 	public record Education(FieldValue institution, FieldValue degree, FieldValue specialization,
 			FieldValue startDate, FieldValue endDate, FieldValue grade, List<FieldValue> achievements) { }
 	public record Experience(FieldValue company, FieldValue designation, FieldValue employmentType,
@@ -44,8 +45,9 @@ public final class ResumeExtractionSchema {
 	public record ResumeReviewData(IdentityReview identity, List<EducationReview> education,
 			List<ExperienceReview> experience, List<ProjectReview> projects, List<String> skills,
 			List<CertificationReview> certifications, List<AchievementReview> achievements) { }
+	/** {@code headline} and {@code summary} are null in reviews saved before they were read. */
 	public record IdentityReview(String fullName, String email, String phone, String location,
-			String linkedIn, String gitHub, String portfolio, List<String> otherProfessionalLinks) { }
+			String linkedIn, String gitHub, String portfolio, List<String> otherProfessionalLinks, String headline, String summary) { }
 	public record EducationReview(String institution, String degree, String specialization, String startDate,
 			String endDate, String grade, List<String> achievements) { }
 	public record ExperienceReview(String company, String designation, String employmentType, String location,

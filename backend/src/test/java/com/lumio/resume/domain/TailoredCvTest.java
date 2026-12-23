@@ -20,7 +20,8 @@ import com.lumio.resume.domain.ResumeExtractionSchema.ResumeReviewData;
 class TailoredCvTest {
 
 	private static final ResumeReviewData ASHA = new ResumeReviewData(
-			new IdentityReview("Asha Rao", "asha@example.com", "+91 90000 00001", "Pune", "https://www.linkedin.com/in/asha", null, null, List.of()),
+			new IdentityReview("Asha Rao", "asha@example.com", "+91 90000 00001", "Pune", "https://www.linkedin.com/in/asha", null, null, List.of("https://leetcode.com/asha"),
+					"Java Developer", "Backend developer who likes small, tested services."),
 			List.of(new EducationReview("Example Institute", "B.Tech", "Computer Science", "2020", "2024", "8.6 CGPA", List.of())),
 			List.of(new ExperienceReview("Beta Labs", "Developer", "Full-time", "Pune", "2024-06", "Present",
 					List.of("Reviewed code for three teams", "Built reports in SQL used by 40 people"), List.of("Redis"),
@@ -66,7 +67,7 @@ class TailoredCvTest {
 		TailoredCv cv = CvTailor.tailor(new ResumeReviewData(null, null, null, null, null, null, null), List.of("Java"));
 		assertThat(cv.sections()).isEmpty();
 		assertThat(cv.missing()).containsExactly("Java");
-		var blank = new ResumeReviewData(new IdentityReview(" ", null, null, null, null, null, null, null), null,
+		var blank = new ResumeReviewData(new IdentityReview(" ", null, null, null, null, null, null, null, " ", null), null,
 				java.util.Arrays.asList(null, new ExperienceReview(null, null, null, null, null, null, null, null, null)), null, List.of(" "), null, null);
 		assertThat(CvTailor.tailor(blank, List.of()).sections()).isEmpty();
 	}
@@ -86,7 +87,8 @@ class TailoredCvTest {
 		String pdf = new PdfResumeExtractor().extract(CvPdfWriter.write(cv), 20, 100_000);
 		String docx = new DocxResumeExtractor().extract(CvDocxWriter.write(cv), 20, 100_000);
 		for (String text : List.of(pdf, docx)) {
-			assertThat(text).contains("Asha Rao", "asha@example.com", "linkedin.com/in/asha", "SKILLS", "Java, SQL, CSS, Figma",
+			assertThat(text).contains("Asha Rao", "asha@example.com", "linkedin.com/in/asha", "leetcode.com/asha", "Java Developer",
+					"Backend developer who likes small, tested services.", "SKILLS", "Java, SQL, CSS, Figma",
 					"Developer at Beta Labs", "Jun 2024 - Present", "Cut report time by 30% with Java", "github.com/asha/shop",
 					"B.Tech, Computer Science", "Example Institute, 8.6 CGPA", "Java Basics | Example Org | Feb 2024");
 			var read = new DeterministicResumeParser().parse(text);
@@ -97,7 +99,28 @@ class TailoredCvTest {
 			assertThat(read.projects()).extracting(project -> project.name().normalizedValue())
 					.containsExactly("Shop API (Lead)", "Photo wall");
 			assertThat(read.education()).hasSize(1);
+			assertThat(read.identity().headline().normalizedValue()).isEqualTo("Java Developer");
+			assertThat(read.identity().summary().normalizedValue()).isEqualTo("Backend developer who likes small, tested services.");
 		}
+	}
+
+	/** A design is only a look: whichever is chosen, an application system reads the same words. */
+	@Test
+	void everyDesignSaysTheSame() throws Exception {
+		TailoredCv cv = CvTailor.tailor(ASHA, List.of());
+		String pdf = sameText(new PdfResumeExtractor().extract(CvPdfWriter.write(cv), 20, 100_000));
+		String docx = sameText(new DocxResumeExtractor().extract(CvDocxWriter.write(cv), 20, 100_000));
+		for (CvLook.Layout layout : CvLook.Layout.values()) {
+			for (CvLook.Accent accent : CvLook.Accent.values()) {
+				CvLook look = new CvLook(layout, accent);
+				assertThat(sameText(new PdfResumeExtractor().extract(CvPdfWriter.write(cv, look), 20, 100_000))).as("%s", look).isEqualTo(pdf);
+				assertThat(sameText(new DocxResumeExtractor().extract(CvDocxWriter.write(cv, look), 20, 100_000))).as("%s", look).isEqualTo(docx);
+			}
+		}
+	}
+
+	private static String sameText(String text) {
+		return text.replaceAll("\\s+", " ").strip();
 	}
 
 	@Test
