@@ -20,7 +20,7 @@ os.environ["USE_HUB_KERNELS"] = "NO"
 import bitsandbytes as bnb
 import psutil
 import torch
-from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
+from peft import LoraConfig, PeftModel, get_peft_model, prepare_model_for_kbit_training
 from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 from transformers.utils import logging
 
@@ -65,6 +65,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--base", required=True)
     p.add_argument("--data", required=True)
+    p.add_argument("--start-from", help="an adapter to train further, instead of a new one")
     p.add_argument("--out", required=True)
     p.add_argument("--epochs", type=float, default=2)
     p.add_argument("--minutes", type=float, default=60)
@@ -94,9 +95,12 @@ def main():
     embeddings.data = kept[:1]
     model = prepare_model_for_kbit_training(model, activation_checkpointing_kwargs={"use_reentrant": False})
     embeddings.data = kept
-    model = get_peft_model(model, LoraConfig(
-        r=a.rank, lora_alpha=2 * a.rank, lora_dropout=0.05, task_type="CAUSAL_LM",
-        target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]))
+    if a.start_from:
+        model = PeftModel.from_pretrained(model, a.start_from, is_trainable=True)
+    else:
+        model = get_peft_model(model, LoraConfig(
+            r=a.rank, lora_alpha=2 * a.rank, lora_dropout=0.05, task_type="CAUSAL_LM",
+            target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]))
     model.print_trainable_parameters()
     weights = [w for w in model.parameters() if w.requires_grad]
     optimizer = bnb.optim.AdamW8bit(weights, lr=a.lr, weight_decay=0.01)

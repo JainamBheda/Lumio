@@ -96,8 +96,9 @@ public final class Grounding {
 		figures(problems, sentences, facts, corpus);
 		experience(problems, claims, facts);
 		skills(problems, claims, facts, corpus);
-		achievements(problems, sentences, facts);
+		achievements(problems, List.of(SENTENCES.split(withoutTheRole(claims, facts))), facts);
 		organisations(problems, claims, corpus);
+		if (saysTheyWorkedThere(sentences, facts)) problems.add("It said you have worked at this employer.");
 		return problems;
 	}
 
@@ -151,6 +152,28 @@ public final class Grounding {
 		boolean unconfirmed = found.stream().anyMatch(skill -> !allowed.contains(skill) && found.stream()
 				.noneMatch(other -> !other.equals(skill) && allowed.contains(other) && other.contains(skill)));
 		if (unconfirmed) problems.add("It mentioned a skill you haven't confirmed.");
+	}
+
+	/**
+	 * A "Certified Lab Scientist" role is the employer's wording, not a certificate the candidate claims, unless the
+	 * sentence says the candidate is one.
+	 */
+	private static String withoutTheRole(String text, OutreachFacts facts) {
+		if (facts.jobTitle() == null || facts.jobTitle().isBlank()) return text;
+		return Pattern.compile("(?<!\\b(?i:am|['’]m|as|was|been) (?i:an? )?)" + Pattern.quote(facts.jobTitle())).matcher(text)
+				.replaceAll("role");
+	}
+
+	/** "At Northwind Labs, I built" in an email to Northwind Labs, from someone who has never worked there. */
+	private static boolean saysTheyWorkedThere(List<String> sentences, OutreachFacts facts) {
+		String company = facts.company();
+		if (company == null || company.isBlank() || facts.employers().stream().anyMatch(company::equalsIgnoreCase)
+				|| facts.wins().stream().anyMatch(win -> company.equalsIgnoreCase(win.place()))) return false;
+		String name = Pattern.quote(company);
+		Pattern claim = Pattern.compile("^(?:[-•*]\\s+)?(?:(?i:while|during my (?:time|internship)|in my (?:role|time)) )?(?i:at) " + name
+				+ ",? I (?!would|could|can|will|hope|want|am\\b)|\\bI (?:have |previously )?(?:worked|interned|trained) (?:at|for|with) "
+				+ name);
+		return sentences.stream().anyMatch(sentence -> claim.matcher(sentence).find());
 	}
 
 	/** A sentence claiming a result must share words with one of the candidate's confirmed results. */
