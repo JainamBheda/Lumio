@@ -69,13 +69,14 @@ Everything is in `backend/src/test/resources/outreach-eval/`.
 |---|---|
 | `jobs.jsonl` | 560 real postings, 20 in each of 28 fields: title, employer, skills, qualifications, duties, a summary |
 | `referral-cases.json` | 64 cases: a made-up candidate for each field against two postings, and 8 edge cases |
+| `referral-cases-2.json` | 40 more: a new candidate and posting for each field, and 12 with few or tricky details |
 | `referral-examples.json` | 28 reference emails, and 19 faults that each make one of them wrong in one way |
 
 Candidates, colleges and their employers are made up. The reference emails were written with an AI model for this set
 and checked by the tests; **no recruiter or employee has rated them**.
 
 `ReferralEvalTest` checks each draft twice: `Grounding` (nothing untrue) and `ReferralRubric` (role, employer, ask,
-evidence, CV, way out, tone). It runs on templates and reference emails in every build, and checks that all 19 faults
+evidence if there is any, CV, way out, tone). It runs on templates and reference emails in every build, and checks that all 19 faults
 are caught. To score the configured models on all 64 cases (this calls the provider and uses its quota):
 
 ```bash
