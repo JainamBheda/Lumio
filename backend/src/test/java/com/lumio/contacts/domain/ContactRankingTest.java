@@ -44,7 +44,7 @@ class ContactRankingTest {
 				generalOnThisListing));
 		all.sort(ContactRanking.BEST_FIRST);
 
-		assertThat(all).containsExactly(thisListing, checked, recruiter, inbox, employee, generalOnThisListing, general);
+		assertThat(all).containsExactly(thisListing, checked, recruiter, inbox, generalOnThisListing, general, employee);
 		assertThat(ContactRanking.enough(thisListing)).isTrue();
 		assertThat(ContactRanking.enough(recruiter)).isTrue();
 		assertThat(ContactRanking.enough(inbox)).isFalse();

@@ -27,6 +27,7 @@ import {
   requestPasswordReset,
 } from "@/lib/auth-api";
 import { creditStore } from "@/lib/credits-api";
+import { pageCache } from "@/lib/page-cache";
 import { draftStore } from "@/lib/outreach-store";
 import {
   type AuthFieldErrors,
@@ -216,8 +217,12 @@ export function AuthForm({
         // Another account may have used this tab before; its balance and emails must not show.
         creditStore.reset();
         draftStore.reset();
+        const used = pageCache.used();
+        pageCache.clear();
         leaving = true;
-        router.push(config.redirectTo);
+        // Next.js keeps visited pages alive, so after someone else's session only a full load clears them.
+        if (used) window.location.assign(config.redirectTo);
+        else router.push(config.redirectTo);
       }
     } catch (error: unknown) {
       const mapped =

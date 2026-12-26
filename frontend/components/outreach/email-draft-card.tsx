@@ -2,17 +2,18 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ExternalLinkIcon, Loader2Icon, MailIcon, PaperclipIcon, SendIcon } from "lucide-react";
+import { ExternalLinkIcon, Loader2Icon, MailIcon, MoreHorizontalIcon, PaperclipIcon, SendIcon } from "lucide-react";
 
 import { CompanyLogo } from "@/components/app/company-logo";
 import { AiChoice, StyleOptions } from "@/components/outreach/style-picker";
 import { TypedText, WritingLines, WritingProgress } from "@/components/outreach/writing";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { OutreachOptions } from "@/lib/career-api";
 import {
-  attachCv, cancelSend, closeDraft, confidenceText, cvProblem, failureText, followUpDue, fullText, livePreview, mailtoLink, markBounced,
+  attachCv, cancelSend, closeDraft, confidenceText, cvProblem, emailPreview, failureText, followUpDue, fullText, livePreview, mailtoLink, markBounced,
   markDraftSent, markReplied, progressText, removeDraft, retryDraft, rewriteDraft, rewriteLabel, saveDraftText, setRecipient,
   SOURCE_TEXT, statusLabel, STYLE_COPY, wordCount, writeFollowUp,
   type CvFile, type EmailStyleId, type GmailState, type OutreachDraft, type StyleInfo,
@@ -37,11 +38,14 @@ export type Run = (action: () => Promise<OutreachDraft | void>, done?: string) =
  * One styled email: its progress while Lumio works, then the address, the text and what can be done with it. `arrived`
  * is set when the text was finished while the candidate looked on; `onShown` says it has been shown arriving.
  */
-export function EmailDraftCard({ draft, live, styles, options, pending, run, sender, onOpen, tips, arrived, onShown }: {
+export function EmailDraftCard({ draft, live, styles, options, pending, run, sender, onOpen, tips, arrived, onShown, startOpen }: {
   draft: OutreachDraft; live: string | undefined; styles: StyleInfo[]; options: OutreachOptions | null; pending: boolean; run: Run;
-  sender: Sender | null; onOpen: (id: string) => void; tips: boolean; arrived: boolean; onShown: () => void;
+  startOpen: boolean; sender: Sender | null; onOpen: (id: string) => void; tips: boolean; arrived: boolean; onShown: () => void;
 }) {
   const status = statusLabel(draft);
+  // A text that has just been written opens by itself; otherwise the card stays short until it is opened.
+  const [opened, setOpened] = useState(startOpen);
+  if (arrived && !opened) setOpened(true);
   const editable = draft.status === "READY" || draft.status === "NEEDS_USER";
   const sending = draft.status === "SENDING";
   const inProgress = draft.group === "IN_PROGRESS" && !sending;
@@ -91,7 +95,15 @@ export function EmailDraftCard({ draft, live, styles, options, pending, run, sen
         ) : null}
         {draft.notice && !inProgress ? <p role="status" className="text-sm text-warning">{draft.notice}</p> : null}
         {editable || sending || finished ? <Contact draft={draft} editable={editable} pending={pending} run={run} /> : null}
-        {editable ? (
+        {editable && !opened ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="line-clamp-2 min-w-0 flex-1 basis-60 text-sm text-muted-foreground">{emailPreview(draft.content)}</p>
+            <Button size="sm" variant={draft.status === "READY" ? "default" : "outline"} onClick={() => setOpened(true)}>
+              {draft.status === "READY" ? "Review and send" : "Read the email"}
+            </Button>
+          </div>
+        ) : null}
+        {editable && opened ? (
           <Editor key={`${draft.id}:${draft.updatedAt}`} draft={draft} live={live} styles={styles} options={options} pending={pending}
             run={run} sender={sender} arrived={arrived} onShown={onShown} />
         ) : null}
@@ -253,10 +265,10 @@ function Editor({ draft, live, styles, options, pending, run, sender, arrived, o
         {words} words{range ? ` · ${STYLE_COPY[range.id].label} aims for ${range.minWords}–${range.maxWords}` : ""}
       </p>
       {draft.footer ? (
-        <div className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
-          <p className="font-medium text-foreground">Added below your email</p>
-          <p className="mt-1">{draft.footer}</p>
-        </div>
+        <details className="text-xs text-muted-foreground">
+          <summary className="cursor-pointer">Pentalamp adds a short footer below your email</summary>
+          <p className="mt-1 rounded-lg border border-dashed p-3">{draft.footer}</p>
+        </details>
       ) : null}
       {sender && sender.gmail !== "OFF" ? (
         <div className="space-y-1 rounded-lg border p-3 text-sm">
@@ -282,18 +294,28 @@ function Editor({ draft, live, styles, options, pending, run, sender, arrived, o
             <SendIcon aria-hidden="true" />Send from Gmail
           </Button>
         ) : null}
-        <Button size="sm" variant="outline" disabled={pending || !changed || !content.trim()}
-          onClick={() => void run(() => saveDraftText(draft.id, content, subject), "Edits saved.")}>Save edits</Button>
-        <Button size="sm" variant="outline" onClick={() => void copy()}>Copy</Button>
-        {mailto ? <Button size="sm" variant={canSend ? "outline" : "default"} asChild><a href={mailto}>Open in mail app</a></Button> : null}
-        {ready && draft.recipient ? (
-          <Button size="sm" variant="outline" disabled={pending || changed} onClick={() => void run(() => markDraftSent(draft.id), followUp ? "Marked as sent." : "Marked as sent, and tracked in Applications.")}>Mark as sent</Button>
+        {changed ? (
+          <Button size="sm" variant="outline" disabled={pending || !content.trim()}
+            onClick={() => void run(() => saveDraftText(draft.id, content, subject), "Edits saved.")}>Save edits</Button>
         ) : null}
+        {mailto ? <Button size="sm" variant={canSend ? "outline" : "default"} asChild><a href={mailto}>Open in mail app</a></Button> : null}
         {followUp ? null : (
           <Button size="sm" variant="ghost" disabled={pending} onClick={() => setRewriting((value) => !value)} aria-expanded={rewriting}>{rewriteLabel(draft)}</Button>
         )}
-        <Button size="sm" variant="ghost" disabled={pending} onClick={() => void run(() => closeDraft(draft.id), "Closed.")}>Close</Button>
-        <Button size="sm" variant="ghost" disabled={pending} onClick={() => void run(() => removeDraft(draft.id), "Removed.")}>Remove</Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="sm" variant="ghost" disabled={pending} aria-label="More for this email"><MoreHorizontalIcon aria-hidden="true" /></Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuItem onSelect={() => void copy()}>Copy the email</DropdownMenuItem>
+            {ready && draft.recipient ? (
+              <DropdownMenuItem disabled={changed} onSelect={() => void run(() => markDraftSent(draft.id), followUp ? "Marked as sent." : "Marked as sent, and tracked in Applications.")}>I sent it myself</DropdownMenuItem>
+            ) : null}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => void run(() => closeDraft(draft.id), "Closed.")}>Close without sending</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => void run(() => removeDraft(draft.id), "Removed.")}>Remove</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         {copied ? <span role="status" className="text-xs text-muted-foreground">{copied}</span> : null}
       </div>
       {changed && ready ? <p className="text-xs text-muted-foreground">Save your edits before sending, opening the email in your mail app or marking it sent.</p> : null}

@@ -3,33 +3,34 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon, SendIcon } from "lucide-react";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { getGmail } from "@/lib/gmail-api";
 import {
-  checklistSteps, getChecklist, setChecklistDismissed, TOP_MATCHES, type Checklist, type ChecklistGmail, type ChecklistStep,
+  checklistSteps, getChecklist, TOP_MATCHES, type Checklist, type ChecklistGmail, type ChecklistStep,
 } from "@/lib/matches-api";
+import { pageCache } from "@/lib/page-cache";
 import { cn } from "@/lib/utils";
 
 /**
  * The three steps to the first applications, at the top of Apply Jobs: add a CV, connect Gmail, apply to the best
- * matches with the free credits. It can be folded to one line (kept on the account) and leaves once every step is done.
+ * matches with the free credits. One line with the step to do now; the rest unfold. It leaves once every step is done.
  * `applied` counts the jobs that already have an application email; `onApply` drafts the best matches' emails.
  */
 export function OnboardingChecklist({ applied, appliedLoaded, applying, credits, onApply }: {
   applied: number; appliedLoaded: boolean; applying: boolean; credits: number | null; onApply: () => void;
 }) {
-  const [state, setState] = useState<Checklist | null>(null);
-  const [gmail, setGmail] = useState<ChecklistGmail>("OFF");
+  const [state, setState] = useState<Checklist | null>(() => pageCache.get<Checklist>("checklist"));
+  const [gmail, setGmail] = useState<ChecklistGmail>(() => pageCache.get<ChecklistGmail>("checklist-gmail") ?? "OFF");
+  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     let live = true;
-    getChecklist().then((value) => { if (live) setState(value); }).catch(() => { /* The checklist is optional. */ });
-    getGmail().then((status) => {
-      if (!live) return;
-      setGmail(!status.available ? "OFF" : status.connected ? "CONNECTED" : status.reconnect ? "RECONNECT" : "NOT_CONNECTED");
-    }).catch(() => { /* Shown as switched off. */ });
+    pageCache.load("checklist", getChecklist).then((value) => { if (live) setState(value); }).catch(() => { /* The checklist is optional. */ });
+    pageCache.load<ChecklistGmail>("checklist-gmail", async () => {
+      const status = await getGmail();
+      return !status.available ? "OFF" : status.connected ? "CONNECTED" : status.reconnect ? "RECONNECT" : "NOT_CONNECTED";
+    }).then((value) => { if (live) setGmail(value); }).catch(() => { /* Shown as switched off. */ });
     return () => { live = false; };
   }, []);
 
@@ -37,76 +38,40 @@ export function OnboardingChecklist({ applied, appliedLoaded, applying, credits,
   const steps = checklistSteps({ resumeConfirmed: state.resumeConfirmed, applied, gmail });
   const done = steps.filter((step) => step.done).length;
   if (done === steps.length) return null;
-  // The one step to do now: it is the only one with a solid button.
-  const next = steps.find((step) => !step.done)?.key;
-
-  async function fold(folded: boolean) {
-    const previous = state;
-    setState((current) => current && { ...current, dismissed: folded });
-    try {
-      await setChecklistDismissed(folded);
-    } catch {
-      setState(previous);
-      toast.error(folded ? "Couldn't fold the steps. Try again." : "Couldn't show the steps. Try again.");
-    }
-  }
-
-  const progress = (
-    <div className="flex items-center gap-3">
-      <div className="h-1.5 w-24 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-        <div className="h-full rounded-full bg-(image:--flame) transition-[width]" style={{ width: `${(done / steps.length) * 100}%` }} />
-      </div>
-      <span className="text-sm text-muted-foreground">{done} of {steps.length} done</span>
-    </div>
-  );
-
-  if (state.dismissed) {
-    return (
-      <section aria-label="Get started" className="dark ember-soft flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h2 className="font-semibold">Get started</h2>
-          {progress}
-        </div>
-        <Button size="sm" variant="ghost" onClick={() => void fold(false)} aria-expanded={false}>
-          Show steps<ChevronDownIcon aria-hidden="true" />
-        </Button>
-      </section>
-    );
-  }
+  // The one step to do now. A step with nothing to open (Gmail not switched on) waits its turn in the full list.
+  const next = steps.find((step) => !step.done && (step.href !== null || step.key === "apply"));
 
   return (
-    <section aria-labelledby="checklist-title" className="dark ember-soft rounded-xl p-4 sm:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <h2 id="checklist-title" className="font-semibold">Get started</h2>
-          {progress}
+    <section aria-labelledby="checklist-title" className="dark ember-soft rounded-xl px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <div className="min-w-0">
+          <h2 id="checklist-title" className="text-sm font-semibold">{next ? `Next: ${next.title}` : "Get started"}</h2>
+          <p className="text-xs text-muted-foreground">{done} of {steps.length} steps done</p>
         </div>
-        <Button size="sm" variant="ghost" onClick={() => void fold(true)} aria-expanded={true}>
-          Fold<ChevronUpIcon aria-hidden="true" />
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {next ? <StepAction step={next} next cvReady={steps[0].done} applying={applying} credits={credits} onApply={onApply} /> : null}
+          <Button size="sm" variant="ghost" onClick={() => setOpen((value) => !value)} aria-expanded={open}>
+            {open ? "Hide steps" : "All steps"}{open ? <ChevronUpIcon aria-hidden="true" /> : <ChevronDownIcon aria-hidden="true" />}
+          </Button>
+        </div>
       </div>
-      <ol className="mt-4 grid gap-3 md:grid-cols-3">
-        {steps.map((step) => (
-          <li key={step.key} aria-current={step.key === next ? "step" : undefined}
-            className={cn("flex gap-3 rounded-lg border p-3", step.key === next ? "border-brand/60 bg-card" : "bg-card/50")}>
-            <StepMark step={step} />
-            <div className="min-w-0 flex-1 space-y-2">
-              <div>
-                <p className={cn("text-sm font-medium", step.done && "text-muted-foreground")}>
-                  {step.number}. {step.title}
-                  {step.key === "apply" ? (
-                    <span className="ml-1.5 inline-block rounded-full bg-amber px-1.5 py-0.5 align-middle text-[11px] leading-none font-medium text-background">
-                      Free credits
-                    </span>
-                  ) : null}
-                </p>
-                <p className="text-xs text-muted-foreground">{step.detail}</p>
+      {open ? (
+        <ol className="mt-3 grid gap-3 border-t pt-3 md:grid-cols-3">
+          {steps.map((step) => (
+            <li key={step.key} aria-current={step.key === next?.key ? "step" : undefined} className="flex gap-3">
+              <StepMark step={step} />
+              <div className="min-w-0 flex-1 space-y-2">
+                <div>
+                  <p className={cn("text-sm font-medium", step.done && "text-muted-foreground")}>{step.title}</p>
+                  <p className="text-xs text-muted-foreground">{step.detail}</p>
+                </div>
+                {step.key === next?.key ? null
+                  : <StepAction step={step} next={false} cvReady={steps[0].done} applying={applying} credits={credits} onApply={onApply} />}
               </div>
-              <StepAction step={step} next={step.key === next} cvReady={steps[0].done} applying={applying} credits={credits} onApply={onApply} />
-            </div>
-          </li>
-        ))}
-      </ol>
+            </li>
+          ))}
+        </ol>
+      ) : null}
     </section>
   );
 }

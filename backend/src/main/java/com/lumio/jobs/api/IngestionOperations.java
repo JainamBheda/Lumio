@@ -15,5 +15,7 @@ public interface IngestionOperations {
 	RunSummary get(UUID id);
 	/** Scheduled and manual runs that failed since the source's last successful run. Retries are part of the run they retry. */
 	int consecutiveFailures(UUID sourceId);
+	/** The same for many sources in one read; a source with none is left out. */
+	java.util.Map<UUID,Integer> consecutiveFailures(java.util.Collection<UUID> sourceIds);
 	public record RunSummary(UUID id,UUID sourceId,String sourceName,String triggerType,String status,Instant startedAt,Instant completedAt,Long durationMs,int discovered,int processed,int created,int updated,int skipped,int failed,int retryCount,int maxRetries,String errorSummary,int closed,int rateLimitResponses) {}
 }

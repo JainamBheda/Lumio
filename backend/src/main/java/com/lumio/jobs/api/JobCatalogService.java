@@ -26,7 +26,7 @@ public class JobCatalogService {
 			none.eligibility(), none.score(), none.explanation(), none.matchedSkills(), none.missingSkills(),
 			none.eligibilityChecks(), none.preferenceChecks(), none.scoreBreakdown(), none.missingData(), none.skillEvidence(), none.scoreVersion(),
 			job.companyId(), !info.withLogo(java.util.List.of(job.companyId())).isEmpty());
-		return new JobResponses.JobDetail(card, job.description(), job.compensation(), info.facts(job.companyId()).orElse(null));
+		return new JobResponses.JobDetail(card, job.description(), job.compensation(), info.facts(job.companyId()).orElse(null), null);
 	}
 	/** Skill names stored for a listing the viewer may see. */
 	@Transactional(readOnly=true)

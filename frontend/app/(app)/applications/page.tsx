@@ -24,16 +24,19 @@ import {
   type AppStage,
   type Reminder,
 } from "@/lib/career-api";
+import { pageCache } from "@/lib/page-cache";
 import { formatInZone, localInputToIso, toLocalInput } from "@/lib/time";
+
+type Tracker = { apps: Application[]; list: Reminder[] };
 
 const stages: AppStage[] = ["SAVED", "PREPARING", "APPLIED", "ASSESSMENT", "INTERVIEW", "OFFER", "REJECTED", "WITHDRAWN", "CLOSED_NO_RESPONSE"];
 const stageName = (stage: string) => stage.replaceAll("_", " ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
 const tomorrow = () => new Date(Date.now() + 24 * 60 * 60 * 1000);
 
 export default function ApplicationsPage() {
-  const [items, setItems] = useState<Application[]>([]);
-  const [due, setDue] = useState<Reminder[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [items, setItems] = useState<Application[]>(() => pageCache.get<Tracker>("applications")?.apps ?? []);
+  const [due, setDue] = useState<Reminder[]>(() => pageCache.get<Tracker>("applications")?.list ?? []);
+  const [loading, setLoading] = useState(() => pageCache.get("applications") === null);
   const [error, setError] = useState("");
   const [pending, setPending] = useState("");
   const [filter, setFilter] = useState("");
@@ -41,7 +44,10 @@ export default function ApplicationsPage() {
 
   const load = useCallback(async () => {
     try {
-      const [apps, list] = await Promise.all([applications(), reminders()]);
+      const { apps, list } = await pageCache.load<Tracker>("applications", async () => {
+        const [apps, list] = await Promise.all([applications(), reminders()]);
+        return { apps, list };
+      });
       setItems(apps);
       setDue(list);
       setError("");

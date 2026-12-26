@@ -1,6 +1,8 @@
 package com.lumio.contacts;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.when;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
@@ -23,6 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -59,6 +62,8 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import com.lumio.jobs.domain.JobSourceType;
+import com.lumio.jobs.infrastructure.BoardWebsiteReader;
 import com.lumio.common.error.ApiException;
 import com.lumio.common.events.MatchesRefreshed;
 import com.lumio.common.privacy.EmailHash;
@@ -94,6 +99,9 @@ class ContactDiscoveryIT {
 
 	@MockitoBean
 	private JavaMailSender mailSender;
+	/** Boards are read over the network, so what they say is set here. */
+	@MockitoBean
+	private BoardWebsiteReader boardPages;
 
 	@Autowired private ContactDiscoveryService discovery;
 	@Autowired private ContactPrefetchService prefetch;
@@ -449,6 +457,30 @@ class ContactDiscoveryIT {
 				Integer.class, ContactPrefetchService.TASK, owner.toString())).isEqualTo(1);
 		worker.drain();
 		assertThat(queue.outstanding(ContactPrefetchService.TASK)).isZero();
+	}
+
+	@Test
+	void theWebsiteIsReadFromTheEmployersOwnBoardAndKept() {
+		UUID company = company("Boardlight", null);
+		UUID source = publicSource(company, null);
+		jdbc.update("UPDATE job_sources SET enabled = true, policy_status = 'APPROVED' WHERE id = ?", source);
+		when(boardPages.read(JobSourceType.LEVER, "it-" + source)).thenReturn(Optional.of("https://www.boardlight.example"));
+		site.page("https://www.boardlight.example/", "<p>Write to <a href=\"mailto:careers@boardlight.example\">us</a></p>");
+		site.page("https://boardlight.example/", "<p>Write to <a href=\"mailto:careers@boardlight.example\">us</a></p>");
+		UUID job = job(company, source, "Engineer", "Nothing to write to.", null);
+
+		Discovery found = discovery.discover(job, Trigger.ADMIN);
+
+		assertThat(found.domain()).isEqualTo("boardlight.example");
+		assertThat(found.best().email()).isEqualTo("careers@boardlight.example");
+		discovery.discover(job, Trigger.ADMIN);
+		verify(boardPages, times(1)).read(JobSourceType.LEVER, "it-" + source);
+
+		// A board that isn't approved is never read.
+		UUID quiet = company("Quiet Board", null);
+		UUID pending = publicSource(quiet, null);
+		assertThat(discovery.discover(job(quiet, pending, "Engineer", "Nothing here.", null), Trigger.ADMIN).domain()).isNull();
+		verify(boardPages, never()).read(JobSourceType.LEVER, "it-" + pending);
 	}
 
 	private void match(UUID owner, UUID job, int score) {

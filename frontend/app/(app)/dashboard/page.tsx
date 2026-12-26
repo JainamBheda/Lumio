@@ -1,40 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
 import { ArrowRightIcon } from "lucide-react";
 
 import { ErrorState } from "@/components/common/error-state";
 import { PageHeader } from "@/components/common/page-header";
+import { useCached, type Loaded } from "@/components/common/use-cached";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getReadiness, myMetrics } from "@/lib/career-api";
 import { applicationCount, bestMatches, DASHBOARD_MATCHES, nextStep } from "@/lib/dashboard";
-import { freshness } from "@/lib/job-search";
-import { eligibilityLabel, scoreLabel } from "@/lib/match-labels";
-
-type Loaded<T> = { data: T | null; error: string };
+import { labelText } from "@/lib/matches-api";
 
 const pending = (section: Loaded<unknown>) => section.data === null && !section.error;
 
-/** Loads one part of the dashboard on its own, so each section appears as soon as its data does. */
-function useSection<T>(load: () => Promise<T>, unavailable: string): Loaded<T> {
-  const [state, setState] = useState<Loaded<T>>({ data: null, error: "" });
-  useEffect(() => {
-    let active = true;
-    load()
-      .then((data) => { if (active) setState({ data, error: "" }); })
-      .catch((problem: unknown) => { if (active) setState({ data: null, error: problem instanceof Error ? problem.message : unavailable }); });
-    return () => { active = false; };
-  }, [load, unavailable]);
-  return state;
-}
-
 export default function DashboardPage() {
-  const matches = useSection(bestMatches, "Your matches are unavailable.");
-  const readiness = useSection(getReadiness, "Your resume check is unavailable.");
-  const metrics = useSection(myMetrics, "Your summary is unavailable.");
+  const matches = useCached("dashboard:matches", bestMatches, "Your matches are unavailable.");
+  const readiness = useCached("readiness", getReadiness, "Your resume check is unavailable.");
+  const metrics = useCached("metrics", myMetrics, "Your summary is unavailable.");
 
   const applications = metrics.data ? applicationCount(metrics.data) : null;
   const step = readiness.data && applications !== null ? nextStep(readiness.data, applications) : null;
@@ -95,9 +79,7 @@ export default function DashboardPage() {
               <li key={job.id} className="group relative space-y-1 p-4 pr-12 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-muted/50">
                 <Link className="font-medium decoration-pumpkin decoration-2 underline-offset-4 after:absolute after:inset-0 group-hover:underline" href={`/jobs/${job.id}`}>{job.title}</Link>
                 <ArrowRightIcon aria-hidden="true" className="absolute top-1/2 right-4 size-4 -translate-y-1/2 text-muted-foreground transition group-hover:text-foreground motion-safe:group-hover:translate-x-1" />
-                <p className="text-sm text-muted-foreground">{job.company}{job.location ? ` · ${job.location}` : ""}</p>
-                <p className="text-sm">{eligibilityLabel(job.eligibility)} · {scoreLabel(job.score)}</p>
-                <p className="text-xs text-muted-foreground">{freshness(job).label}</p>
+                <p className="text-sm text-muted-foreground">{[job.company, job.location, labelText(job.label)].filter(Boolean).join(" · ")}</p>
               </li>
             ))}
           </ul>

@@ -86,10 +86,12 @@ public final class CompatibilityScorer {
 			}
 		}
 		// Skills outside the catalog still count when the listing names them.
+		String description = job.description() == null ? "" : job.description();
+		String text = description.toLowerCase(Locale.ROOT);
 		for (String skill : candidate.listedSkills()) {
 			String key = SkillCatalog.canonical(skill).toLowerCase(Locale.ROOT);
 			if (!seen.contains(key) && !SkillCatalog.namesASkill(skill)
-					&& SkillCatalog.locate(job.description(), skill).isPresent() && seen.add(key)) {
+					&& SkillCatalog.names(description, text, skill) && seen.add(key)) {
 				matched.add(skill);
 				evidence.add(new SkillEvidence(skill, "Named in the listing", "Resume skills"));
 				earned++;

@@ -1,89 +1,51 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  adminSources,
-  createSource,
-  disableSource,
-  discoverBoards,
-  enableSource,
-  importSourceRegistry,
-  reviewSource,
-  sourceAudit,
-  syncSource,
-  verifySource,
-  type BoardDiscovery,
-  type SourceAudit,
-  type SourceHealth,
+  disableSource, enableSource, reviewSource, sourceAudit, syncSource, verifySource, type SourceAudit, type SourceHealth,
 } from "@/lib/career-api";
 import { sourceLabel } from "@/lib/job-search";
-import { isSyncing, needsAttention, sourceState, syncBlocker } from "@/lib/job-sources";
+import {
+  filterSources, groupCounts, isSyncing, needsAttention, REVIEW_NOTE_MIN, SOURCE_GROUPS, sourceGroup, sourceState, syncBlocker,
+  type SourceGroup,
+} from "@/lib/job-sources";
+import { cn } from "@/lib/utils";
 
+const PAGE = 20;
 const when = (value: string | null) => (value ? new Date(value).toLocaleString() : "never");
-const emptySource = { company: "", provider: "LEVER", boardId: "", careersUrl: "", website: "", industry: "" };
+const day = (value: string | null) => (value ? new Date(value).toLocaleDateString() : "never");
 
-/** Platforms an operator can add, with what their board identifier looks like. */
-const PLATFORMS: [string, string, string][] = [
-  ["LEVER", "Lever", "Board, as in jobs.lever.co/acme"],
-  ["GREENHOUSE", "Greenhouse", "Board, as in job-boards.greenhouse.io/acme"],
-  ["ASHBY", "Ashby", "Board, as in jobs.ashbyhq.com/acme"],
-  ["SMARTRECRUITERS", "SmartRecruiters", "Company, as in jobs.smartrecruiters.com/Acme"],
-  ["WORKABLE", "Workable", "Account, as in apply.workable.com/acme"],
-  ["RECRUITEE", "Recruitee", "Subdomain, as in acme.recruitee.com"],
-  ["PERSONIO", "Personio", "Subdomain, as in acme.jobs.personio.de, or the full .com host"],
-  ["WORKDAY", "Workday (unofficial)", "Host and site, as in acme.wd3.myworkdayjobs.com/External"],
-  ["KEKA", "Keka", "Subdomain, as in acme.keka.com/careers"],
-  ["ZOHO_RECRUIT", "Zoho Recruit", "Host, as in acme.zohorecruit.in"],
-  ["ORACLE", "Oracle Recruiting", "Host and site, as in acme.fa.us2.oraclecloud.com/CX_1"],
-  ["JOBICY", "Jobicy feed", "A region such as india, or all"],
-  ["REMOTE_OK", "Remote OK feed", "all"],
-  ["ADZUNA", "Adzuna search (needs keys)", "all, keywords, or keywords@city"],
-  ["JOOBLE", "Jooble search (needs a key)", "all, keywords, or keywords@city"],
-  ["CAREERS_PAGE", "Company careers page", "The page address"],
-];
+type Act = (key: string, action: () => Promise<string>) => Promise<void>;
 
-const boardHint = (provider: string) => PLATFORMS.find(([value]) => value === provider)?.[2] ?? "Board identifier";
-
-export function JobSources({ onChanged }: { onChanged: () => void }) {
-  const [sources, setSources] = useState<SourceHealth[]>([]);
-  const [loading, setLoading] = useState(true);
+/**
+ * Steps 2 and 3 of getting jobs: approve the employers added, then watch their jobs arrive. Every employer is in one
+ * list, filtered by what there is to do. `reload` reads the list again.
+ */
+export function JobSources({ sources, reload, group, onGroup }: {
+  sources: SourceHealth[] | null; reload: () => Promise<void>; group: SourceGroup | "ALL"; onGroup: (group: SourceGroup | "ALL") => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [provider, setProvider] = useState("");
+  const [limit, setLimit] = useState(PAGE);
   const [pending, setPending] = useState("");
   const [message, setMessage] = useState("");
-  const [form, setForm] = useState(emptySource);
-  const [lookup, setLookup] = useState({ company: "", careersUrl: "" });
-  const [found, setFound] = useState<BoardDiscovery | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      setSources(await adminSources());
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Sources are unavailable.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-  useEffect(() => {
-    const timer = setTimeout(() => void load(), 0);
-    return () => clearTimeout(timer);
-  }, [load]);
   // Syncs run in the background: while one is under way, refresh every few seconds to show its outcome.
-  const syncing = sources.some(isSyncing);
+  const syncing = sources?.some(isSyncing) ?? false;
   useEffect(() => {
     if (!syncing) return;
-    const timer = setInterval(() => {
-      void load();
-      onChanged();
-    }, 4000);
+    const timer = setInterval(() => void reload(), 4000);
     return () => clearInterval(timer);
-  }, [syncing, load, onChanged]);
+  }, [syncing, reload]);
 
-  /** Runs one operator action, then reloads so the health figures are current. */
-  async function run(key: string, action: () => Promise<string>) {
+  /** Runs one operator action, then reloads so the figures are current. */
+  const run: Act = async (key, action) => {
     setPending(key);
     setMessage("");
     try {
@@ -91,206 +53,206 @@ export function JobSources({ onChanged }: { onChanged: () => void }) {
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "The action could not be completed.");
     }
-    await load();
-    onChanged();
+    await reload();
     setPending("");
-  }
+  };
 
-  async function add(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    await run("add", async () => {
-      const created = await createSource(form);
-      setForm(emptySource);
-      return created.policyStatus === "APPROVED"
-        ? "Source added and approved by the provider setting. It syncs on the next scheduler pass."
-        : "Source added. It stays inactive until you approve its policy review.";
-    });
-  }
-
-  async function discover(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setFound(null);
-    await run("discover", async () => {
-      const result = await discoverBoards(lookup.careersUrl);
-      setFound(result);
-      const usable = result.candidates.filter((candidate) => candidate.postings !== null).length;
-      return usable ? `${usable} readable source${usable === 1 ? "" : "s"} found.` : "No readable source found.";
-    });
-  }
+  const all = sources ?? [];
+  const counts = groupCounts(all);
+  const shown = filterSources(all, { group, provider, query });
+  const providers = [...new Set(all.map((source) => source.provider))].sort((a, b) => sourceLabel(a).localeCompare(sourceLabel(b)));
+  const choices: [SourceGroup | "ALL", string, number][] = [
+    ...SOURCE_GROUPS.map(([id, label]): [SourceGroup, string, number] => [id, label, counts[id]]), ["ALL", "All", all.length],
+  ];
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Job sources</CardTitle>
-        <CardDescription>
-          A source is ingested only after its policy review is approved, here or for its whole provider through
-          LUMIO_JOB_APPROVED_PROVIDERS. Approved sources sync automatically on their schedule; Sync now is only for
-          an immediate refresh. Candidates always apply on the employer&apos;s own page.
-        </CardDescription>
+        <CardTitle>2. Approve, and jobs arrive</CardTitle>
+        <CardDescription>Read the job board&apos;s terms, then approve the employer. Its jobs are fetched on a schedule from then on.</CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <Button
-            variant="outline"
-            disabled={pending === "import"}
-            onClick={() => void run("import", async () => {
-              const result = await importSourceRegistry();
-              return `${result.added} sources added, ${result.skipped} skipped.`;
-            })}
-          >
-            Import verified registry
-          </Button>
-          {message ? <p role="status" className="text-sm text-muted-foreground">{message}</p> : null}
+      <CardContent className="space-y-4 text-sm">
+        <div role="group" aria-label="Show employers" className="flex flex-wrap gap-2">
+          {choices.map(([id, label, count]) => (
+            <button key={id} type="button" aria-pressed={group === id} onClick={() => { onGroup(id); setLimit(PAGE); }}
+              className={cn("rounded-full border px-3 py-1 transition-colors",
+                group === id ? "border-foreground bg-foreground text-background" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
+              {label} <span className="ml-1 text-xs tabular-nums">{sources ? count : "…"}</span>
+            </button>
+          ))}
         </div>
+        <div className="grid gap-2 sm:grid-cols-[2fr_1fr]">
+          <Input type="search" aria-label="Find an employer" placeholder="Find an employer" value={query} onChange={(e) => { setQuery(e.target.value); setLimit(PAGE); }} />
+          <select aria-label="Platform" className="h-9 rounded-lg border border-input bg-card px-3" value={provider} onChange={(e) => { setProvider(e.target.value); setLimit(PAGE); }}>
+            <option value="">Every platform</option>
+            {providers.map((value) => <option key={value} value={value}>{sourceLabel(value)}</option>)}
+          </select>
+        </div>
+        {message ? <p role="status" className="rounded-lg bg-muted/40 p-3">{message}</p> : null}
 
-        <details className="text-sm">
-          <summary className="cursor-pointer font-medium">Find job boards from a careers page</summary>
-          <form onSubmit={discover} className="mt-3 grid gap-3 sm:grid-cols-2">
-            <Input required maxLength={200} aria-label="Company name for discovery" placeholder="Company name" value={lookup.company} onChange={(e) => setLookup({ ...lookup, company: e.target.value })} />
-            <Input required type="url" aria-label="Careers page to inspect" placeholder="https://company.com/careers" value={lookup.careersUrl} onChange={(e) => setLookup({ ...lookup, careersUrl: e.target.value })} />
-            <div className="sm:col-span-2">
-              <Button type="submit" disabled={pending === "discover"}>{pending === "discover" ? "Reading the page…" : "Find boards"}</Button>
-              <span className="ml-3 text-muted-foreground">Reads the page only where its robots.txt allows. Reading job pages one by one can take a minute.</span>
-            </div>
-          </form>
-          {found ? (
-            <div className="mt-3 space-y-2">
-              {found.candidates.map((candidate) => (
-                <div key={`${candidate.provider}-${candidate.boardId}`} className="flex flex-wrap items-center gap-3 rounded-lg border p-3">
-                  <p className="min-w-0 flex-1 break-all">
-                    <span className="font-medium">{sourceLabel(candidate.provider)}</span> · {candidate.boardId} ·{" "}
-                    {candidate.postings !== null
-                      ? `${candidate.postings} open postings${candidate.indiaPostings === null ? "" : `, ${candidate.indiaPostings} in India or open to India`}`
-                      : candidate.error}
-                  </p>
-                  {candidate.postings !== null ? (
-                    <Button size="sm" variant="outline" disabled={pending === "add" || !lookup.company.trim()} onClick={() => void run("add", async () => {
-                      await createSource({ company: lookup.company.trim(), provider: candidate.provider, boardId: candidate.boardId, careersUrl: found.pageUrl });
-                      return "Source added. It stays inactive until you approve its policy review.";
-                    })}>Add as source</Button>
-                  ) : null}
-                </div>
-              ))}
-              {found.note ? <p className="text-muted-foreground">{found.note}</p> : null}
-            </div>
-          ) : null}
-        </details>
+        {group === "APPROVAL" && shown.length > 1 ? (
+          <ApproveTogether key={provider} sources={shown} provider={provider} busy={pending !== ""} run={run} />
+        ) : null}
 
-        <details className="text-sm">
-          <summary className="cursor-pointer font-medium">Add a source</summary>
-          <form onSubmit={add} className="mt-3 grid gap-3 sm:grid-cols-2">
-            <Input required maxLength={200} aria-label="Company name" placeholder="Company name" value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} />
-            <select aria-label="Platform" className="h-9 rounded-lg border border-input bg-card px-3" value={form.provider} onChange={(e) => setForm({ ...form, provider: e.target.value })}>
-              {PLATFORMS.map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </select>
-            <Input required maxLength={180} aria-label="Board identifier" placeholder={boardHint(form.provider)} value={form.boardId} onChange={(e) => setForm({ ...form, boardId: e.target.value })} />
-            <Input type="url" aria-label="Careers page URL" placeholder="Careers page URL" value={form.careersUrl} onChange={(e) => setForm({ ...form, careersUrl: e.target.value })} />
-            <Input type="url" aria-label="Company website" placeholder="Company website" value={form.website} onChange={(e) => setForm({ ...form, website: e.target.value })} />
-            <Input maxLength={120} aria-label="Industry" placeholder="Industry" value={form.industry} onChange={(e) => setForm({ ...form, industry: e.target.value })} />
-            <div className="sm:col-span-2">
-              <Button type="submit" disabled={pending === "add"}>Add source</Button>
-              <span className="ml-3 text-muted-foreground">Only listings in India, or remote roles open to India, are kept. For a feed, enter the feed&apos;s name as the company.</span>
-            </div>
-          </form>
-        </details>
-
-        {loading ? <p className="text-sm text-muted-foreground">Loading sources…</p> : null}
-        {!loading && sources.length === 0 ? <p className="text-sm text-muted-foreground">No sources are configured.</p> : null}
-        {sources.map((source) => (
-          <SourceRow key={source.id} source={source} busy={pending === source.id} run={run} />
-        ))}
+        {!sources ? <p className="text-muted-foreground">Loading employers…</p> : null}
+        {sources && shown.length === 0 ? (
+          <p className="text-muted-foreground">{all.length === 0 ? "No employers yet. Add one above." : "Nothing here."}</p>
+        ) : null}
+        <ul className="divide-y rounded-lg border empty:hidden">
+          {shown.slice(0, limit).map((source) => <SourceRow key={source.id} source={source} pending={pending} run={run} />)}
+        </ul>
+        {shown.length > limit ? (
+          <Button variant="outline" size="sm" onClick={() => setLimit(limit + PAGE)}>Show more ({shown.length - limit} left)</Button>
+        ) : null}
       </CardContent>
     </Card>
   );
 }
 
-function SourceRow({ source, busy, run }: {
-  source: SourceHealth;
-  busy: boolean;
-  run: (key: string, action: () => Promise<string>) => Promise<void>;
-}) {
+/** One decision for every waiting employer on a platform, since they share its terms. Each is recorded on its own. */
+function ApproveTogether({ sources, provider, busy, run }: { sources: SourceHealth[]; provider: string; busy: boolean; run: Act }) {
+  const [note, setNote] = useState("");
+  const [done, setDone] = useState(0);
+  if (!provider) return <p className="text-muted-foreground">Choose a platform to approve its employers together.</p>;
+  const label = sourceLabel(provider);
+  const approve = () => run("together", async () => {
+    let approved = 0;
+    setDone(0);
+    try {
+      for (const source of sources) {
+        await reviewSource(source.id, "APPROVED", note);
+        approved += 1;
+        setDone(approved);
+      }
+    } catch (error) {
+      throw new Error(`${approved} of ${sources.length} approved, then it stopped: ${error instanceof Error ? error.message : "the server didn't answer."}`);
+    }
+    return `${approved} ${label} employers approved. Their jobs arrive over the next syncs.`;
+  });
+  return (
+    <details className="rounded-lg border p-3">
+      <summary className="cursor-pointer font-medium">Approve these {sources.length} {label} employers together</summary>
+      <div className="mt-3 space-y-2">
+        <Textarea rows={2} maxLength={2000} aria-label={`Review note for ${label}`} placeholder={`Which ${label} terms did you read, on what date, and what do they allow?`} value={note} onChange={(e) => setNote(e.target.value)} />
+        <Button size="sm" disabled={busy || note.trim().length < REVIEW_NOTE_MIN} onClick={() => void approve()}>
+          {busy && done > 0 ? `Approving ${done} of ${sources.length}…` : `Approve all ${sources.length}`}
+        </Button>
+        <p className="text-xs text-muted-foreground">Your note, at least {REVIEW_NOTE_MIN} characters, is kept with every one of them.</p>
+      </div>
+    </details>
+  );
+}
+
+function SourceRow({ source, pending, run }: { source: SourceHealth; pending: string; run: Act }) {
+  const [reviewing, setReviewing] = useState(false);
   const [note, setNote] = useState(source.policyNote ?? "");
   const [audit, setAudit] = useState<SourceAudit[] | null>(null);
   const state = sourceState(source);
+  const group = sourceGroup(source);
   const last = source.lastRun;
   const blocker = syncBlocker(source);
   const syncing = isSyncing(source);
+  const busy = pending !== "";
+  const problem = needsAttention(state);
 
   const act = (action: () => Promise<string>) => void run(source.id, action);
-  const decide = (decision: "APPROVED" | "REJECTED") =>
-    act(async () => {
-      await reviewSource(source.id, decision, note);
-      return decision === "APPROVED" ? `${source.company} approved.` : `${source.company} rejected.`;
-    });
+  const decide = (decision: "APPROVED" | "REJECTED") => act(async () => {
+    await reviewSource(source.id, decision, note);
+    return decision === "APPROVED" ? `${source.company} approved.` : `${source.company} rejected.`;
+  });
+  const toggle = () => act(async () => {
+    await (source.enabled ? disableSource(source.id) : enableSource(source.id));
+    return `${source.company} turned ${source.enabled ? "off" : "on"}.`;
+  });
+  const sync = () => act(async () => {
+    const result = await syncSource(source.id);
+    return result.status === "RUNNING" ? `${source.company}: getting jobs. This list updates when it finishes.` : `${source.company}: sync ${result.status.toLowerCase()}.`;
+  });
 
   return (
-    <div className="space-y-3 rounded-lg border p-3 text-sm">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <p className="font-medium">{source.company} · {source.provider} · {source.boardId}</p>
-          <p className={needsAttention(state) ? "text-destructive" : "text-muted-foreground"}>
-            {state}
-            {source.consecutiveFailures > 0 ? ` (${source.consecutiveFailures} failed run${source.consecutiveFailures === 1 ? "" : "s"} in a row)` : ""}
-            {source.lastError ? `: ${source.lastError}` : ""}
-          </p>
+    <li className="space-y-2 p-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="min-w-0 flex-1 basis-56">
+          <p className="font-medium">{source.company} <span className="font-normal text-muted-foreground">· {sourceLabel(source.provider)}</span></p>
           <p className="text-muted-foreground">
-            {source.activeJobs} active listings · {source.jobsAddedLast7Days} new this week · last successful sync {when(source.lastSuccessfulRunAt)}
-            {source.nextSyncAt ? ` · next sync ${when(source.nextSyncAt)}` : ""}
+            {group === "APPROVAL"
+              ? source.lastVerifiedCount === null ? "Not checked yet" : `${source.lastVerifiedCount} jobs on the board when checked`
+              : `${source.activeJobs} jobs · ${source.jobsAddedLast7Days} new this week · last fetched ${day(source.lastSuccessfulRunAt)}`}
+          </p>
+          {problem ? <p className="break-words text-destructive">{source.lastError ?? "The last fetch didn't finish."}</p> : null}
+        </div>
+        <Badge variant={problem ? "destructive" : group === "WORKING" ? "secondary" : "outline"}>{syncing ? "Getting jobs…" : state}</Badge>
+        {group === "APPROVAL" ? (
+          <Button size="sm" disabled={busy} aria-expanded={reviewing} onClick={() => setReviewing(!reviewing)}>Review</Button>
+        ) : source.enabled && blocker === null ? (
+          <Button size="sm" variant="outline" disabled={busy} onClick={sync}>{pending === source.id ? "Working…" : problem ? "Try again" : "Get jobs now"}</Button>
+        ) : !source.enabled ? <Button size="sm" variant="outline" disabled={busy} onClick={toggle}>Turn on</Button> : null}
+      </div>
+
+      {reviewing && group === "APPROVAL" ? (
+        <Review source={source} note={note} onNote={setNote} busy={busy} decide={decide} />
+      ) : null}
+
+      <details className="text-muted-foreground">
+        <summary className="cursor-pointer text-xs">Details</summary>
+        <div className="mt-2 space-y-2">
+          <p className="break-all">Board: {source.boardId}{source.careersUrl ? <> · <a className="link-brand" href={source.careersUrl} target="_blank" rel="noreferrer">Careers page</a></> : null}</p>
+          <p>
+            Last successful sync {when(source.lastSuccessfulRunAt)}{source.nextSyncAt ? ` · next ${when(source.nextSyncAt)}` : ""}
+            {source.consecutiveFailures > 0 ? ` · ${source.consecutiveFailures} failed in a row` : ""}
           </p>
           {last ? (
-            <p className="text-muted-foreground">
+            <p>
               Last run {last.status.toLowerCase()}: {last.discovered} fetched, {last.created} new, {last.updated} updated, {last.closed} closed,{" "}
               {last.skipped} skipped, {last.failed} failed, {last.rateLimitResponses} rate-limit responses
               {last.durationMs === null ? "" : `, ${(last.durationMs / 1000).toFixed(1)}s`}
             </p>
           ) : null}
-          <p className="text-muted-foreground">
-            Board check {source.verificationStatus.toLowerCase()}
-            {source.lastVerifiedAt ? ` on ${when(source.lastVerifiedAt)}` : ""}
-            {source.lastVerifiedCount === null ? "" : ` (${source.lastVerifiedCount} postings)`}
+          <p>
+            Board check {source.verificationStatus.toLowerCase()}{source.lastVerifiedAt ? ` on ${when(source.lastVerifiedAt)}` : ""}
+            {source.lastVerifiedCount === null ? "" : ` (${source.lastVerifiedCount} jobs)`}
           </p>
-          {blocker && !syncing ? <p className="text-xs text-muted-foreground">Sync unavailable: {blocker}</p> : null}
-          {source.careersUrl ? <a className="link-brand" href={source.careersUrl} target="_blank" rel="noreferrer">Careers page</a> : null}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => act(async () => {
-            const checked = await verifySource(source.id);
-            return checked.verificationStatus === "VERIFIED" ? `${source.company}: board answered.` : `${source.company}: check failed (${checked.lastError}).`;
-          })}>Check board</Button>
-          <Button size="sm" disabled={busy || blocker !== null} title={blocker ?? undefined} onClick={() => act(async () => {
-            const result = await syncSource(source.id);
-            return result.status === "RUNNING"
-              ? `${source.company}: sync started. This list updates when it finishes.`
-              : `${source.company}: sync ${result.status.toLowerCase()}.`;
-          })}>{busy ? "Working…" : syncing ? "Syncing…" : "Sync now"}</Button>
-          <Button size="sm" variant={source.enabled ? "destructive" : "outline"} disabled={busy} onClick={() => act(async () => {
-            await (source.enabled ? disableSource(source.id) : enableSource(source.id));
-            return `${source.company} ${source.enabled ? "disabled" : "enabled"}.`;
-          })}>{source.enabled ? "Disable" : "Enable"}</Button>
-        </div>
-      </div>
-      <details>
-        <summary className="cursor-pointer font-medium">Policy review: {source.policyStatus.toLowerCase()}</summary>
-        <div className="mt-2 space-y-2">
-          <Textarea rows={3} maxLength={2000} aria-label={`Review note for ${source.company}`} placeholder="Which terms did you read, on what date, and what do they allow?" value={note} onChange={(e) => setNote(e.target.value)} />
-          <div className="flex gap-2">
-            <Button size="sm" disabled={busy || note.trim().length < 20} onClick={() => decide("APPROVED")}>Approve</Button>
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => decide("REJECTED")}>Reject</Button>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => act(async () => {
+              const checked = await verifySource(source.id);
+              return checked.verificationStatus === "VERIFIED" ? `${source.company}: the board answered.` : `${source.company}: check failed (${checked.lastError}).`;
+            })}>Check the board</Button>
+            <Button size="sm" variant="outline" disabled={busy} onClick={toggle}>{source.enabled ? "Turn off" : "Turn on"}</Button>
+            <Button size="sm" variant="ghost" onClick={() => void (audit ? Promise.resolve(setAudit(null)) : sourceAudit(source.id).then(setAudit).catch(() => setAudit([])))}>
+              {audit ? "Hide history" : "Show history"}
+            </Button>
           </div>
+          {audit ? (
+            <ul className="space-y-1 text-xs">
+              {audit.length === 0 ? <li>No history.</li> : null}
+              {audit.map((entry) => (
+                <li key={`${entry.createdAt}-${entry.action}`}>{when(entry.createdAt)} · {entry.actor} · {entry.action.replaceAll("_", " ").toLowerCase()}{entry.detail ? ` · ${entry.detail}` : ""}</li>
+              ))}
+            </ul>
+          ) : null}
+          {group === "APPROVAL" ? null : (
+            <details>
+              <summary className="cursor-pointer text-xs">Change the approval ({source.policyStatus.toLowerCase()})</summary>
+              <div className="mt-2"><Review source={source} note={note} onNote={setNote} busy={busy} decide={decide} /></div>
+            </details>
+          )}
         </div>
       </details>
-      <button type="button" className="text-xs text-muted-foreground underline" onClick={() => void (audit ? Promise.resolve(setAudit(null)) : sourceAudit(source.id).then(setAudit).catch(() => setAudit([])))}>
-        {audit ? "Hide history" : "Show history"}
-      </button>
-      {audit ? (
-        <ul className="space-y-1 text-xs text-muted-foreground">
-          {audit.map((entry) => (
-            <li key={`${entry.createdAt}-${entry.action}`}>{when(entry.createdAt)} · {entry.actor} · {entry.action.replaceAll("_", " ").toLowerCase()}{entry.detail ? ` · ${entry.detail}` : ""}</li>
-          ))}
-        </ul>
-      ) : null}
+    </li>
+  );
+}
+
+function Review({ source, note, onNote, busy, decide }: {
+  source: SourceHealth; note: string; onNote: (note: string) => void; busy: boolean; decide: (decision: "APPROVED" | "REJECTED") => void;
+}) {
+  return (
+    <div className="space-y-2">
+      <Textarea rows={2} maxLength={2000} aria-label={`Review note for ${source.company}`} placeholder="Which terms did you read, on what date, and what do they allow?" value={note} onChange={(e) => onNote(e.target.value)} />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" disabled={busy || note.trim().length < REVIEW_NOTE_MIN} onClick={() => decide("APPROVED")}>Approve</Button>
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => decide("REJECTED")}>Reject</Button>
+        {note.trim().length < REVIEW_NOTE_MIN ? <span className="text-xs text-muted-foreground">Write at least {REVIEW_NOTE_MIN} characters to approve.</span> : null}
+      </div>
     </div>
   );
 }

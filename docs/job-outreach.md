@@ -156,7 +156,11 @@ request.
   committed late is not missed.
 - **After each sync** that created or updated listings, one fan-out task (coalesced over 30 seconds) enqueues a
   refresh for every candidate active in the last 30 days.
-- Opening the page also checks freshness, so a stale list is refreshed before it is shown.
+- Opening the page waits for scoring only when there is no list yet, or the facts or scorer changed. When listings were
+  merely added, the stored list is shown at once and refreshed in the background (`MatchRefreshService.readyToShow`);
+  `status.updating` tells the page to read it again quietly.
+- **Search all jobs** keeps each candidate's scores in memory (`SearchScores`, `LUMIO_MATCH_SEARCH_CACHE_CANDIDATES`
+  candidates), so only the first search scores every listing; later ones score what is new.
 - Only labelled matches are stored, at most 2,000 per candidate (lowest scores pruned). Closed, expired and
   unconfirmed listings are filtered when the list is read.
 - A per-candidate advisory lock means two refreshes never run for the same person at once.
@@ -325,6 +329,12 @@ The rules are the drafting search's: nothing is guessed, sites are read politely
 employer, so most candidates add few site reads. Tests turn it off by default (`application-default.yml` under
 `src/test/resources`).
 
+Every ten minutes `ContactPrefetchService.searchEmployers` also searches up to `LUMIO_CONTACTS_PREFETCH_EMPLOYERS`
+employers with open public listings, whoever they match, so addresses are known before anyone asks. An employer without
+an address is searched about once a month, and nothing is added while the queue isn't moving. When an
+employer's website isn't known, the search first reads it from the job board page the employer itself runs
+(`jobs/api/EmployerBoardPage`, `companies.website_checked_at`). A domain is only kept when it fits the employer's name.
+
 The same search also starts when the style picker opens for listings without a known address
 (`POST /api/v1/outreach/prepare`, `ContactPrefetchService.prepare`), since reading a site for the first time is the
 slowest part of a draft. Only open listings the candidate may see are searched, with the skips above, and none when ten
@@ -435,11 +445,18 @@ Our own five styles (`outreach/domain/EmailStyle`):
 
 | Style | Shape | Words |
 | --- | --- | --- |
-| **Gap & proof** | A need the listing names, answered by a result from the CV | 120–180 |
-| **Straight pitch** | Who the candidate is, their best results, the skills that fit | 120–180 |
-| **Field note** | Quotes one sentence the employer wrote about itself, then a matching story | 120–180 |
-| **Three wins** | A short opening, three results as bullets, a one-line ask | 120–180 |
-| **Four lines** | Three or four sentences | 50–90 |
+| **Gap & proof** | A need the listing names, answered by a result, then more evidence, why the role fits, background | 140–260 |
+| **Straight pitch** | Who the candidate is, why to hire them, the skills that fit and where they used them, why the role fits | 140–260 |
+| **Field note** | Quotes one sentence the employer wrote about itself, then matching work and why they could help | 140–260 |
+| **Three wins** | A short opening, three results as bullets, why they suit the role | 140–260 |
+| **Four lines** | Four or five sentences | 60–110 |
+
+Every style except Four lines says why to hire the candidate and why the role fits them. The evidence is their
+results, then their own CV lines about each job and project (`OutreachFacts.Place`: name, role, confirmed skills used
+there, lines). Results they hid stay out. The fit comes from a duty the listing states (`ListingReader.duties`, quoted as written,
+lines naming one of their skills first) and from whether the title is one of their target roles. A quoted duty never
+counts as something the candidate can do: `Grounding` doesn't take skills from it. With few facts the email is shorter
+instead of padded.
 
 The style chosen last is saved on the profile (`candidate_profiles.outreach_style`), offered first next time and can
 be changed in Settings. Field note quotes a sentence from the listing only when it is about the employer ("We…",
@@ -464,8 +481,8 @@ visible are skipped too.
 The task (`process`):
 
 1. Extends the hold and moves to `FINDING_CONTACT`.
-2. Reads the facts (`OutreachFactsReader`): the confirmed profile, results with their figures and where they happened,
-   and the listing's title, employer and the skills it asks for that the candidate has.
+2. Reads the facts (`OutreachFactsReader`): the confirmed profile, results with their figures and where they happened, the jobs and projects of the CV,
+   and the listing's title, employer, duties and the skills it asks for that the candidate has.
 3. Writes the email (`StyledDraftWriter`) and runs the published-contacts search (phase 3). The order depends on who
    writes:
    - **A template** takes milliseconds, so it is written, stored and shown first, while the search runs; reading an
@@ -862,6 +879,8 @@ included in `GET /api/v1/account/export`. The transaction reasons are short fixe
 | `LUMIO_CONTACTS_SITE_FRESH_DAYS` | 90 | Days before a site that gave an address is read again |
 | `LUMIO_CONTACTS_SITE_EMPTY_DAYS` | 30 | Days before a site that gave none, or blocked reading, is read again |
 | `LUMIO_CONTACTS_PREFETCH_TOP` | 50 | Best matches per candidate searched for an address ahead of time (at most 200); 0 turns it off |
+| `LUMIO_CONTACTS_PREFETCH_EMPLOYERS` | 20 | Employers with open listings searched every ten minutes, about once a month each; 0 turns it off |
+| `LUMIO_MATCH_SEARCH_CACHE_CANDIDATES` | 40 | Candidates whose search scores are kept in memory |
 | `LUMIO_OUTREACH_BATCH_MAX` | 20 | Most listings drafted in one request |
 | `LUMIO_OUTREACH_FREE_REWRITES` | 3 | Free rewrites per draft |
 | `LUMIO_OUTREACH_FOLLOW_UP_MAX` | 2 | Follow-ups to one sent email; 2 at most, 0 turns them off |

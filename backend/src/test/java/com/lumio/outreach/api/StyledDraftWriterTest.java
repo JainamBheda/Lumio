@@ -21,6 +21,16 @@ class StyledDraftWriterTest {
 	}
 
 	@Test
+	void theModelIsToldWhatWasDoneWhereAndWhatTheWorkIs() {
+		String prompt = StyledDraftWriter.prompt(EmailStyle.STRAIGHT_PITCH, OutreachFixtures.detailed(), List.of());
+
+		assertThat(prompt).contains("- Job: Software Engineering Intern at Infosys (used Java, Spring Boot)\n"
+				+ "  Wrote integration tests for the order service\n", "- Project: PlaceMe (used React, PostgreSQL)\n",
+				"LISTING_DUTIES\n<<<\nDesign and maintain Java services");
+		assertThat(prompt.indexOf("JOBS AND PROJECTS")).isLessThan(prompt.indexOf("\nJOB\n"));
+	}
+
+	@Test
 	void lumioWritesTheGreetingWhateverTheModelPutFirst() {
 		String hi = "Hi Priya,";
 

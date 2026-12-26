@@ -121,7 +121,7 @@ test("a candidate can go from sign-up to a tracked application and a draft", asy
   await expect(page.getByLabel("Draft text")).toContainText("Journey Labs");
   await shot(page, "09-outreach");
 
-  await page.goto("/settings");
+  await page.goto("/settings#account");
   // While the page streams in, a hidden copy of its content exists for a moment outside the main area.
   await expect(page.locator("#main-content").getByText("Your data")).toBeVisible();
   await shot(page, "10-settings");

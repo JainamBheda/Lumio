@@ -252,6 +252,18 @@ public class ContactStore {
 				+ ") AND created_at > ?", UUID.class, args));
 	}
 
+	/**
+	 * Employers that need no search for now: searched since a moment with their job board already read for a website,
+	 * or with an address everyone may use.
+	 */
+	public Set<UUID> searchedEmployers(Instant since) {
+		return new HashSet<>(jdbc.queryForList("""
+				SELECT r.company_id FROM contact_discovery_runs r JOIN companies c ON c.id = r.company_id
+				WHERE r.created_at > ? AND (c.website IS NOT NULL OR c.domain IS NOT NULL OR c.website_checked_at IS NOT NULL)
+				UNION SELECT company_id FROM company_contact_presence WHERE owner_user_id IS NULL
+				""", UUID.class, Timestamp.from(since)));
+	}
+
 	/** Run totals and timing since a moment: runs, found, generic, needs-you, p50 and p95 milliseconds. */
 	public Map<String, Object> runTotals(Instant since) {
 		return jdbc.queryForMap("""

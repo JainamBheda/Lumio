@@ -17,6 +17,7 @@ import { ReminderSettings } from "@/components/app/reminder-settings";
 import { OidcStatusFromSearchParams } from "@/components/auth/oidc-status-from-search-params";
 import { ProviderLinkCard } from "@/components/auth/provider-link-card";
 import { PageHeader } from "@/components/common/page-header";
+import { SectionTabs } from "@/components/common/section-tabs";
 
 export const metadata: Metadata = {
   title: "Settings",
@@ -33,11 +34,7 @@ type SettingsPageProps = {
 export default function SettingsPage({ searchParams }: SettingsPageProps) {
   return (
     <div className="space-y-6">
-      <PageHeader
-        eyebrow="Account"
-        title="Settings"
-        description="Your profile, application answers, job alerts, plan and credits, email style, connected inbox, sign-in methods and reminders."
-      />
+      <PageHeader title="Settings" />
 
       <Suspense fallback={null}>
         <OidcStatusFromSearchParams page="settings" searchParams={searchParams} />
@@ -45,27 +42,39 @@ export default function SettingsPage({ searchParams }: SettingsPageProps) {
       <Suspense fallback={null}>
         <GmailNoticeFromSearchParams searchParams={searchParams} />
       </Suspense>
-      <Card>
-        <CardHeader>
-          <CardTitle>Candidate profile</CardTitle>
-          <CardDescription>Update your education, target roles, and work preferences.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Button asChild variant="outline">
-            <Link href="/onboarding">Edit profile</Link>
-          </Button>
-        </CardContent>
-      </Card>
-      <ApplicationAnswersCard />
-      <ExtensionCard />
-      <JobAlertsCard />
-      <PlanCard />
-      <EmailStyleSettings />
-      <GmailConnectionCard />
-      <ProviderLinkCard provider="google" />
-      <ProviderLinkCard provider="linkedin" />
-      <ReminderSettings />
-      <AccountData />
+      <SectionTabs label="Settings sections" sections={[
+        {
+          id: "profile", label: "Profile", anchors: ["application-answers", "extension"], content: (
+            <>
+              <Card>
+                <CardHeader>
+                  <CardTitle>Candidate profile</CardTitle>
+                  <CardDescription>Your education, target roles and work preferences.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Button asChild variant="outline">
+                    <Link href="/onboarding">Edit profile</Link>
+                  </Button>
+                </CardContent>
+              </Card>
+              <ApplicationAnswersCard />
+              <ExtensionCard />
+            </>
+          ),
+        },
+        { id: "email", label: "Email", anchors: ["inbox"], content: <><GmailConnectionCard /><EmailStyleSettings /></> },
+        { id: "alerts", label: "Alerts", anchors: ["job-alerts"], content: <><JobAlertsCard /><ReminderSettings /></> },
+        {
+          id: "account", label: "Account", anchors: ["plan"], content: (
+            <>
+              <PlanCard />
+              <ProviderLinkCard provider="google" />
+              <ProviderLinkCard provider="linkedin" />
+              <AccountData />
+            </>
+          ),
+        },
+      ]} />
       <nav aria-label="Legal" className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
         <Link href="/privacy" className="link-brand">Privacy Policy</Link>
         <Link href="/terms" className="link-brand">Terms of Service</Link>

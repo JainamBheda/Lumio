@@ -38,5 +38,8 @@ public final class JobResponses {
 		}
 	}
 	/** {@code company} holds the employer's website and Wikidata facts, or is null when none are known. */
-	public record JobDetail(JobCard job, String description, String compensation, CompanyFacts company) { }
+	/**
+	 * {@code hasContact}: the employer has a published address this reader may write to; null where it wasn't looked up.
+	 */
+	public record JobDetail(JobCard job, String description, String compensation, CompanyFacts company, Boolean hasContact) { }
 }

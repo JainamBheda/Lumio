@@ -37,6 +37,45 @@ class StyledTemplatesTest {
 		assertThat(text.subject()).isEqualTo("Java and Spring Boot for your Backend Engineer role");
 	}
 
+	@ParameterizedTest
+	@EnumSource(EmailStyle.class)
+	void withADetailedCvEveryStyleStaysInRangeAndPassesTheFactCheck(EmailStyle style) {
+		OutreachFacts facts = OutreachFixtures.detailed();
+
+		DraftText text = templates.write(style, facts);
+
+		assertThat(text.words()).as(text.body()).isBetween(style.minWords(), style.maxWords());
+		assertThat(grounding.problems(style, facts, text.subject(), text.body())).as(text.body()).isEmpty();
+	}
+
+	@Test
+	void saysWhyToHireTheCandidateAndWhyTheRoleFits() {
+		String body = templates.write(EmailStyle.STRAIGHT_PITCH, OutreachFixtures.detailed()).body();
+
+		assertThat(body).contains("I have 1 year of experience, including work as a Software Engineering Intern at Infosys.",
+				"Here is why I think I'd do this job well. At Infosys, I reduced API response time by 40% by adding Redis caching.",
+				"In my project PlaceMe, I built a campus placement portal used by 1,200 students.",
+				"Your listing asks for Java, Spring Boot and PostgreSQL, and I work with all of them. "
+						+ "I've used Java and Spring Boot at Infosys, and PostgreSQL in my project PlaceMe.",
+				"\"Design and maintain Java services that plan delivery routes on Kubernetes\". I already work with Java,",
+				"It's also the kind of role I'm looking for right now.");
+	}
+
+	@Test
+	void withoutResultsItUsesWhatTheCandidateWroteAboutTheirWork() {
+		OutreachFacts f = OutreachFixtures.detailed();
+		OutreachFacts noResults = new OutreachFacts(f.candidateName(), f.degree(), f.fieldOfStudy(), f.institution(),
+				f.graduationYear(), null, f.skills(), f.matchedSkills(), List.of(), f.employers(), f.roles(), f.projects(),
+				f.jobTitle(), f.company(), null, null, f.currentYear(), f.places(), List.of(), false);
+
+		DraftText text = templates.write(EmailStyle.STRAIGHT_PITCH, noResults);
+
+		assertThat(text.body()).contains("I've worked as a Software Engineering Intern at Infosys.",
+				"At Infosys, I wrote integration tests for the order service.",
+				"One project I'd point to is PlaceMe: placement portal with separate views for students and recruiters.");
+		assertThat(grounding.problems(EmailStyle.STRAIGHT_PITCH, noResults, text.subject(), text.body())).isEmpty();
+	}
+
 	@Test
 	void fieldNoteQuotesTheListingExactlyAndThreeWinsUsesThreeBullets() {
 		OutreachFacts facts = OutreachFixtures.candidate();

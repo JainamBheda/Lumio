@@ -34,6 +34,21 @@ class EmailRulesTest {
 	}
 
 	@Test
+	void aMailboxWithAPurposeIsNotAPerson() {
+		for (String excluded : new String[] {"candidateaccommodations@acme.example", "guest.services@acme.example",
+				"peoplesupport@acme.example", "acmeir@acme.example", "acme-support@acme.example"}) {
+			assertThat(EmailRules.mailbox(excluded)).as(excluded).isEqualTo(EmailRules.Mailbox.EXCLUDED);
+		}
+		for (String general : new String[] {"info.uk@acme.example", "helloasia@acme.example", "teamtaiwan@acme.example"}) {
+			assertThat(EmailRules.mailbox(general)).as(general).isEqualTo(EmailRules.Mailbox.GENERAL);
+		}
+		assertThat(EmailRules.mailbox("acmehr@acme.example")).isEqualTo(EmailRules.Mailbox.HIRING);
+		for (String person : new String[] {"smita.singh@acme.example", "priya@acme.example", "acmeraj@acme.example"}) {
+			assertThat(EmailRules.mailbox(person)).as(person).isEqualTo(EmailRules.Mailbox.PERSONAL);
+		}
+	}
+
+	@Test
 	void knowsPersonalAndThrowawayProviders() {
 		assertThat(EmailRules.freeMail("Gmail.com")).isTrue();
 		assertThat(EmailRules.freeMail("acme.example")).isFalse();

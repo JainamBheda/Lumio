@@ -1,64 +1,113 @@
 "use client";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { adminMetrics, approveListing, createVerifiedContact, listingsNeedingReview, type AdminMetrics, type ReviewListing } from "@/lib/career-api";
-import { JobSources } from "@/components/admin/job-sources";
-import { SupplyDashboard } from "@/components/admin/supply-dashboard";
-import { Moderation } from "@/components/admin/moderation";
-import { ContactFinder } from "@/components/admin/contact-finder";
-import { BoardSearch } from "@/components/admin/board-search";
-import { OutreachOperations } from "@/components/admin/outreach-operations";
-import { PageHeader } from "@/components/common/page-header";
-import { LoadingPanel } from "@/components/common/loading-panel";
-import { ErrorState } from "@/components/common/error-state";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
-const blankContact = { company: "", displayName: "", role: "", publicEmail: "", publicProfileUrl: "", sourceUrl: "", evidenceNote: "", confidence: "0.8", verified: false };
+import { useCallback, useEffect, useState } from "react";
+
+import { AddEmployer } from "@/components/admin/add-employer";
+import { ContactFinder } from "@/components/admin/contact-finder";
+import { DuplicateReview } from "@/components/admin/duplicate-review";
+import { JobSources } from "@/components/admin/job-sources";
+import { Moderation, ProductUse } from "@/components/admin/moderation";
+import { OutreachOperations } from "@/components/admin/outreach-operations";
+import { RecordContact } from "@/components/admin/record-contact";
+import { SupplyDashboard } from "@/components/admin/supply-dashboard";
+import { UsageFigures } from "@/components/admin/usage-figures";
+import { ErrorState } from "@/components/common/error-state";
+import { PageHeader } from "@/components/common/page-header";
+import { openSection, SectionTabs } from "@/components/common/section-tabs";
+import { Button } from "@/components/ui/button";
+import {
+  adminSources, contactReports, jobReports, listingsNeedingReview, type ReviewListing, type SourceHealth,
+} from "@/lib/career-api";
+import { groupCounts, type SourceGroup } from "@/lib/job-sources";
 
 export default function AdminPage() {
-  const [metrics, setMetrics] = useState<AdminMetrics | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [pending, setPending] = useState("");
+  const [sources, setSources] = useState<SourceHealth[] | null>(null);
+  const [duplicates, setDuplicates] = useState<ReviewListing[] | null>(null);
+  const [reports, setReports] = useState<number | null>(null);
   const [error, setError] = useState("");
-  const [contact, setContact] = useState(blankContact);
-  const [contactMessage, setContactMessage] = useState("");
-  const [review, setReview] = useState<ReviewListing[]>([]);
-  const load = useCallback(async () => {
-    setLoading(true);
-    try { const [summary, waiting] = await Promise.all([adminMetrics(), listingsNeedingReview()]); setMetrics(summary); setReview(waiting); setError(""); }
-    catch (e) { setError(e instanceof Error ? e.message : "Admin data is unavailable."); }
-    finally { setLoading(false); }
-  }, []);
-  useEffect(() => { const timer = setTimeout(() => void load(), 0); return () => clearTimeout(timer); }, [load]);
-  async function approve(id: string) { setPending(id); try { await approveListing(id); setReview(curr => curr.filter(item => item.id !== id)); setError(""); } catch (e) { setError(e instanceof Error ? e.message : "Listing could not be approved."); } finally { setPending(""); } }
-  const refreshReview = useCallback(() => { listingsNeedingReview().then(setReview).catch(() => undefined); }, []);
-  async function addContact(event: FormEvent<HTMLFormElement>) { event.preventDefault(); setPending("contact"); setContactMessage(""); try { await createVerifiedContact({ ...contact, confidence: Number(contact.confidence), publicEmail: contact.publicEmail || undefined, displayName: contact.displayName || undefined, role: contact.role || undefined, publicProfileUrl: contact.publicProfileUrl || undefined }); setContact(blankContact); setContactMessage("Verified contact provenance saved."); } catch (e) { setContactMessage(e instanceof Error ? e.message : "Contact could not be saved."); } finally { setPending(""); } }
+  // Null until chosen: the list opens on what needs approval, or on everything when nothing does.
+  const [chosen, setChosen] = useState<SourceGroup | "ALL" | null>(null);
 
-  return <div className="space-y-6">
-    <PageHeader eyebrow="Operations" title="Admin" description="Job supply, source health, moderation, verified contacts and beta metrics. Admin APIs require an allowlist entry." />
-    {error ? <ErrorState title="Admin workspace unavailable" description={error} retry={<Button variant="outline" onClick={() => void load()}>Retry</Button>} /> : null}
-    {loading ? <LoadingPanel /> : <>
-      {metrics ? <section className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">{Object.entries({ Accounts: metrics.accounts, Jobs: metrics.jobs, Sources: metrics.sources, Applications: metrics.applications, Feedback: metrics.feedbackResponses, "Verified contacts": metrics.verifiedContactRecords, "AI calls": metrics.aiCalls, "AI input tokens": metrics.aiInputTokens, "AI output tokens": metrics.aiOutputTokens, "Estimated AI cost": metrics.aiEstimatedCost }).map(([label, value]) => <Card key={label}><CardHeader><CardDescription>{label}</CardDescription><CardTitle>{value}</CardTitle></CardHeader></Card>)}</section> : null}
-      <SupplyDashboard />
-      <JobSources onChanged={refreshReview} />
-      <BoardSearch onChanged={refreshReview} />
-      <Moderation />
-      <OutreachOperations />
-      <ContactFinder />
-      <Card><CardHeader><CardTitle>Listings awaiting duplicate review</CardTitle><CardDescription>Hidden from candidates until you confirm each one is a separate opening.</CardDescription></CardHeader><CardContent className="space-y-3">{review.length === 0 ? <p className="text-sm text-muted-foreground">Nothing is waiting for review.</p> : review.map(item => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm"><div className="space-y-1"><p className="font-medium">{item.title} · {item.company}</p><p className="text-muted-foreground">{item.location || "Location not stated"}</p><a className="link-brand" href={item.sourceUrl} target="_blank" rel="noreferrer">Original listing</a></div><Button variant="outline" disabled={pending === item.id} onClick={() => void approve(item.id)}>Show to candidates</Button></div>)}</CardContent></Card>
-      <Card><CardHeader><CardTitle>Record a public hiring contact</CardTitle><CardDescription>Enter only details supported by the linked public source. The verified checkbox is an explicit operator review attestation.</CardDescription></CardHeader><CardContent><form onSubmit={addContact} className="grid gap-3 sm:grid-cols-2">
-        <Input required maxLength={200} aria-label="Company" placeholder="Company name" value={contact.company} onChange={e => setContact(v => ({ ...v, company: e.target.value }))} />
-        <Input maxLength={160} aria-label="Public contact name" placeholder="Public contact name" value={contact.displayName} onChange={e => setContact(v => ({ ...v, displayName: e.target.value }))} />
-        <Input maxLength={160} aria-label="Public role" placeholder="Public hiring role" value={contact.role} onChange={e => setContact(v => ({ ...v, role: e.target.value }))} />
-        <Input type="email" maxLength={254} aria-label="Public email" placeholder="Public email (optional)" value={contact.publicEmail} onChange={e => setContact(v => ({ ...v, publicEmail: e.target.value }))} />
-        <Input type="url" maxLength={2048} aria-label="Public profile URL" placeholder="Public profile URL (optional)" value={contact.publicProfileUrl} onChange={e => setContact(v => ({ ...v, publicProfileUrl: e.target.value }))} />
-        <Input required type="url" maxLength={2048} aria-label="Evidence source URL" placeholder="Evidence source URL" value={contact.sourceUrl} onChange={e => setContact(v => ({ ...v, sourceUrl: e.target.value }))} />
-        <Input required maxLength={500} aria-label="What the source shows" placeholder="What does the source show? (for example, listed as recruiter)" value={contact.evidenceNote} onChange={e => setContact(v => ({ ...v, evidenceNote: e.target.value }))} />
-        <label className="grid gap-1 text-sm">Confidence (0–1)<Input type="number" min="0" max="1" step="0.01" value={contact.confidence} onChange={e => setContact(v => ({ ...v, confidence: e.target.value }))} /></label>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={contact.verified} onChange={e => setContact(v => ({ ...v, verified: e.target.checked }))} />I reviewed the linked source and verified these details.</label>
-        <div className="flex items-center gap-3 sm:col-span-2"><Button type="submit" disabled={pending === "contact" || !contact.verified}>{pending === "contact" ? "Saving…" : "Save verified contact"}</Button>{contactMessage ? <p role="status" className="text-sm text-muted-foreground">{contactMessage}</p> : null}</div>
-      </form></CardContent></Card>
-    </>}
-  </div>;
+  const loadReview = useCallback(async () => {
+    try {
+      const [waiting, jobs, contacts] = await Promise.all([listingsNeedingReview(), jobReports(), contactReports()]);
+      setDuplicates(waiting);
+      setReports(jobs.length + contacts.length);
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : "What needs review couldn't be loaded.");
+    }
+  }, []);
+  const loadSources = useCallback(async () => {
+    try {
+      setSources(await adminSources());
+      setError("");
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : "Employers couldn't be loaded.");
+    }
+  }, []);
+  const load = useCallback(() => { void loadSources(); void loadReview(); }, [loadSources, loadReview]);
+  useEffect(() => {
+    const timer = setTimeout(load, 0);
+    return () => clearTimeout(timer);
+  }, [load]);
+
+  const counts = groupCounts(sources ?? []);
+  const group = chosen ?? (counts.APPROVAL > 0 ? "APPROVAL" : "ALL");
+  const toReview = (duplicates?.length ?? 0) + (reports ?? 0);
+  const show = (next: SourceGroup) => { setChosen(next); openSection("jobs"); };
+  const todo = [
+    { count: counts.APPROVAL, one: "employer waits for your approval", text: "employers wait for your approval", action: "Approve", go: () => show("APPROVAL") },
+    { count: counts.PROBLEM, one: "employer has a problem with its jobs", text: "employers have a problem with their jobs", action: "See why", go: () => show("PROBLEM") },
+    { count: duplicates?.length ?? 0, one: "listing may be a duplicate", text: "listings may be duplicates", action: "Check", go: () => openSection("review") },
+    { count: reports ?? 0, one: "report from a candidate", text: "reports from candidates", action: "Read", go: () => openSection("review") },
+  ].filter((item) => item.count > 0);
+  const loaded = sources !== null && duplicates !== null;
+
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Admin" />
+      {error ? <ErrorState title="Something couldn't be loaded" description={error} retry={<Button variant="outline" onClick={load}>Retry</Button>} /> : null}
+      <SectionTabs label="Admin sections" sections={[
+        {
+          id: "overview", label: "Overview", content: (
+            <>
+              <section aria-labelledby="todo-title" className="space-y-3">
+                <h2 id="todo-title" className="text-lg font-semibold">To do</h2>
+                {todo.length > 0 ? (
+                  <ul className="divide-y rounded-xl border bg-card">
+                    {todo.map((item) => (
+                      <li key={item.text} className="flex items-center gap-3 p-3 text-sm">
+                        <span className="min-w-10 text-right text-lg font-semibold tabular-nums">{item.count}</span>
+                        <span className="min-w-0 flex-1">{item.count === 1 ? item.one : item.text}</span>
+                        <Button size="sm" variant="outline" onClick={item.go}>{item.action}</Button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="text-sm text-muted-foreground">{loaded ? "Nothing needs you right now." : error ? "Not loaded." : "Loading…"}</p>}
+              </section>
+              <SupplyDashboard />
+            </>
+          ),
+        },
+        {
+          id: "jobs", label: "Get jobs", count: counts.APPROVAL, content: (
+            <>
+              <AddEmployer onAdded={() => void loadSources()} />
+              <JobSources sources={sources} reload={loadSources} group={group} onGroup={setChosen} />
+            </>
+          ),
+        },
+        {
+          id: "review", label: "Review", count: toReview, content: (
+            <>
+              <DuplicateReview listings={duplicates} onApproved={(id) => setDuplicates((current) => current?.filter((item) => item.id !== id) ?? null)} />
+              <Moderation onChanged={() => void loadReview()} />
+            </>
+          ),
+        },
+        { id: "contacts", label: "Contacts", content: <><ContactFinder /><RecordContact /></> },
+        { id: "usage", label: "Usage", content: <><UsageFigures /><ProductUse /><OutreachOperations /></> },
+      ]} />
+    </div>
+  );
 }

@@ -15,7 +15,9 @@ class GroundingTest {
 			+ "questions about how I approach problems, how I test what I build and how I learn a new codebase. I'm looking "
 			+ "for a team where I can keep learning while shipping work that people use. Thank you for reading, and for "
 			+ "considering my application for the Backend Engineer role. If it has already been filled, I'd still be "
-			+ "grateful to hear about similar openings on the team in the coming months.";
+			+ "grateful to hear about similar openings on the team in the coming months. I can start with whatever helps most, "
+			+ "and I like to agree early on what a good result looks like. I ask when something is unclear, and I write "
+			+ "down what I find so that the next person can use it.";
 
 	private final Grounding grounding = new Grounding();
 	private final OutreachFacts facts = OutreachFixtures.candidate();
@@ -142,6 +144,16 @@ class GroundingTest {
 
 		assertThat(grounding.problems(EmailStyle.FIELD_NOTE, facts, "About your Backend Engineer listing",
 				GREETING + quote + PADDING + SIGN_OFF)).isEmpty();
+	}
+
+	@Test
+	void aQuotedDutyIsNotAClaimButNamingItsSkillsAsYourOwnIs() {
+		OutreachFacts detailed = OutreachFixtures.detailed();
+		String unconfirmed = "It mentioned a skill you haven't confirmed.";
+		String quote = "Your listing says \"" + detailed.duties().get(0) + "\". I already work with Java.";
+
+		assertThat(grounding.problems(EmailStyle.STRAIGHT_PITCH, detailed, "Hello", GREETING + quote + PADDING + SIGN_OFF)).isEmpty();
+		assertThat(skillProblems(detailed, "I plan delivery routes on Kubernetes.")).contains(unconfirmed);
 	}
 
 	@Test

@@ -1,6 +1,8 @@
 package com.lumio.common.matching;
 
 import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -137,7 +139,10 @@ public final class TitleAliases {
 
 	/** The kind of work a title describes, or null when the title doesn't say. */
 	public static Family family(String title) {
-		Set<String> w = words(title);
+		return family(words(title));
+	}
+
+	private static Family family(Set<String> w) {
 		if (w.isEmpty()) return null;
 		// Words that name the role outrank the technologies a title happens to list.
 		if (any(w, "fullstack", "mern", "mean")) return Family.FULL_STACK;
@@ -183,6 +188,29 @@ public final class TitleAliases {
 		return null;
 	}
 
+	/** A candidate's target title, read once: the words that count, its role word and its family. */
+	private record Target(Set<String> words, String role, Family family) { }
+
+	private static final int TARGETS_REMEMBERED = 1_024;
+	/** Every listing is compared with the same few target titles, so what was read of them is kept while in use. */
+	private static final Map<String, Target> TARGETS = Collections.synchronizedMap(new LinkedHashMap<>(64, 0.75f, true) {
+		@Override
+		protected boolean removeEldestEntry(Map.Entry<String, Target> eldest) {
+			return size() > TARGETS_REMEMBERED;
+		}
+	});
+
+	private static Target target(String title) {
+		Target known = TARGETS.get(title);
+		if (known != null) return known;
+		Set<String> all = words(corrected(title));
+		Set<String> wanted = new LinkedHashSet<>(all);
+		if (!GENERIC.containsAll(wanted)) wanted.removeAll(GENERIC);
+		Target read = new Target(Collections.unmodifiableSet(wanted), role(all), family(all));
+		TARGETS.put(title, read);
+		return read;
+	}
+
 	/**
 	 * How well a listing's title fits the titles a candidate is targeting: the share of the target's words the
 	 * title contains, raised when both name the same or a related family. Null when there are no targets.
@@ -194,19 +222,18 @@ public final class TitleAliases {
 	public static Fit fit(String jobTitle, List<String> targets) {
 		if (targets == null || targets.isEmpty()) return null;
 		Set<String> titleWords = words(jobTitle);
-		Family titleFamily = family(jobTitle);
+		Family titleFamily = family(titleWords);
 		Fit best = null;
 		boolean anyComparable = false;
 		boolean allUnrelated = true;
 		for (String target : targets) {
-			String wish = corrected(target);
-			Set<String> wanted = new LinkedHashSet<>(words(wish));
+			Target wish = target(target);
+			Set<String> wanted = wish.words();
 			if (wanted.isEmpty()) continue;
-			String role = role(wanted);
-			if (!GENERIC.containsAll(wanted)) wanted.removeAll(GENERIC);
+			String role = wish.role();
 			anyComparable = true;
 			double coverage = (double) wanted.stream().filter(titleWords::contains).count() / wanted.size();
-			Family targetFamily = family(wish);
+			Family targetFamily = wish.family();
 			double familyScore = 0;
 			if (titleFamily != null && targetFamily != null) {
 				if (titleFamily == targetFamily) familyScore = 0.8;

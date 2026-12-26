@@ -52,6 +52,20 @@ class CompanyDomainsTest {
 	}
 
 	@Test
+	void aLinkInTheTextCountsOnlyWhenTheDomainIsTheEmployersName() {
+		assertThat(CompanyDomains.namedAfter("vidyawire.com", "Vidya Wires Limited")).isTrue();
+		assertThat(CompanyDomains.namedAfter("marutdrones.com", "Marut")).isTrue();
+		assertThat(CompanyDomains.namedAfter("alpha-sense.com", "alphasense")).isTrue();
+		assertThat(CompanyDomains.namedAfter("vidya.com", "Vidya Wires Limited")).isFalse();
+		assertThat(CompanyDomains.namedAfter("forbes.com", "Acme Pay")).isFalse();
+		assertThat(CompanyDomains.infer("Acme Pay", null, List.of(), List.of(), List.of(),
+				List.of("https://www.forbes.com/list", "https://www.acmepay.in/about", "https://www.linkedin.com/company/acmepay")))
+				.contains(new CompanyDomains.Inferred("acmepay.in", CompanyDomains.Source.POSTING_LINK));
+		assertThat(CompanyDomains.infer("Acme Pay", null, List.of(), List.of(), List.of(),
+				List.of("https://www.forbes.com/list"))).isEmpty();
+	}
+
+	@Test
 	void parsesAnOperatorsDomainAndRefusesBoardsAndMailProviders() {
 		assertThat(CompanyDomains.parse("https://www.Acme.com/about")).contains("acme.com");
 		assertThat(CompanyDomains.parse("careers.acme.co.in")).contains("acme.co.in");

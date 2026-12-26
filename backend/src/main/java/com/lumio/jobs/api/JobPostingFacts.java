@@ -1,5 +1,6 @@
 package com.lumio.jobs.api;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -66,6 +67,17 @@ public class JobPostingFacts {
 				""", String.class, jobId).stream().filter(value -> value != null && !value.isBlank()).distinct().toList();
 	}
 
+	/** What the listing says the work involves: its responsibility lines as written, the ones under such a heading first. */
+	@Transactional(readOnly = true)
+	public List<String> duties(UUID jobId) {
+		return jdbc.queryForList("""
+				SELECT e.item ->> 'value' FROM jobs j, LATERAL jsonb_array_elements(
+				    CASE WHEN jsonb_typeof(j.analysis -> 'responsibilities') = 'array' THEN j.analysis -> 'responsibilities'
+				        ELSE '[]'::jsonb END) WITH ORDINALITY AS e(item, n)
+				WHERE j.id = ? AND jsonb_typeof(e.item) = 'object' ORDER BY (e.item ->> 'confidence') DESC NULLS LAST, e.n
+				""", String.class, jobId).stream().filter(value -> value != null && !value.isBlank()).distinct().toList();
+	}
+
 	/** Careers page addresses of the employer's own job sources (not candidates' private ones). */
 	@Transactional(readOnly = true)
 	public List<String> careersPages(UUID companyId) {
@@ -85,6 +97,39 @@ public class JobPostingFacts {
 				ORDER BY last_verified_at DESC LIMIT 50
 				""", (rs, n) -> List.of(rs.getString(1), rs.getString(2)), companyId).stream()
 				.flatMap(List::stream).toList();
+	}
+
+	/** Web addresses the employer's open public listings mention in their text, each as often as listings give it. */
+	@Transactional(readOnly = true)
+	public List<String> linksInText(UUID companyId) {
+		return jdbc.query("""
+				SELECT DISTINCT j.id, 'https://' || lower(m[1]) FROM (
+				    SELECT id, description FROM jobs WHERE company_id = ? AND owner_user_id IS NULL AND status = 'ACTIVE'
+				    ORDER BY last_verified_at DESC LIMIT 50) j,
+				  LATERAL regexp_matches(j.description, '(?:https?://|\\mwww\\.)([a-z0-9][a-z0-9.-]{0,200}\\.[a-z]{2,24})(?![a-z0-9@-])', 'gi') m
+				""", (rs, n) -> rs.getString(2), companyId);
+	}
+
+	/** An employer whose contact hasn't been looked for, and the listing to start from. */
+	public record Unsearched(UUID companyId, UUID jobId) { }
+
+	/**
+	 * Of the employers with open public listings, those not in {@code done}, each with the listing most likely to give
+	 * an address: one whose text holds an "@", then the newest. Employers with the most open listings come first.
+	 */
+	@Transactional(readOnly = true)
+	public List<Unsearched> employersExcept(Collection<UUID> done, int limit) {
+		if (limit <= 0) return List.of();
+		return jdbc.query("""
+				SELECT e.company_id, (SELECT j.id FROM jobs j WHERE j.company_id = e.company_id AND j.status = 'ACTIVE'
+				    AND j.owner_user_id IS NULL AND j.deduplication_status = 'CONFIRMED'
+				    ORDER BY (position('@' IN j.description) > 0) DESC, coalesce(j.published_at, j.first_seen_at) DESC, j.id LIMIT 1)
+				FROM (SELECT company_id, count(*) AS listings FROM jobs WHERE status = 'ACTIVE' AND owner_user_id IS NULL
+				        AND deduplication_status = 'CONFIRMED' AND NOT (company_id = ANY (?)) GROUP BY company_id
+				      ORDER BY listings DESC, company_id LIMIT ?) e
+				ORDER BY e.listings DESC, e.company_id
+				""", (rs, n) -> new Unsearched(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class)),
+				done.toArray(UUID[]::new), limit);
 	}
 
 	/** A listing among a candidate's best matches and its employer. */

@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -174,12 +175,19 @@ public class MatchProfileService {
 	public record Win(String text, String kind, String place, List<String> metrics) { }
 
 	/**
+	 * A job or project of the confirmed CV: the role held (jobs only), the technologies named for it that are still among
+	 * the candidate's skills, and what they wrote about it that isn't already one of their results.
+	 */
+	public record Place(String name, boolean workplace, String role, List<String> skills, List<String> lines) { }
+
+	/**
 	 * What an outreach email may say about the candidate: confirmed resume facts and the candidate's own changes,
 	 * never unconfirmed parser output. Achievements the candidate hid are left out; measurable ones come first.
 	 */
 	public record OutreachProfile(boolean resumeConfirmed, String fullName, String degree, String fieldOfStudy,
 			String institution, Integer graduationYear, Integer experienceMonths, List<String> skills, List<Win> wins,
-			List<String> employers, List<String> roles, List<String> projects) { }
+			List<String> employers, List<String> roles, List<String> projects, List<Place> places,
+			List<String> targetRoles) { }
 
 	/** By account id, for drafting in the background. */
 	@Transactional(readOnly = true)
@@ -204,12 +212,45 @@ public class MatchProfileService {
 			});
 		}
 		List<String> knownEmployers = distinct(employers, 10);
+		List<Place> places = resume.confirmed() && data != null ? places(data, view) : List.of();
 		List<Win> wins = view.achievements().stream().filter(achievement -> !achievement.hidden()).limit(12)
 				.map(achievement -> win(achievement, knownEmployers)).toList();
 		return new OutreachProfile(resume.confirmed(), profile.fullName(), profile.degree(), profile.fieldOfStudy(),
 				profile.institution(), profile.graduationYear(), view.experience().months(),
 				view.skills().stream().map(Skill::name).limit(40).toList(), wins, knownEmployers, distinct(roles, 10),
-				distinct(projects, 10));
+				distinct(projects, 10), places, List.of(profile.targetRoles()));
+	}
+
+	/** The jobs and projects of the confirmed CV, jobs first. Lines the candidate hid as results stay out. */
+	private static List<Place> places(JsonNode data, MatchProfile view) {
+		Set<String> known = new HashSet<>();
+		view.achievements().forEach(achievement -> known.add(achievement.id()));
+		Set<String> skills = new HashSet<>();
+		view.skills().forEach(skill -> skills.add(SkillCatalog.canonical(skill.name()).toLowerCase(Locale.ROOT)));
+		List<Place> places = new ArrayList<>();
+		data.path("experience").forEach(entry -> {
+			List<String> lines = new ArrayList<>(texts(entry.path("responsibilities")));
+			place(places, text(entry.path("company")), true, text(entry.path("designation")), lines, entry, skills, known);
+		});
+		data.path("projects").forEach(entry -> {
+			List<String> lines = new ArrayList<>(texts(entry.path("contributions")));
+			String description = text(entry.path("description"));
+			if (description != null) lines.add(description);
+			place(places, text(entry.path("name")), false, null, lines, entry, skills, known);
+		});
+		return places.stream().limit(12).toList();
+	}
+
+	private static void place(List<Place> places, String name, boolean workplace, String role, List<String> lines,
+			JsonNode entry, Set<String> skills, Set<String> known) {
+		if (name == null) return;
+		places.add(new Place(name, workplace, role,
+				distinct(texts(entry.path("technologies")), 20).stream()
+						.filter(skill -> skills.contains(SkillCatalog.canonical(skill).toLowerCase(Locale.ROOT))).limit(12).toList(),
+				lines.stream().map(line -> line.strip().replaceAll("\\s+", " "))
+						.filter(line -> !line.isEmpty() && line.length() <= AchievementExtractor.MAX_LENGTH
+								&& !known.contains(AchievementExtractor.id(line)))
+						.distinct().limit(4).toList()));
 	}
 
 	/** The email style the candidate chose last, or null. */

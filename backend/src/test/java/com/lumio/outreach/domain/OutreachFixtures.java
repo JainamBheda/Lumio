@@ -21,6 +21,20 @@ public final class OutreachFixtures {
 				"Northwind Labs", "Northwind Labs builds routing software used by delivery fleets in 40 cities.", null, 2026);
 	}
 
+	/** The same candidate with what their CV says about each job and project, and a listing that describes the work. */
+	public static OutreachFacts detailed() {
+		OutreachFacts f = candidate();
+		return new OutreachFacts(f.candidateName(), f.degree(), f.fieldOfStudy(), f.institution(), f.graduationYear(),
+				f.experienceMonths(), f.skills(), f.matchedSkills(), f.wins(), f.employers(), f.roles(), f.projects(),
+				f.jobTitle(), f.company(), f.observation(), null, f.currentYear(),
+				List.of(new OutreachFacts.Place("Infosys", true, "Software Engineering Intern", List.of("Java", "Spring Boot"),
+								List.of("Wrote integration tests for the order service")),
+						new OutreachFacts.Place("PlaceMe", false, null, List.of("React", "PostgreSQL"),
+								List.of("Placement portal with separate views for students and recruiters"))),
+				List.of("Design and maintain Java services that plan delivery routes on Kubernetes",
+						"Review code with the rest of the backend team"), true);
+	}
+
 	/** Few facts: no name, degree, results or experience. */
 	public static OutreachFacts sparse() {
 		return new OutreachFacts(null, null, null, null, null, null, List.of("Python", "SQL"), List.of(), List.of(), List.of(),

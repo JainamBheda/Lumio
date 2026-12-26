@@ -8,8 +8,10 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -18,6 +20,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -69,8 +72,7 @@ public class JobSourceOperationsService {
 
 	@Transactional(readOnly = true)
 	public List<SourceHealth> list() {
-		return sources.findByProviderNotOrderByCreatedAtDesc(JobSourceType.USER_SUBMITTED).stream()
-				.map(this::health).toList();
+		return health(sources.findByProviderNotOrderByCreatedAtDesc(JobSourceType.USER_SUBMITTED));
 	}
 
 	@Transactional
@@ -260,29 +262,52 @@ public class JobSourceOperationsService {
 	}
 
 	private SourceHealth health(JobSourceEntity source) {
-		var company = companies.profile(source.companyId());
-		Integer activeJobs = jdbc.queryForObject(
-				"SELECT count(*) FROM job_source_references WHERE source_id=? AND status='ACTIVE'", Integer.class, source.id());
-		List<LastRun> latest = jdbc.query("SELECT id,status,discovered,created,updated,closed,skipped,failed,duration_ms,"
-				+ "rate_limit_responses,completed_at,error_summary FROM ingestion_runs WHERE source_id=? "
-				+ "ORDER BY created_at DESC LIMIT 1", (rs, n) -> lastRun(rs), source.id());
-		Instant lastSuccess = jdbc.query("SELECT max(completed_at) FROM ingestion_runs WHERE source_id=? AND status='COMPLETED'",
-				rs -> rs.next() ? instant(rs.getTimestamp(1)) : null, source.id());
+		return health(List.of(source)).get(0);
+	}
+
+	/** Listings of a source that are open, and those first seen in the last week. */
+	private record ListingCounts(int active, int addedLastWeek) {
+		static final ListingCounts NONE = new ListingCounts(0, 0);
+	}
+
+	/** The state of many sources, each figure read once for all of them: an operator can have a thousand. */
+	private List<SourceHealth> health(List<JobSourceEntity> all) {
+		if (all.isEmpty()) return List.of();
 		Instant now = Instant.now();
-		Integer addedLastWeek = jdbc.queryForObject(
-				"SELECT count(*) FROM job_source_references WHERE source_id=? AND first_seen_at > ?", Integer.class,
-				source.id(), Timestamp.from(now.minusSeconds(7 * 86_400L)));
-		int failures = runs.consecutiveFailures(source.id());
-		Instant nextSync = nextSync(source, failures, latest.isEmpty() ? null : latest.get(0).completedAt(), now);
+		UUID[] ids = all.stream().map(JobSourceEntity::id).toArray(UUID[]::new);
+		var profiles = companies.profiles(all.stream().map(JobSourceEntity::companyId).distinct().toList());
+		Map<UUID, ListingCounts> listings = new HashMap<>();
+		jdbc.query("SELECT source_id, count(*) FILTER (WHERE status='ACTIVE'), count(*) FILTER (WHERE first_seen_at > ?) "
+				+ "FROM job_source_references WHERE source_id = ANY(?) GROUP BY source_id",
+				(RowCallbackHandler) rs -> listings.put(rs.getObject(1, UUID.class), new ListingCounts(rs.getInt(2), rs.getInt(3))),
+				Timestamp.from(now.minusSeconds(7 * 86_400L)), ids);
+		Map<UUID, LastRun> latest = new HashMap<>();
+		jdbc.query("SELECT DISTINCT ON (source_id) source_id,id,status,discovered,created,updated,closed,skipped,failed,"
+				+ "duration_ms,rate_limit_responses,completed_at,error_summary FROM ingestion_runs WHERE source_id = ANY(?) "
+				+ "ORDER BY source_id, created_at DESC",
+				(RowCallbackHandler) rs -> latest.put(rs.getObject("source_id", UUID.class), lastRun(rs)), (Object) ids);
+		Map<UUID, Instant> successes = new HashMap<>();
+		jdbc.query("SELECT source_id, max(completed_at) FROM ingestion_runs WHERE source_id = ANY(?) AND status='COMPLETED' "
+				+ "GROUP BY source_id", (RowCallbackHandler) rs -> successes.put(rs.getObject(1, UUID.class),
+						instant(rs.getTimestamp(2))), (Object) ids);
+		Map<UUID, Integer> failures = runs.consecutiveFailures(List.of(ids));
+		return all.stream().map(source -> health(source, profiles.getOrDefault(source.companyId(),
+				new CompanyDirectoryService.CompanyProfile("Unknown company", null, null)),
+				listings.getOrDefault(source.id(), ListingCounts.NONE), latest.get(source.id()), successes.get(source.id()),
+				failures.getOrDefault(source.id(), 0), now)).toList();
+	}
+
+	private static SourceHealth health(JobSourceEntity source, CompanyDirectoryService.CompanyProfile company,
+			ListingCounts listings, LastRun latest, Instant lastSuccess, int failures, Instant now) {
 		return new SourceHealth(source.id(), company.name(), company.website(), company.industry(), source.careersUrl(),
 				source.provider().name(), source.boardId(), source.enabled(), source.termsReviewed(), source.indiaOnly(),
 				source.policyStatus(), source.policyNote(), source.permittedFields(), source.termsReviewedAt(),
 				source.verificationStatus(), source.lastVerifiedAt(), source.lastVerifiedCount(), source.requestsPerMinute(),
 				source.ingestionIntervalSeconds(), source.lastSyncedAt(), lastSuccess, source.lastError(),
-				activeJobs == null ? 0 : activeJobs, latest.isEmpty() ? null : latest.get(0),
-				SourceHealthRules.health(source.enabled(), source.termsReviewed(), !latest.isEmpty(), failures, lastSuccess,
+				listings.active(), latest,
+				SourceHealthRules.health(source.enabled(), source.termsReviewed(), latest != null, failures, lastSuccess,
 						source.ingestionIntervalSeconds(), now).name(),
-				failures, addedLastWeek == null ? 0 : addedLastWeek, nextSync);
+				failures, listings.addedLastWeek(), nextSync(source, failures, latest == null ? null : latest.completedAt(), now));
 	}
 
 	/** When the scheduler will next pick the source up, matching its backoff; null if it never will. */

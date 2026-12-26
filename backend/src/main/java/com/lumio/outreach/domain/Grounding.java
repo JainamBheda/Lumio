@@ -78,8 +78,9 @@ public final class Grounding {
 			return problems;
 		}
 		String all = (subject == null ? "" : subject + "\n") + body;
-		// A quoted listing sentence is checked as the listing's words, not the candidate's claims.
+		// Quoted listing sentences are checked as the listing's words, not the candidate's claims.
 		String claims = facts.observation() == null ? all : all.replace(facts.observation(), " ");
+		for (String duty : facts.duties()) claims = claims.replace(duty, " ");
 
 		if (PLACEHOLDER.matcher(all).find()) problems.add("It left a placeholder to fill in.");
 		int words = DraftText.words(body);
@@ -113,7 +114,7 @@ public final class Grounding {
 					problems.add("It included a figure that isn't in your details.");
 					return;
 				}
-				List<String> sources = facts.wins().stream().map(OutreachFacts.Win::text)
+				List<String> sources = facts.done().stream()
 						.filter(text -> numbers(text).contains(value)).toList();
 				boolean onlyInWins = !sources.isEmpty() && !numbers(String.join("\n", nonWinStatements(facts))).contains(value);
 				if (onlyInWins && sources.stream().noneMatch(source -> shareWords(sentence, source, 1))) {
@@ -168,7 +169,8 @@ public final class Grounding {
 	private static boolean saysTheyWorkedThere(List<String> sentences, OutreachFacts facts) {
 		String company = facts.company();
 		if (company == null || company.isBlank() || facts.employers().stream().anyMatch(company::equalsIgnoreCase)
-				|| facts.wins().stream().anyMatch(win -> company.equalsIgnoreCase(win.place()))) return false;
+				|| facts.wins().stream().anyMatch(win -> company.equalsIgnoreCase(win.place()))
+				|| facts.places().stream().anyMatch(place -> company.equalsIgnoreCase(place.name()))) return false;
 		String name = Pattern.quote(company);
 		Pattern claim = Pattern.compile("^(?:[-•*]\\s+)?(?:(?i:while|during my (?:time|internship)|in my (?:role|time)) )?(?i:at) " + name
 				+ ",? I (?!would|could|can|will|hope|want|am\\b)|\\bI (?:have |previously )?(?:worked|interned|trained) (?:at|for|with) "
@@ -178,7 +180,7 @@ public final class Grounding {
 
 	/** A sentence claiming a result must share words with one of the candidate's confirmed results. */
 	private static void achievements(List<String> problems, List<String> sentences, OutreachFacts facts) {
-		List<String> results = new ArrayList<>(facts.wins().stream().map(OutreachFacts.Win::text).toList());
+		List<String> results = new ArrayList<>(facts.done());
 		results.addAll(facts.roles());
 		for (String sentence : sentences) {
 			if (!ACHIEVEMENT.matcher(sentence).find()) continue;
@@ -204,7 +206,7 @@ public final class Grounding {
 	}
 
 	private static List<String> nonWinStatements(OutreachFacts facts) {
-		Set<String> wins = new HashSet<>(facts.wins().stream().map(OutreachFacts.Win::text).toList());
+		Set<String> wins = new HashSet<>(facts.done());
 		return facts.statements().stream().filter(statement -> !wins.contains(statement)).toList();
 	}
 

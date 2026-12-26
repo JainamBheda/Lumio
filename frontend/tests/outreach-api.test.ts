@@ -5,7 +5,7 @@ import { clearCsrfTokenCache } from "../lib/auth-api.ts";
 import {
   applyDelta, appliedJobs, attachCv, batchSummary, cancelSend, closeDraft, confidenceText, cvProblem, cvSummary, draftedEmail, emailOffer,
   failureText, filterCounts, filterFromParam, followUpDue, followUpsFirst, fullText, getDraftedJobs, getSendQueue, getStyles, inFilter, listDrafts, livePreview, mailtoLink, markBounced, markDraftSent,
-  markReplied, mergeDrafts, openDraftStream, outreachHref, prepareDrafts, progressText, queueDrafts, queueText, removeDraft, resumeSending, retryDraft, rewriteDraft,
+  markReplied, mergeDrafts, openDraftStream, outreachHref, emailPreview, prepareDrafts, progressText, queueDrafts, queueText, removeDraft, resumeSending, retryDraft, rewriteDraft,
   rewriteLabel, saveDraftText, saveStyle, sendable, sendDrafts, sendSummary, SEND_SKIP_TEXT, setRecipient, SKIP_TEXT, SOURCE_TEXT,
   statusLabel, STYLE_COPY, STYLE_ORDER, upsertDraft, wordCount, writeFollowUp,
   type DraftedJob, type OutreachDraft, type SendQueue,
@@ -508,4 +508,11 @@ test("the live stream listens with credentials and passes on drafts, text and re
   assert.equal(opens, 1);
   assert.equal(reconnects, 1);
   assert.equal(closed, true);
+});
+
+test("a closed card previews the email without its greeting", () => {
+  assert.equal(emailPreview("Hello Acme team,\n\nI'm Asha.\n\nI build APIs."), "I'm Asha. I build APIs.");
+  assert.equal(emailPreview("Highlights first.\nThen more."), "Highlights first. Then more.");
+  assert.equal(emailPreview(""), "");
+  assert.equal(emailPreview("a ".repeat(400)).length, 240);
 });

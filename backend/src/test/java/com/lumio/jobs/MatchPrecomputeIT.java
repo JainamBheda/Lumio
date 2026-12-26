@@ -149,6 +149,27 @@ class MatchPrecomputeIT {
 	}
 
 	@Test
+	void aReadShowsTheStoredListAtOnceAndNewListingsAreAddedBehindIt() {
+		publicJob("Java Developer", "Pune", "Java and SQL required.");
+		assertThat(list(owner, "MATCHES", "BEST", null, 20).status().updating()).isFalse();
+		worker.drain();
+		UUID added = publicJob("Backend Engineer", "Pune", "Java and SQL required.");
+
+		MatchPage before = list(owner, "MATCHES", "BEST", null, 20);
+		assertThat(before.items()).hasSize(1);
+		assertThat(before.status().updating()).isTrue();
+		// Asking again while it is queued doesn't queue it twice.
+		list(owner, "MATCHES", "BEST", null, 20);
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM background_tasks WHERE dedupe_key = ?", Integer.class,
+				id(owner).toString())).isEqualTo(1);
+
+		worker.drain();
+		MatchPage after = list(owner, "MATCHES", "BEST", null, 20);
+		assertThat(ids(after)).hasSize(2).contains(added);
+		assertThat(after.status().updating()).isFalse();
+	}
+
+	@Test
 	void aProfileChangeQueuesAFullRefresh() {
 		publicJob("Java Developer", "Pune", "Java and SQL required.");
 		UUID marketing = publicJob("Digital Marketing Executive", "Pune", "SQL and SEO required.");
@@ -314,6 +335,11 @@ class MatchPrecomputeIT {
 		assertThat(ids(withEmail)).containsExactly(reachable);
 		assertThat(withEmail.counts().matches()).isEqualTo(1);
 		assertThat(list(other, "MATCHES", "BEST", null, 20).items()).allSatisfy(card -> assertThat(card.hasContact()).isTrue());
+
+		// The listing's own page says the same.
+		assertThat(jobs.detail(owner, reachable).hasContact()).isTrue();
+		assertThat(jobs.detail(owner, silent).hasContact()).isFalse();
+		assertThat(jobs.detail(other, silent).hasContact()).isTrue();
 
 		jobs.save(owner, silent);
 		assertThat(list(owner, "SAVED", null, null, 20).items()).singleElement()

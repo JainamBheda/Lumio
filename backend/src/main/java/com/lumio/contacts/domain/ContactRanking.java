@@ -8,8 +8,8 @@ import java.util.Set;
 /**
  * How much to trust an address and which one to suggest. Confidence is a fixed figure per source and kind, lowered
  * for warning signs; it is an estimate, never a promise of delivery. The suggested address is the best of: one this
- * job's posting gives, then a checked or named hiring person, then a hiring inbox, then anyone else, then a general
- * inbox.
+ * job's posting gives, then a checked or named hiring person, then a hiring inbox, then anyone else a posting names,
+ * then a general inbox, then a person the employer's site lists without saying they hire.
  */
 public final class ContactRanking {
 
@@ -59,7 +59,8 @@ public final class ContactRanking {
 		return switch (candidate.type()) {
 			case RECRUITER, HIRING_MANAGER -> 1;
 			case GENERIC_INBOX -> 2;
-			case EMPLOYEE -> 3;
+			// Someone the site merely lists, such as an executive, comes after the inbox the employer offers everyone.
+			case EMPLOYEE -> candidate.source() == ContactSource.COMPANY_SITE ? 5 : 3;
 			case GENERAL_INBOX -> 4;
 		};
 	}

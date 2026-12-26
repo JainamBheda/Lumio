@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { clearCsrfTokenCache } from "../lib/auth-api.ts";
 import {
-  activeFilters, appendPage, applyChange, checklistSteps, clearedFilters, EMPTY_FILTERS, getMatches, getTopMatches, hideMatch,
+  activeFilters, appendPage, applyChange, checklistSteps, clearedFilters, EMPTY_FILTERS, fitLine, getMatches, getTopMatches, hideMatch,
   labelText, levelNotice, levelOptions, matchesQuery, metaLine, monogram, postedAgo, selectedLevel, signalTone, skillChips, tabFromParam, tabParam, TOP_MATCHES, topMatchesToApply, unknownTitlesNotice,
   type MatchCard, type MatchCounts,
 } from "../lib/matches-api.ts";
@@ -244,4 +244,14 @@ test("the top matches are read as one page of the best", async () => {
     const query = new URL(requested).searchParams;
     assert.deepEqual([query.get("tab"), query.get("sort"), query.get("limit")], ["MATCHES", "BEST", "50"]);
   } finally { globalThis.fetch = originalFetch; }
+});
+
+test("a card sums up its fit in one line and says nothing it doesn't know", () => {
+  const line = (experience: object, skills: object = {}) =>
+    fitLine({ signals: { ...signals, experience: { ...signals.experience, ...experience }, skills: { ...signals.skills, ...skills } } } as Pick<MatchCard, "signals">);
+  assert.equal(line({}), "2 of 4 skills");
+  assert.equal(line({ fit: "MEETS" }), "2 of 4 skills · experience fits");
+  assert.equal(line({ fit: "BELOW", askedMinYears: 3 }), "2 of 4 skills · asks for 3+ years");
+  assert.equal(line({ fit: "MEETS" }, { fit: "UNKNOWN" }), "Experience fits");
+  assert.equal(line({}, { total: 0 }), "");
 });

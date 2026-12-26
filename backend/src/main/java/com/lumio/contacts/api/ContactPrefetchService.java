@@ -9,6 +9,7 @@ import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import com.lumio.common.events.MatchesRefreshed;
@@ -32,6 +33,7 @@ public class ContactPrefetchService {
 
 	public static final String TASK = "CONTACT_PREFETCH";
 	static final Duration SEARCHED_RECENTLY = Duration.ofDays(14);
+	static final Duration EMPLOYER_AGAIN = Duration.ofDays(30);
 	private static final int MAX_TOP = 200;
 	/** With this many searches waiting, one more wouldn't start in time to help, so it is left to the draft. */
 	private static final int QUEUE_FULL = 10;
@@ -40,9 +42,12 @@ public class ContactPrefetchService {
 	private final ContactStore store;
 	private final TaskQueue tasks;
 	private final int top;
+	private final int employers;
 
 	public ContactPrefetchService(JobPostingFacts postings, ContactStore store, TaskQueue tasks,
-			@Value("${lumio.contacts.prefetch.top:50}") int top) {
+			@Value("${lumio.contacts.prefetch.top:50}") int top,
+			@Value("${lumio.contacts.prefetch.employers:20}") int employers) {
+		this.employers = Math.max(0, Math.min(MAX_TOP, employers));
 		this.postings = postings;
 		this.store = store;
 		this.tasks = tasks;
@@ -60,6 +65,26 @@ public class ContactPrefetchService {
 	public int prefetch(UUID user) {
 		if (top == 0) return 0;
 		return queue(user, postings.topMatches(user, top));
+	}
+
+	/**
+	 * Works through every employer with open public listings, {@code lumio.contacts.prefetch.employers} at a time, so an
+	 * address is known before anyone's matches ask for it. An employer is searched once in {@link #EMPLOYER_AGAIN}, and
+	 * once more as soon as its job board hasn't been read for its website yet. Returns how many were queued.
+	 */
+	@Scheduled(initialDelayString = "${lumio.contacts.prefetch.employers-initial-delay-ms:180000}",
+			fixedDelayString = "${lumio.contacts.prefetch.employers-delay-ms:600000}")
+	public int searchEmployers() {
+		// The ones queued last time go first; a queue that isn't moving is not made longer.
+		if (employers == 0 || tasks.outstanding(ContactDiscoveryService.TASK) >= QUEUE_FULL) return 0;
+		int queued = 0;
+		for (var next : postings.employersExcept(store.searchedEmployers(Instant.now().minus(EMPLOYER_AGAIN)), employers)) {
+			if (tasks.enqueue(ContactDiscoveryService.TASK, next.jobId().toString(),
+					Map.of("job", next.jobId().toString(), "trigger", "PREFETCH"), Duration.ZERO, 2)) {
+				queued++;
+			}
+		}
+		return queued;
 	}
 
 	/**

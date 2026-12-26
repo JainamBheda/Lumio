@@ -11,21 +11,21 @@ import { PageHeader } from "@/components/common/page-header";
 import { MatchCard, MatchCardSkeleton } from "@/components/matches/match-card";
 import { MatchFilters } from "@/components/matches/match-filters";
 import { OnboardingChecklist } from "@/components/matches/onboarding-checklist";
+import { AutoApplyNote, draftOne, lookAhead, showQueued } from "@/components/outreach/auto-apply";
 import { StylePicker, type StyleChoice } from "@/components/outreach/style-picker";
 import { Button } from "@/components/ui/button";
-import { getCsrfToken } from "@/lib/auth-api";
 import { saveJob, unsaveJob } from "@/lib/career-api";
 import { creditStore } from "@/lib/credits-api";
 import {
-  appliedJobs, batchSummary, draftedEmail, emailOffer, getDraftedJobs, outreachHref, prepareDrafts, queueDrafts,
-  type Batch, type DraftedJob,
+  appliedJobs, batchSummary, emailOffer, getDraftedJobs, queueDrafts, type DraftedJob,
 } from "@/lib/outreach-api";
-import { draftStore, queuedDraft } from "@/lib/outreach-store";
+import { pageCache } from "@/lib/page-cache";
 import {
   activeFilters, appendPage, applyChange, clearedFilters, EMPTY_FILTERS, getMatches, getTopMatches, hideMatch, levelNotice,
+  matchesQuery, PAGE_SIZE,
   refreshMatches, tabFromParam, tabParam, TOP_MATCHES, topMatchesToApply, unhideMatch, unknownTitlesNotice,
   type LevelChoice, type MatchCard as Card, type MatchChange, type MatchCounts, type MatchFilters as Filters, type MatchSort,
-  type MatchStatus, type MatchTab,
+  type MatchPage, type MatchStatus, type MatchTab,
 } from "@/lib/matches-api";
 import { cn } from "@/lib/utils";
 
@@ -36,26 +36,20 @@ const TABS: { tab: MatchTab; label: string; count: keyof MatchCounts }[] = [
 ];
 const NO_COUNTS: MatchCounts = { matches: 0, saved: 0, hidden: 0 };
 
+/** The filters as they were left, so coming back to the page finds them unchanged. */
+type Choices = { filters: Filters; sort: MatchSort };
+const CHOICES = "matches-choices";
+/** Everything loaded so far for one tab, set of filters and order. */
+type Shown = { key: string; tab: MatchTab; page: MatchPage };
+const listKey = (tab: MatchTab, filters: Filters, sort: MatchSort) => `matches:${matchesQuery(tab, filters, sort, null)}`;
+/** A list scrolled past its first page is left as it was for this long, so the candidate doesn't lose their place. */
+const KEEP_MS = 5 * 60_000;
+/** While newer matches are being worked out, the list is read again this often, this many times. */
+const UPDATE_MS = 4_000;
+const UPDATES = 5;
+
 /** What the email style sheet is open for: Auto Apply on one job, or the best matches from Get started. */
 type Picking = { mode: "single"; card: Card } | { mode: "top"; ids: string[]; cards: Card[] };
-
-/**
- * Work done while the style is chosen, so drafting starts sooner: the search for a hiring address where none is known
- * yet, and the CSRF token. Drafting works without either.
- */
-function lookAhead(cards: Card[]) {
-  const ids = cards.filter((card) => !card.hasContact).map((card) => card.id);
-  const ready: Promise<unknown> = ids.length > 0 ? prepareDrafts(ids) : getCsrfToken();
-  ready.catch(() => undefined);
-}
-
-/** Puts the queued emails on Outreach at once, with what is known of them already. */
-function showQueued(batch: Batch, cards: Card[], choice: StyleChoice) {
-  draftStore.queued(batch.queued.flatMap(({ jobId, draftId }) => {
-    const card = cards.find((entry) => entry.id === jobId);
-    return card ? [queuedDraft(draftId, card, choice.style)] : [];
-  }));
-}
 
 function EmptyState({ title, description, action }: { title: string; description: string; action?: React.ReactNode }) {
   return (
@@ -72,16 +66,12 @@ export function ApplyJobs() {
   const pathname = usePathname();
   const tab = tabFromParam(useSearchParams().get("tab"));
 
-  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
-  const [query, setQuery] = useState<Filters>(EMPTY_FILTERS);
-  const [sort, setSort] = useState<MatchSort>("BEST");
-  const [items, setItems] = useState<Card[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [counts, setCounts] = useState<MatchCounts>(NO_COUNTS);
-  const [status, setStatus] = useState<MatchStatus | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [filters, setFilters] = useState<Filters>(() => pageCache.get<Choices>(CHOICES)?.filters ?? EMPTY_FILTERS);
+  const [query, setQuery] = useState<Filters>(filters);
+  const [sort, setSort] = useState<MatchSort>(() => pageCache.get<Choices>(CHOICES)?.sort ?? "BEST");
+  const [shown, setShown] = useState<Shown | null>(null);
+  const [failure, setFailure] = useState<{ key: string; message: string } | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   const [pending, setPending] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -89,43 +79,72 @@ export function ApplyJobs() {
   const [picking, setPicking] = useState<Picking | null>(null);
   const [choosingTop, setChoosingTop] = useState(false);
   // Jobs that already have an email, so their card opens it instead of drafting another.
-  const [drafted, setDrafted] = useState<Map<string, DraftedJob>>(new Map());
-  const [draftedLoaded, setDraftedLoaded] = useState(false);
+  const [drafted, setDrafted] = useState<Map<string, DraftedJob>>(() =>
+    new Map((pageCache.get<DraftedJob[]>("drafted-jobs") ?? []).map((entry) => [entry.jobId, entry])));
+  const [draftedLoaded, setDraftedLoaded] = useState(() => pageCache.get("drafted-jobs") !== null);
+  const key = listKey(tab, query, sort);
+  // The list for these filters, or while it loads the one that was there, dimmed. Skeletons only when there is neither.
+  const kept = shown?.key === key ? shown.page : pageCache.get<MatchPage>(key);
+  const error = failure?.key === key && !kept ? failure.message : "";
+  const page = kept ?? (shown?.tab === tab && !error ? shown.page : null);
+  const items = page?.items ?? [];
+  const cursor = kept?.nextCursor ?? null;
+  const status = page?.status ?? shown?.page.status ?? null;
+  const counts = page?.counts ?? shown?.page.counts ?? NO_COUNTS;
+  const loading = !page && !error;
+  const refining = page !== null && !kept;
   const credits = useSyncExternalStore(creditStore.subscribe, creditStore.getSnapshot, creditStore.getServerSnapshot);
   const request = useRef(0);
   const sentinel = useRef<HTMLDivElement>(null);
 
-  // Typing waits a moment so each key doesn't send a request.
+  // Typing waits a moment so each key doesn't send a request; a menu choice applies at once.
   useEffect(() => {
     const timer = setTimeout(() => setQuery(filters), 300);
     return () => clearTimeout(timer);
   }, [filters]);
 
+  useEffect(() => { pageCache.remember<Choices>(CHOICES, { filters, sort }); }, [filters, sort]);
+
+  const show = useCallback((listed: string, listedTab: MatchTab, next: MatchPage) => {
+    pageCache.remember(listed, next);
+    setShown({ key: listed, tab: listedTab, page: next });
+  }, [setShown]);
+
+  const asked = useRef(0);
   useEffect(() => {
     const current = ++request.current;
+    const forced = asked.current !== reload;
+    asked.current = reload;
+    const held = pageCache.get<MatchPage>(key);
+    if (!forced && held && held.items.length > PAGE_SIZE && pageCache.age(key) < KEEP_MS) return;
+    getMatches(tab, query, sort, null)
+      .then((next) => {
+        if (current !== request.current) return;
+        show(key, tab, next);
+        setFailure(null);
+      })
+      .catch((problem: unknown) => {
+        if (current === request.current) setFailure({ key, message: problem instanceof Error ? problem.message : "Couldn't load your matches." });
+      });
+  }, [key, tab, query, sort, reload, show]);
+
+  // Newer listings are being added behind the list: read it again shortly, unless the candidate has scrolled on.
+  const updates = useRef(0);
+  const updating = kept?.status.updating === true && kept.items.length <= PAGE_SIZE;
+  useEffect(() => {
+    if (!updating) { updates.current = 0; return; }
+    if (updates.current >= UPDATES) return;
     const timer = setTimeout(() => {
-      setLoading(true);
-      setError("");
-      getMatches(tab, query, sort, null)
-        .then((page) => {
-          if (current !== request.current) return;
-          setItems(page.items);
-          setCursor(page.nextCursor);
-          setCounts(page.counts);
-          setStatus(page.status);
-        })
-        .catch((problem: unknown) => {
-          if (current === request.current) setError(problem instanceof Error ? problem.message : "Couldn't load your matches.");
-        })
-        .finally(() => { if (current === request.current) setLoading(false); });
-    }, 0);
+      updates.current += 1;
+      setReload((value) => value + 1);
+    }, UPDATE_MS);
     return () => clearTimeout(timer);
-  }, [tab, query, sort, reload]);
+  }, [updating, kept]);
 
   // Without this list a card still drafts: the server answers with the email the job already has.
   useEffect(() => {
     let live = true;
-    getDraftedJobs()
+    pageCache.load("drafted-jobs", getDraftedJobs)
       .then((list) => { if (live) setDrafted(new Map(list.map((entry) => [entry.jobId, entry]))); })
       .catch(() => undefined)
       .finally(() => { if (live) setDraftedLoaded(true); });
@@ -133,21 +152,20 @@ export function ApplyJobs() {
   }, []);
 
   const loadMore = useCallback(async () => {
-    if (!cursor || loadingMore || loading) return;
+    if (!cursor || loadingMore) return;
     const current = request.current;
     setLoadingMore(true);
     try {
-      const page = await getMatches(tab, query, sort, cursor);
-      if (current !== request.current) return;
-      setItems((existing) => appendPage(existing, page.items));
-      setCursor(page.nextCursor);
-      setCounts(page.counts);
+      const next = await getMatches(tab, query, sort, cursor);
+      const before = pageCache.get<MatchPage>(key);
+      if (current !== request.current || before?.nextCursor !== cursor) return;
+      show(key, tab, { ...next, items: appendPage(before.items, next.items) });
     } catch (problem) {
       toast.error(problem instanceof Error ? problem.message : "Couldn't load more listings.");
     } finally {
       setLoadingMore(false);
     }
-  }, [cursor, loadingMore, loading, tab, query, sort]);
+  }, [cursor, loadingMore, key, tab, query, sort, show, setLoadingMore]);
 
   // The next page loads as the end of the list scrolls into view; the button below does the same by hand.
   const loadMoreRef = useRef(loadMore);
@@ -168,10 +186,13 @@ export function ApplyJobs() {
   }
 
   async function change(card: Card, kind: MatchChange) {
-    const before = { items, counts };
-    const after = applyChange(tab, items, counts, card.id, kind);
-    setItems(after.items);
-    setCounts(after.counts);
+    const before = kept;
+    if (!before) return;
+    // An answer already on its way was read before this change, so it would undo it on screen.
+    request.current += 1;
+    // The other tabs' lists have changed too: they are read again when opened.
+    pageCache.forget("matches:");
+    show(key, tab, { ...before, ...applyChange(tab, before.items, before.counts, card.id, kind) });
     setPending((current) => new Set(current).add(card.id));
     try {
       if (kind === "save") await saveJob(card.id);
@@ -182,8 +203,7 @@ export function ApplyJobs() {
         toast(`Hidden: ${card.title}`, { action: { label: "Undo", onClick: () => void undoHide(card) } });
       }
     } catch (problem) {
-      setItems(before.items);
-      setCounts(before.counts);
+      show(key, tab, before);
       toast.error(problem instanceof Error ? problem.message : "That change wasn't saved. Try again.");
     } finally {
       setPending((current) => { const next = new Set(current); next.delete(card.id); return next; });
@@ -215,14 +235,14 @@ export function ApplyJobs() {
       await creditStore.refresh(30_000).catch(() => undefined);
       const available = creditStore.getSnapshot().summary?.available ?? null;
       const room = Math.max(0, TOP_MATCHES - applied.size);
-      const page = await getTopMatches();
-      const ids = topMatchesToApply(page.items, applied, available === null ? room : Math.min(room, available));
+      const top = await getTopMatches();
+      const ids = topMatchesToApply(top.items, applied, available === null ? room : Math.min(room, available));
       if (ids.length === 0) {
         toast.info(available === 0 ? "You have no credits left for new emails."
           : "No new matches to apply to right now. Pentalamp checks new listings after every sync.");
         return;
       }
-      const cards = page.items.filter((card) => ids.includes(card.id));
+      const cards = top.items.filter((card) => ids.includes(card.id));
       setPicking({ mode: "top", ids, cards });
       lookAhead(cards);
     } catch (problem) {
@@ -239,10 +259,7 @@ export function ApplyJobs() {
   async function draftEmails(choice: StyleChoice) {
     if (!picking) return;
     if (picking.mode === "single") {
-      const batch = await queueDrafts([picking.card.id], choice.style, choice.useAi, choice.consent);
-      void creditStore.refresh();
-      showQueued(batch, [picking.card], choice);
-      router.push(outreachHref(draftedEmail(batch, picking.card.id)));
+      router.push(await draftOne(picking.card, choice));
       return;
     }
     const batch = await queueDrafts(picking.ids, choice.style, choice.useAi, choice.consent);
@@ -269,16 +286,19 @@ export function ApplyJobs() {
   const filtered = activeFilters(query) > 0;
   const emailOnly = query.email === "WITH_EMAIL" && activeFilters(query) === 1;
   const apply = (next: Filters) => { setFilters(next); setQuery(next); };
+  const changeFilters = (next: Filters) => {
+    if (next.role !== filters.role || next.location !== filters.location) setFilters(next);
+    else apply(next);
+  };
   const clearFilters = () => apply(clearedFilters(filters));
   const showLevel = (level: LevelChoice) => apply({ ...filters, level });
   const notice = levelNotice(tab, query.level, status);
 
   return (
-    <div className="space-y-5">
-      <PageHeader eyebrow="Apply Jobs" title="Your matches"
-        description="Listings ranked against your confirmed CV and the job titles you want. A score is an estimate from what the listing states, not a prediction of selection."
+    <div className="space-y-4">
+      <PageHeader title="Your matches"
         actions={<>
-          <Button variant="outline" onClick={() => void refresh()} disabled={busy}><RefreshCwIcon aria-hidden="true" className={cn(busy && "animate-spin")} />Refresh</Button>
+          <Button variant="ghost" onClick={() => void refresh()} disabled={busy}><RefreshCwIcon aria-hidden="true" className={cn(busy && "animate-spin")} />Refresh</Button>
           <Button asChild variant="outline"><Link href="/jobs/search"><SearchIcon aria-hidden="true" />Search all jobs</Link></Button>
         </>} />
 
@@ -290,24 +310,18 @@ export function ApplyJobs() {
           <button key={entry.tab} role="tab" type="button" aria-selected={tab === entry.tab} onClick={() => switchTab(entry.tab)}
             className={cn("-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors",
               tab === entry.tab ? "border-brand text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
-            {entry.label} <span className={cn("ml-1 rounded-full px-1.5 py-0.5 text-xs tabular-nums", tab === entry.tab ? "bg-foreground text-background" : "bg-muted")}>{loading && !status ? "…" : counts[entry.count]}</span>
+            {entry.label} <span className={cn("ml-1 rounded-full px-1.5 py-0.5 text-xs tabular-nums", tab === entry.tab ? "bg-foreground text-background" : "bg-muted")}>{status ? counts[entry.count] : "…"}</span>
           </button>
         ))}
       </div>
 
-      <MatchFilters tab={tab} status={status} filters={filters} sort={sort} onChange={setFilters} onSort={setSort}
+      <MatchFilters tab={tab} status={status} filters={filters} sort={sort} onChange={changeFilters} onSort={setSort}
         onClear={clearFilters} />
 
       {notice && items.length > 0 ? (
         <p className="text-sm text-muted-foreground">
           {notice.text}{" "}
           <Button type="button" variant="link" className="h-auto p-0" onClick={() => showLevel(notice.level)}>{notice.action}</Button>
-        </p>
-      ) : null}
-
-      {tab === "MATCHES" && items.length > 0 ? (
-        <p className="text-xs text-muted-foreground">
-          Auto Apply drafts an email to the employer&apos;s published hiring address and opens it in Outreach. Nothing is sent until you click Send.
         </p>
       ) : null}
 
@@ -329,16 +343,16 @@ export function ApplyJobs() {
         <Empty tab={tab} status={status} filtered={filtered} emailOnly={emailOnly} onClear={clearFilters}
           aboveLevel={query.level === "" && tab === "MATCHES" ? status?.aboveLevel ?? 0 : 0} onEveryLevel={() => showLevel("ANY")} />
       ) : (
-        <div className="space-y-3">
+        <div className={cn("space-y-3 transition-opacity", refining && "opacity-50")} aria-busy={refining}>
           {items.map((card) => (
-            <MatchCard key={card.id} card={card} email={emailOffer(card, drafted.get(card.id))} pending={pending.has(card.id)}
+            <MatchCard key={card.id} card={card} email={emailOffer(card, drafted.get(card.id))} pending={refining || pending.has(card.id)}
               onAutoApply={() => autoApply(card)} onChange={(kind) => void change(card, kind)} />
           ))}
         </div>
       )}
 
       <div ref={sentinel} aria-hidden="true" />
-      {cursor && !loading ? (
+      {cursor ? (
         <div className="flex justify-center">
           <Button variant="outline" onClick={() => void loadMore()} disabled={loadingMore}>{loadingMore ? "Loading…" : "Load more"}</Button>
         </div>
@@ -357,14 +371,7 @@ function PickerNote({ picking }: { picking: Picking }) {
         one yet, starting with employers that publish a hiring address, and opens them in Outreach for you to review and send.</p>
     );
   }
-  const { card } = picking;
-  return (
-    <p>
-      <span className="font-medium">{card.title}</span> at {card.company}.{" "}
-      {card.hasContact ? "Pentalamp drafts your email to the hiring address the employer published and opens it in Outreach."
-        : "No hiring address is known for this employer yet. Pentalamp looks for a published one while drafting; if there is none, the email waits in Outreach for an address you add, and the credit comes back."}
-    </p>
-  );
+  return <AutoApplyNote job={picking.card} />;
 }
 
 function Empty({ tab, status, filtered, emailOnly, aboveLevel, onClear, onEveryLevel }: {

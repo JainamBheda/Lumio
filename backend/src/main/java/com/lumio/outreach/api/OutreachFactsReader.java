@@ -51,7 +51,20 @@ public class OutreachFactsReader {
 		return new OutreachFacts(profile.fullName(), profile.degree(), profile.fieldOfStudy(), profile.institution(),
 				profile.graduationYear(), profile.experienceMonths(), profile.skills(), matched, wins, profile.employers(),
 				profile.roles(), profile.projects(), posting.title(), company,
-				ListingReader.observation(company, posting.description()), recipientName, Year.now(clock).getValue());
+				ListingReader.observation(company, posting.description()), recipientName, Year.now(clock).getValue(),
+				profile.places().stream().map(place -> new OutreachFacts.Place(place.name(), place.workplace(), place.role(),
+						place.skills(), place.lines())).toList(),
+				ListingReader.duties(postings.duties(jobId), profile.skills(), 4), wanted(profile.targetRoles(), posting.title()));
+	}
+
+	/** Whether the title contains one of the roles the candidate said they are looking for. */
+	static boolean wanted(List<String> targetRoles, String title) {
+		String words = plain(title);
+		return targetRoles.stream().map(OutreachFactsReader::plain).anyMatch(role -> role.length() > 2 && words.contains(role));
+	}
+
+	private static String plain(String text) {
+		return " " + (text == null ? "" : text.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}+#]+", " ").strip()) + " ";
 	}
 
 	/** The candidate's skills the listing asks for, in the listing's order, spelled as the candidate spells them. */

@@ -124,7 +124,15 @@ class OutreachEvalTest {
 				text(f.path("institution")), integer(f.path("graduationYear")), integer(f.path("experienceMonths")),
 				strings(f.path("skills")), strings(f.path("matchedSkills")), wins, strings(f.path("employers")),
 				strings(f.path("roles")), strings(f.path("projects")), f.path("jobTitle").asString(),
-				f.path("company").asString(), text(f.path("observation")), text(f.path("recipientName")), 2026);
+				f.path("company").asString(), text(f.path("observation")), text(f.path("recipientName")), 2026, places(f.path("places")),
+				strings(f.path("duties")), f.path("wanted").asBoolean(false));
+	}
+
+	private static List<OutreachFacts.Place> places(JsonNode places) {
+		List<OutreachFacts.Place> read = new ArrayList<>();
+		places.forEach(p -> read.add(new OutreachFacts.Place(p.path("name").asString(), p.path("workplace").asBoolean(false),
+				text(p.path("role")), strings(p.path("skills")), strings(p.path("lines")))));
+		return read;
 	}
 
 	/**
