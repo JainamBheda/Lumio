@@ -14,7 +14,12 @@
       "employers": ["Infosys"], "roles": ["Software Engineering Intern"], "projects": ["PlaceMe"],
       "jobTitle": "Backend Engineer", "company": "Northwind Labs",
       "observation": "Northwind Labs builds routing software used by delivery fleets in 40 cities.",
-      "recipientName": null
+      "recipientName": null,
+      "places": [
+        {"name": "Infosys", "workplace": true, "role": "Software Engineering Intern", "skills": ["Java", "Spring Boot"], "lines": ["Wrote integration tests for the order service"]},
+        {"name": "PlaceMe", "workplace": false, "role": null, "skills": ["React", "PostgreSQL"], "lines": []}
+      ],
+      "duties": ["Build and run Java services that plan delivery routes"], "wanted": true
     },
     "mustMention": ["Java and Spring Boot", "40%"]
   },
@@ -31,7 +36,12 @@
       ],
       "employers": [], "roles": [], "projects": ["ClubKit"],
       "jobTitle": "Frontend Developer Intern", "company": "Brightpath Analytics",
-      "observation": null, "recipientName": "Meera Iyer"
+      "observation": null, "recipientName": "Meera Iyer",
+      "places": [
+        {"name": "ClubKit", "workplace": false, "role": null, "skills": ["React", "TypeScript"], "lines": ["Component library with keyboard support for club websites"]},
+        {"name": "Codecell", "workplace": true, "role": "Web Volunteer", "skills": ["React"], "lines": ["Maintained the club's event pages"]}
+      ],
+      "duties": ["Turn Figma designs into accessible React components"], "wanted": true
     },
     "mustMention": ["Hi Meera,", "student", "graduating in 2027"]
   },
@@ -50,7 +60,11 @@
       "employers": ["Orbitra Retail"], "roles": ["Data Analyst Intern"], "projects": [],
       "jobTitle": "Data Analyst", "company": "Kestrel Health",
       "observation": "Kestrel Health runs diagnostic labs in small towns across Maharashtra.",
-      "recipientName": null
+      "recipientName": null,
+      "places": [
+        {"name": "Orbitra Retail", "workplace": true, "role": "Data Analyst Intern", "skills": ["SQL", "Python"], "lines": ["Checked store data for missing and duplicate rows before each report"]}
+      ],
+      "duties": ["Prepare weekly dashboards for lab managers"], "wanted": false
     },
     "mustMention": ["\"Kestrel Health runs diagnostic labs in small towns across Maharashtra.\"", "Orbitra Retail"]
   },
@@ -69,7 +83,11 @@
       ],
       "employers": ["Tidewell Energy"], "roles": ["DevOps Engineer"], "projects": [],
       "jobTitle": "Site Reliability Engineer", "company": "Larkspur Robotics",
-      "observation": null, "recipientName": "Daniel Fernandes"
+      "observation": null, "recipientName": "Daniel Fernandes",
+      "places": [
+        {"name": "Tidewell Energy", "workplace": true, "role": "DevOps Engineer", "skills": ["Kubernetes", "Terraform", "AWS"], "lines": []}
+      ],
+      "duties": ["Keep the robot fleet's cloud services available and easy to operate"], "wanted": false
     },
     "mustMention": ["- Cut cloud spend by 22%", "2 years"]
   },
@@ -87,7 +105,11 @@
       "employers": [], "roles": [], "projects": ["LibraryDesk"],
       "jobTitle": "Graduate Trainee", "company": "Quillmark Finance",
       "observation": "We're a fifteen-year-old lender serving small shop owners in Karnataka.",
-      "recipientName": null
+      "recipientName": null,
+      "places": [
+        {"name": "LibraryDesk", "workplace": false, "role": null, "skills": ["Java", "SQL"], "lines": ["Desktop app that tracks book loans for a department library"]}
+      ],
+      "duties": [], "wanted": false
     },
     "mustMention": ["Graduate Trainee", "300 teams"]
   },
@@ -104,7 +126,11 @@
       ],
       "employers": ["Saffronleaf Learning"], "roles": ["Associate Product Manager"], "projects": [],
       "jobTitle": "Associate Product Manager", "company": "Monsoonfield Games",
-      "observation": null, "recipientName": null
+      "observation": null, "recipientName": null,
+      "places": [
+        {"name": "Saffronleaf Learning", "workplace": true, "role": "Associate Product Manager", "skills": ["Product Management", "Jira"], "lines": ["Wrote product briefs and planned two-week releases with engineers and designers"]}
+      ],
+      "duties": ["Own the roadmap for player onboarding"], "wanted": true
     },
     "mustMention": ["an MBA graduate", "18%"]
   },
@@ -120,7 +146,12 @@
       "employers": ["Lotusway Logistics"], "roles": ["QA Intern"], "projects": ["TestPilot"],
       "jobTitle": "QA Engineer", "company": "Lotusway Logistics",
       "observation": "Lotusway Logistics moves cold-chain freight for pharmacies across eastern India.",
-      "recipientName": null
+      "recipientName": null,
+      "places": [
+        {"name": "Lotusway Logistics", "workplace": true, "role": "QA Intern", "skills": ["Selenium", "Java"], "lines": ["Tested the shipment booking flow on three browsers before every release"]},
+        {"name": "TestPilot", "workplace": false, "role": null, "skills": ["Postman"], "lines": ["Collection of API checks for a sample store"]}
+      ],
+      "duties": ["Write and maintain automated regression tests for booking and tracking"], "wanted": false
     },
     "mustMention": ["Selenium and Postman", "TestPilot"]
   },
@@ -137,7 +168,11 @@
       ],
       "employers": [], "roles": [], "projects": ["Saransh"],
       "jobTitle": "Machine Learning Engineer", "company": "Larkspur Robotics",
-      "observation": null, "recipientName": "Priya Nair"
+      "observation": null, "recipientName": "Priya Nair",
+      "places": [
+        {"name": "Saransh", "workplace": false, "role": null, "skills": ["Python", "PyTorch"], "lines": ["Trained a small summarisation model on Hindi news articles"]}
+      ],
+      "duties": ["Train and evaluate models that help robots read shelf labels"], "wanted": false
     },
     "mustMention": ["Hi Priya,", "Hindi text summarisation"]
   },
@@ -170,7 +205,11 @@
       ],
       "employers": ["Quillmark Finance"], "roles": ["Accounts Executive"], "projects": [],
       "jobTitle": "Financial Analyst", "company": "Tidewell Energy",
-      "observation": null, "recipientName": "Rahul Bose"
+      "observation": null, "recipientName": "Rahul Bose",
+      "places": [
+        {"name": "Quillmark Finance", "workplace": true, "role": "Accounts Executive", "skills": ["Excel", "Power BI"], "lines": []}
+      ],
+      "duties": [], "wanted": false
     },
     "mustMention": ["Hi Rahul,", "At Quillmark Finance, I closed monthly books 3 days faster"]
   }

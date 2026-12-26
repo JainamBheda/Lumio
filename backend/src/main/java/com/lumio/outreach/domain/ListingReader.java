@@ -1,7 +1,13 @@
 package com.lumio.outreach.domain;
 
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Pattern;
+
+import com.lumio.common.skills.SkillCatalog;
 
 /** Reads what a styled email may quote from a job listing. */
 public final class ListingReader {
@@ -10,6 +16,10 @@ public final class ListingReader {
 	private static final Pattern NOT_ABOUT_THE_TEAM = Pattern.compile("(?i)equal opportunity|discriminat|accommodat|"
 			+ "background check|e-verify|apply|application|salary|compensation|benefit|visa|sponsor|recruit|agency|"
 			+ "privacy|cookie|fraud|scam");
+	/** Requirements and notes that some listings put among the duties. */
+	private static final Pattern NOT_A_DUTY = Pattern.compile("(?i)^(we|we['’]re|you|you['’]ll|you['’]re|our|the|this|a|an|"
+			+ "minimum|bachelor\\w*|master\\w*|degree|strong|good|excellent|proven|ability|knowledge|familiarity|proficien\\w*|"
+			+ "experience\\w*|hands-on|prior|must|understanding|passion\\w*)\\b|\\byears?\\b|[.!?] ");
 	private static final Pattern UNSAFE = Pattern.compile("@|https?://|www\\.|[\\[\\]{}<>|]");
 
 	private ListingReader() {
@@ -34,6 +44,27 @@ public final class ListingReader {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Up to {@code limit} lines of the listing's duties that an email can quote, as written without a closing full stop.
+	 * Lines that name one of the candidate's skills come first; headings, notes about the employer and hiring
+	 * boilerplate are skipped.
+	 */
+	public static List<String> duties(List<String> lines, List<String> skills, int limit) {
+		Set<String> mine = new HashSet<>();
+		skills.forEach(skill -> mine.add(SkillCatalog.canonical(skill).toLowerCase(Locale.ROOT)));
+		List<String> usable = lines.stream().map(line -> line.strip().replaceAll("\\s+", " ").replaceFirst("[.;,]+$", ""))
+				.filter(ListingReader::quotableDuty).distinct().toList();
+		return usable.stream().sorted(Comparator.comparingLong((String line) -> -SkillCatalog.find(line).stream()
+				.filter(skill -> mine.contains(skill.toLowerCase(Locale.ROOT))).count())).limit(limit).toList();
+	}
+
+	private static boolean quotableDuty(String line) {
+		int words = DraftText.words(line);
+		return words >= 5 && words <= 26 && line.length() <= 200 && Character.isUpperCase(line.charAt(0))
+				&& !line.contains(":") && !line.contains("\"") && !line.contains("“") && !UNSAFE.matcher(line).find()
+				&& !NOT_ABOUT_THE_TEAM.matcher(line).find() && !NOT_A_DUTY.matcher(line).find();
 	}
 
 	private static boolean usable(String sentence) {

@@ -58,27 +58,27 @@ export type Styles = { chosen: EmailStyleId | null; styles: StyleInfo[] };
 export const STYLE_COPY: Record<EmailStyleId, { label: string; summary: string; example: string }> = {
   GAP_PROOF: {
     label: "Gap & proof",
-    summary: "Names one thing the listing needs and answers it with a result from your CV.",
+    summary: "Names one thing the listing needs and answers it with your work, then says why you and why this role.",
     example: "Your listing asks for Java and SQL. At my internship, I cut report time by 30%…",
   },
   STRAIGHT_PITCH: {
     label: "Straight pitch",
-    summary: "Says plainly who you are, your best results and the skills that fit.",
+    summary: "Says plainly who you are, why to hire you, where you used the skills they ask for, and why the role fits.",
     example: "I'm writing to apply for the Data Analyst role. I'm a B.Sc graduate…",
   },
   FIELD_NOTE: {
     label: "Field note",
-    summary: "Opens with something the listing says about the team, then a matching story of yours.",
+    summary: "Opens with something the listing says about the team, then what you did that matches and why you could help.",
     example: "Your listing says: “We run diagnostic labs in small towns.” That caught my attention…",
   },
   THREE_WINS: {
     label: "Three wins",
-    summary: "A short opening, three results as bullet points, and a one-line ask.",
+    summary: "A short opening, three results as bullet points, then why they suit this role.",
     example: "Three things I'd bring:\n- …\n- …\n- …",
   },
   FOUR_LINES: {
     label: "Four lines",
-    summary: "Three or four sentences: the role, who you are, your strongest result, a short ask.",
+    summary: "The short one: the role, who you are, your strongest result, the skills that fit, a short ask.",
     example: "I'd like to apply for the Graduate Trainee role. I'm a BCA graduate…",
   },
 };

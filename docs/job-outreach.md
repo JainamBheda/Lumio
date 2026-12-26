@@ -435,11 +435,18 @@ Our own five styles (`outreach/domain/EmailStyle`):
 
 | Style | Shape | Words |
 | --- | --- | --- |
-| **Gap & proof** | A need the listing names, answered by a result from the CV | 120–180 |
-| **Straight pitch** | Who the candidate is, their best results, the skills that fit | 120–180 |
-| **Field note** | Quotes one sentence the employer wrote about itself, then a matching story | 120–180 |
-| **Three wins** | A short opening, three results as bullets, a one-line ask | 120–180 |
-| **Four lines** | Three or four sentences | 50–90 |
+| **Gap & proof** | A need the listing names, answered by a result, then more evidence, why the role fits, background | 140–260 |
+| **Straight pitch** | Who the candidate is, why to hire them, the skills that fit and where they used them, why the role fits | 140–260 |
+| **Field note** | Quotes one sentence the employer wrote about itself, then matching work and why they could help | 140–260 |
+| **Three wins** | A short opening, three results as bullets, why they suit the role | 140–260 |
+| **Four lines** | Four or five sentences | 60–110 |
+
+Every style except Four lines says why to hire the candidate and why the role fits them. The evidence is their
+results, then their own CV lines about each job and project (`OutreachFacts.Place`: name, role, confirmed skills used
+there, lines). Results they hid stay out. The fit comes from a duty the listing states (`ListingReader.duties`, quoted as written,
+lines naming one of their skills first) and from whether the title is one of their target roles. A quoted duty never
+counts as something the candidate can do: `Grounding` doesn't take skills from it. With few facts the email is shorter
+instead of padded.
 
 The style chosen last is saved on the profile (`candidate_profiles.outreach_style`), offered first next time and can
 be changed in Settings. Field note quotes a sentence from the listing only when it is about the employer ("We…",
@@ -464,8 +471,8 @@ visible are skipped too.
 The task (`process`):
 
 1. Extends the hold and moves to `FINDING_CONTACT`.
-2. Reads the facts (`OutreachFactsReader`): the confirmed profile, results with their figures and where they happened,
-   and the listing's title, employer and the skills it asks for that the candidate has.
+2. Reads the facts (`OutreachFactsReader`): the confirmed profile, results with their figures and where they happened, the jobs and projects of the CV,
+   and the listing's title, employer, duties and the skills it asks for that the candidate has.
 3. Writes the email (`StyledDraftWriter`) and runs the published-contacts search (phase 3). The order depends on who
    writes:
    - **A template** takes milliseconds, so it is written, stored and shown first, while the search runs; reading an

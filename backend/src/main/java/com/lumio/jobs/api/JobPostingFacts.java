@@ -67,6 +67,17 @@ public class JobPostingFacts {
 				""", String.class, jobId).stream().filter(value -> value != null && !value.isBlank()).distinct().toList();
 	}
 
+	/** What the listing says the work involves: its responsibility lines as written, the ones under such a heading first. */
+	@Transactional(readOnly = true)
+	public List<String> duties(UUID jobId) {
+		return jdbc.queryForList("""
+				SELECT e.item ->> 'value' FROM jobs j, LATERAL jsonb_array_elements(
+				    CASE WHEN jsonb_typeof(j.analysis -> 'responsibilities') = 'array' THEN j.analysis -> 'responsibilities'
+				        ELSE '[]'::jsonb END) WITH ORDINALITY AS e(item, n)
+				WHERE j.id = ? AND jsonb_typeof(e.item) = 'object' ORDER BY (e.item ->> 'confidence') DESC NULLS LAST, e.n
+				""", String.class, jobId).stream().filter(value -> value != null && !value.isBlank()).distinct().toList();
+	}
+
 	/** Careers page addresses of the employer's own job sources (not candidates' private ones). */
 	@Transactional(readOnly = true)
 	public List<String> careersPages(UUID companyId) {

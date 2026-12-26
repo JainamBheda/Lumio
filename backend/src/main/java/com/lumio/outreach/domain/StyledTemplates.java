@@ -1,11 +1,15 @@
 package com.lumio.outreach.domain;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
-import java.util.function.Predicate;
 import java.util.regex.Pattern;
+
+import com.lumio.common.skills.SkillCatalog;
 
 /**
  * Writes a styled application email from {@link OutreachFacts} alone, with no model and no placeholders. Used when AI
@@ -18,15 +22,22 @@ public final class StyledTemplates {
 	private static final List<String> FILLERS = List.of(
 			"I'd be glad to walk you through any of this work in more detail.",
 			"I'm looking for a team where I can keep learning while shipping work that people use.",
-			"Thank you for reading, and for considering my application.",
-			"If the role has already been filled, I'd still be grateful to hear about similar openings on the team.");
+			"Thank you for reading, and for considering my application.");
 	private static final Set<String> VERBS = Set.of("built", "led", "won", "made", "ran", "wrote", "cut", "grew", "set",
 			"drove", "shipped", "designed", "developed", "created", "implemented", "launched", "reduced", "increased",
 			"improved", "automated", "migrated", "delivered", "optimised", "optimized", "mentored", "managed", "analysed",
 			"analyzed", "trained", "deployed", "published", "organised", "organized", "redesigned", "rebuilt", "added",
 			"tested", "scaled", "secured", "raised", "saved", "cleaned", "modelled", "modeled", "contributed",
 			"co-founded", "founded", "presented", "taught", "researched", "integrated", "refactored", "streamlined", "closed",
-			"moved", "brought", "handled", "coordinated", "ported", "documented", "audited", "negotiated", "onboarded");
+			"moved", "brought", "worked", "collaborated", "assisted", "maintained", "conducted", "performed", "supported",
+			"prepared", "resolved", "debugged", "configured", "monitored", "engineered", "achieved", "enhanced", "used",
+			"participated", "established", "executed", "studied", "gained", "handled", "coordinated", "ported", "documented", "audited", "negotiated", "onboarded");
+	/** Words in "ed" that usually describe what follows: "Distributed cache for ...". */
+	private static final Set<String> NOT_VERBS = Set.of("distributed", "embedded", "advanced", "detailed", "skilled",
+			"experienced", "certified", "dedicated", "motivated", "unified", "centralised", "centralized", "personalised",
+			"personalized", "customised", "customized", "simplified", "need", "speed", "feed", "cloud-based", "web-based",
+			"ai-based", "ai-powered", "event-based", "role-based", "java-based", "python-based", "featured", "combined",
+			"hosted", "shared", "limited", "related", "proposed", "supervised", "unsupervised");
 	private static final Pattern ACRONYM_START = Pattern.compile("^[A-Z]{2,}|^[A-Z][a-z]*[A-Z]");
 
 	public DraftText write(EmailStyle style, OutreachFacts facts) {
@@ -53,58 +64,59 @@ public final class StyledTemplates {
 		};
 	}
 
+	/** Opens with a need of the listing and a result that answers it, then more proof, the fit, and background. */
 	private static Body gapProof(OutreachFacts f) {
 		Body body = new Body(greeting(f), signOff(f));
 		List<String> need = f.matchedSkills().stream().limit(2).toList();
-		OutreachFacts.Win proof = bestWin(f, need);
+		List<OutreachFacts.Win> evidence = evidence(f, need, 3);
 		List<Line> opening = new ArrayList<>();
 		if (need.isEmpty()) opening.add(Line.keep("I'm writing about the " + f.jobTitle() + " role at " + f.company() + "."));
 		else opening.add(Line.keep("Your " + f.jobTitle() + " listing asks for " + join(need) + "."));
-		if (proof != null) opening.add(Line.keep(winSentence(proof, "Here is one example: ")));
+		if (!evidence.isEmpty()) opening.add(Line.keep(told(f, evidence.get(0), "Here is one example: ")));
 		else if (!need.isEmpty()) {
 			opening.add(Line.keep("I work with " + join(need) + (f.projects().isEmpty() ? "."
 					: ", and I'd be glad to talk you through my project " + f.projects().get(0) + ".")));
 		}
 		body.paragraph(opening);
 
+		List<Line> why = new ArrayList<>();
+		if (evidence.size() > 1) {
+			why.add(Line.drop("Here is more of what I'd bring.", 6));
+			why.addAll(story(f, evidence, "").subList(1, evidence.size()));
+		}
+		used(f, f.matchedSkills()).ifPresent(line -> why.add(Line.drop(line, 3)));
+		body.paragraph(why);
+		body.paragraph(fit(f, true));
+
 		List<Line> background = new ArrayList<>();
 		background.add(Line.keep(intro(f)));
-		experience(f).ifPresent(line -> background.add(Line.drop(line, 3)));
-		body.paragraph(background);
-
-		List<Line> more = new ArrayList<>();
+		background(f).ifPresent(line -> background.add(Line.drop(line, 2)));
 		List<String> others = f.skills().stream().filter(skill -> !need.contains(skill)).limit(4).toList();
-		if (!others.isEmpty()) more.add(Line.drop((need.isEmpty() ? "I work with " : "I also work with ") + join(others) + ".", 4));
-		f.wins().stream().filter(win -> win != proof).findFirst()
-				.ifPresent(win -> more.add(Line.drop(winSentence(win, "Another result: "), 5)));
-		body.paragraph(more);
+		if (!others.isEmpty()) background.add(Line.drop((need.isEmpty() ? "I work with " : "I also work with ") + join(others) + ".", 5));
+		body.paragraph(background);
 		body.fillHere();
 		body.paragraph(List.of(Line.keep("I'd welcome a short conversation about how I could help the " + f.company()
 				+ " team with this work.")));
 		return body;
 	}
 
+	/** Who and which role, then why to hire them, the skills that fit and where they were used, and why the role fits. */
 	private static Body straightPitch(OutreachFacts f) {
 		Body body = new Body(greeting(f), signOff(f));
-		body.paragraph(List.of(Line.keep("I'm writing to apply for the " + f.jobTitle() + " role at " + f.company() + "."),
-				Line.keep(intro(f))));
-		List<Line> record = new ArrayList<>();
-		experience(f).ifPresent(line -> record.add(Line.drop(line, 3)));
-		List<OutreachFacts.Win> wins = f.wins().stream().limit(2).toList();
-		for (int i = 0; i < wins.size(); i++) {
-			record.add(i == 0 ? Line.keep(winSentence(wins.get(i), "One result I'm proud of: "))
-					: Line.drop(winSentence(wins.get(i), "Another: "), 5));
-		}
-		body.paragraph(record);
-		List<String> fit = f.matchedSkills().isEmpty() ? f.skills().stream().limit(4).toList()
-				: f.matchedSkills().stream().limit(4).toList();
-		if (!fit.isEmpty()) {
-			body.paragraph(List.of(Line.drop(f.matchedSkills().isEmpty() ? "My main skills are " + join(fit) + "."
-					: "The skills your listing asks for that I bring are " + join(fit) + ".", 4)));
-		}
+		List<Line> who = new ArrayList<>(List.of(Line.keep("I'm writing to apply for the " + f.jobTitle() + " role at "
+				+ f.company() + "."), Line.keep(intro(f))));
+		background(f).ifPresent(line -> who.add(Line.drop(line, 2)));
+		body.paragraph(who);
+
+		List<OutreachFacts.Win> evidence = evidence(f, f.matchedSkills(), 3);
+		List<Line> why = story(f, evidence, "One result I'm proud of: ");
+		if (!why.isEmpty()) why.add(0, Line.drop("Here is why I think I'd do this job well.", 6));
+		body.paragraph(why);
+
+		body.paragraph(skills(f, 4, 3));
+		body.paragraph(fit(f, true));
 		body.fillHere();
-		body.paragraph(List.of(Line.keep("This role is the kind of work I want to do next, and I'd value the chance to "
-				+ "talk about it.")));
+		body.paragraph(List.of(Line.keep("I'd value the chance to talk about the role and what you need from the person in it.")));
 		return body;
 	}
 
@@ -116,21 +128,17 @@ public final class StyledTemplates {
 				: "Your " + f.jobTitle() + " listing at " + f.company() + " caught my attention because it's close to the work "
 						+ "I want to do.";
 		body.paragraph(List.of(Line.keep(opening)));
-		List<Line> story = new ArrayList<>();
-		List<OutreachFacts.Win> wins = f.wins().stream().limit(2).toList();
-		for (int i = 0; i < wins.size(); i++) {
-			story.add(i == 0 ? Line.keep(winSentence(wins.get(i), "The closest thing I've done: "))
-					: Line.drop(winSentence(wins.get(i), "And: "), 5));
-		}
-		if (wins.isEmpty() && !f.projects().isEmpty()) {
+		List<OutreachFacts.Win> evidence = evidence(f, f.matchedSkills(), 3);
+		List<Line> story = story(f, evidence, "The closest thing I've done: ");
+		if (evidence.isEmpty() && !f.projects().isEmpty()) {
 			story.add(Line.keep("The closest thing I've worked on is my project " + f.projects().get(0) + "."));
 		}
 		body.paragraph(story);
+		body.paragraph(fit(f, false));
 		List<Line> background = new ArrayList<>();
 		background.add(Line.keep(intro(f)));
-		experience(f).ifPresent(line -> background.add(Line.drop(line, 3)));
-		List<String> skills = (f.matchedSkills().isEmpty() ? f.skills() : f.matchedSkills()).stream().limit(4).toList();
-		if (!skills.isEmpty()) background.add(Line.drop("I work with " + join(skills) + ".", 4));
+		background(f).ifPresent(line -> background.add(Line.drop(line, 2)));
+		background.addAll(skills(f, 4, 3));
 		body.paragraph(background);
 		body.fillHere();
 		body.paragraph(List.of(Line.keep("Could we find time for a short call about the role?")));
@@ -143,6 +151,10 @@ public final class StyledTemplates {
 				+ f.company() + ". Three things I'd bring:")));
 		List<String> bullets = new ArrayList<>();
 		f.wins().stream().limit(3).forEach(win -> bullets.add(sentence(win.text())));
+		if (bullets.size() < 3) {
+			evidence(f, f.matchedSkills(), 6).stream().filter(done -> !f.wins().contains(done)).limit(3 - bullets.size())
+					.forEach(done -> bullets.add(sentence(done.text())));
+		}
 		for (String project : f.projects()) {
 			if (bullets.size() >= 3) break;
 			bullets.add("My project " + project + ".");
@@ -154,8 +166,10 @@ public final class StyledTemplates {
 			bullets.add("Hands-on work with " + join(skills.subList(i, Math.min(skills.size(), i + per))) + ".");
 		}
 		body.bullets(bullets);
+		if (!f.matchedSkills().isEmpty()) body.paragraph(skills(f, 4, 3));
+		body.paragraph(fit(f, true));
 		List<Line> close = new ArrayList<>();
-		experience(f).ifPresent(line -> close.add(Line.drop(line, 3)));
+		background(f).ifPresent(line -> close.add(Line.drop(line, 2)));
 		close.add(Line.keep("I'd be glad to talk about how I could help the " + f.company() + " team."));
 		body.fillHere();
 		body.paragraph(close);
@@ -169,15 +183,147 @@ public final class StyledTemplates {
 				? "I'm " + f.candidateName() + (degreeClause(f).isEmpty() ? "" : ", " + degreeClause(f))
 						+ ", and I'd like to apply for the " + f.jobTitle() + " role at " + f.company() + "."
 				: "I'd like to apply for the " + f.jobTitle() + " role at " + f.company() + "."));
-		OutreachFacts.Win best = bestWin(f, f.matchedSkills().stream().limit(2).toList());
-		if (best != null) lines.add(Line.drop(winSentence(best, ""), 2));
-		else experience(f).ifPresent(line -> lines.add(Line.drop(line, 2)));
-		List<String> skills = (f.matchedSkills().isEmpty() ? f.skills() : f.matchedSkills()).stream().limit(3).toList();
-		if (!skills.isEmpty()) lines.add(Line.drop("I work with " + join(skills) + ".", 3));
+		OutreachFacts.Win best = evidence(f, f.matchedSkills().stream().limit(2).toList(), 1).stream().findFirst().orElse(null);
+		if (best != null) lines.add(Line.drop(told(f, best, ""), 2));
+		else background(f).ifPresent(line -> lines.add(Line.drop(line, 2)));
+		lines.addAll(skills(f, 3, 3));
 		lines.add(Line.keep("Could we find a few minutes to talk about the role?"));
 		body.paragraph(lines);
-		if (best != null) experience(f).ifPresent(line -> body.reserve(line));
+		if (best != null) background(f).ifPresent(line -> body.reserve(line));
 		return body;
+	}
+
+	/**
+	 * Why the role suits the candidate: a line of the listing's own duties and what they already have for it (or, without
+	 * one, what the listing says about the team), and that it is a role they are looking for.
+	 */
+	private static List<Line> fit(OutreachFacts f, boolean mayQuoteTheTeam) {
+		List<Line> lines = new ArrayList<>();
+		if (!f.duties().isEmpty()) {
+			String duty = f.duties().get(0);
+			Set<String> named = new HashSet<>();
+			SkillCatalog.find(duty).forEach(skill -> named.add(key(skill)));
+			List<String> mine = f.skills().stream().filter(skill -> named.contains(key(skill))).limit(3).toList();
+			lines.add(Line.drop("One part of the job in your listing is \"" + duty + "\". " + (mine.isEmpty()
+					? "That's work I'd be glad to take on."
+					: "I already work with " + join(mine) + ", so I could be useful there early on."), 1));
+		}
+		else if (mayQuoteTheTeam && f.observation() != null) {
+			lines.add(Line.drop("Your listing also says: \"" + f.observation() + "\" That's a team I'd like to work with.", 1));
+		}
+		if (f.wanted()) lines.add(Line.drop("It's also the kind of role I'm looking for right now.", 6));
+		return lines;
+	}
+
+	/** The skills the listing asks for and where the candidate used them, or their main skills when it asks for none. */
+	private static List<Line> skills(OutreachFacts f, int limit, int weight) {
+		List<String> asked = f.matchedSkills().stream().limit(limit).toList();
+		if (asked.isEmpty()) {
+			List<String> main = f.skills().stream().limit(limit).toList();
+			return main.isEmpty() ? List.of() : List.of(Line.drop("I work with " + join(main) + ".", weight));
+		}
+		String ask = "Your listing asks for " + join(asked);
+		for (OutreachFacts.Place place : f.places()) {
+			if (shared(place, asked).size() == asked.size()) {
+				return List.of(Line.drop(ask + ", which I've used" + where(place) + ".", weight));
+			}
+		}
+		Line working = Line.drop(ask + ", and I work with " + (asked.size() == 1 ? "it" : asked.size() == 2 ? "both" : "all of them")
+				+ ".", weight);
+		return used(f, asked).map(line -> List.of(working, Line.drop(line, weight + 1))).orElse(List.of(working));
+	}
+
+	/** Up to three things the candidate did, told one after another without naming the same employer again. */
+	private static List<Line> story(OutreachFacts f, List<OutreachFacts.Win> evidence, String lead) {
+		List<Line> lines = new ArrayList<>();
+		String at = null;
+		for (int i = 0; i < evidence.size(); i++) {
+			OutreachFacts.Win win = evidence.get(i);
+			boolean sameJob = win.workplace() && win.place() != null && win.place().equals(at);
+			String text = sameJob && startsWithVerb(sentence(win.text())) ? "I also " + lowerFirst(sentence(win.text()))
+					: told(f, win, i == 0 ? lead : i == 1 ? "Another: " : "And one more: ");
+			lines.add(i == 0 ? Line.keep(text) : Line.drop(text, i == 1 ? 4 : 7));
+			at = win.workplace() ? win.place() : null;
+		}
+		return lines;
+	}
+
+	private static List<String> shared(OutreachFacts.Place place, List<String> skills) {
+		Set<String> there = new HashSet<>();
+		place.skills().forEach(skill -> there.add(key(skill)));
+		return skills.stream().filter(skill -> there.contains(key(skill))).toList();
+	}
+
+	private static String where(OutreachFacts.Place place) {
+		return (place.workplace() ? " at " : " in my project ") + place.name();
+	}
+
+	/** "I've used Java and Spring Boot at Infosys, and React in my project PlaceMe.", from the skills named for each. */
+	static Optional<String> used(OutreachFacts f, List<String> skills) {
+		List<String> left = new ArrayList<>(skills);
+		List<String> parts = new ArrayList<>();
+		while (parts.size() < 2 && !left.isEmpty()) {
+			OutreachFacts.Place best = null;
+			List<String> most = List.of();
+			for (OutreachFacts.Place place : f.places()) {
+				List<String> shared = shared(place, left);
+				if (shared.size() > most.size()) {
+					best = place;
+					most = shared;
+				}
+			}
+			if (best == null) break;
+			parts.add(join(most.stream().limit(4).toList()) + where(best));
+			left.removeAll(most);
+		}
+		return parts.isEmpty() ? Optional.empty() : Optional.of("I've used " + String.join(", and ", parts) + ".");
+	}
+
+	/** Experience with the latest role held, "I've worked as a QA Intern at Acme." when it is under six months. */
+	private static Optional<String> background(OutreachFacts f) {
+		String text = f.experienceMonths() != null && f.experienceMonths() >= 6 ? f.experienceText() : null;
+		OutreachFacts.Place job = f.places().stream().filter(place -> place.workplace() && present(place.role())).findFirst()
+				.orElse(null);
+		if (job == null) return experience(f);
+		String held = article(job.role()) + " " + job.role() + " at " + job.name() + ".";
+		return Optional.of(text == null ? "I've worked as " + held : "I have " + text + " of experience, including work as " + held);
+	}
+
+	/**
+	 * What the candidate has done, the best evidence for {@code skills} first: their results, then what they wrote about
+	 * their jobs and projects. A line counts for a skill when it names it or the job or project used it.
+	 */
+	static List<OutreachFacts.Win> evidence(OutreachFacts f, List<String> skills, int limit) {
+		List<OutreachFacts.Win> all = new ArrayList<>(f.wins());
+		int results = all.size();
+		for (OutreachFacts.Place place : f.places()) {
+			place.lines().stream().filter(line -> DraftText.words(line) >= 5 && DraftText.words(line) <= 40)
+					.forEach(line -> all.add(new OutreachFacts.Win(line, place.name(), place.workplace(), List.of())));
+		}
+		record Ranked(OutreachFacts.Win win, int score) { }
+		List<Ranked> ranked = new ArrayList<>();
+		for (int i = 0; i < all.size(); i++) {
+			OutreachFacts.Win win = all.get(i);
+			String text = win.text().toLowerCase(Locale.ROOT);
+			boolean names = skills.stream().anyMatch(skill -> text.contains(skill.toLowerCase(Locale.ROOT)));
+			ranked.add(new Ranked(win, (i < results ? 2 : 0) + (names ? 1 : 0)));
+		}
+		return ranked.stream().sorted(Comparator.comparingInt((Ranked r) -> -r.score())).map(Ranked::win).limit(limit).toList();
+	}
+
+	/** {@link #winSentence} with the project it belongs to, or a lead that fits a line that doesn't start with a verb. */
+	static String told(OutreachFacts f, OutreachFacts.Win win, String lead) {
+		String text = sentence(win.text());
+		String place = win.place();
+		boolean project = place != null && !win.workplace() && f.projects().stream().anyMatch(place::equalsIgnoreCase);
+		boolean named = place != null && Pattern.compile("(?<![\\p{L}\\p{N}])" + Pattern.quote(place)
+				+ "(?![\\p{L}\\p{N}])", Pattern.CASE_INSENSITIVE).matcher(text).find();
+		if (startsWithVerb(text)) return project && !named ? "In my project " + place + ", I " + lowerFirst(text) : winSentence(win, lead);
+		if (win.workplace() && place != null) {
+			return firstWord(text).endsWith("ing") ? "At " + place + ", my work included " + lowerFirst(text)
+					: "From my work at " + place + ": " + lowerFirst(text);
+		}
+		return project && !named ? "One project I'd point to is " + place + ": " + lowerFirst(text) : winSentence(win, lead);
 	}
 
 	// Pieces shared by the styles.
@@ -230,29 +376,34 @@ public final class StyledTemplates {
 		return clause.toString();
 	}
 
-	static java.util.Optional<String> experience(OutreachFacts f) {
+	static Optional<String> experience(OutreachFacts f) {
 		String text = f.experienceText();
-		if (text == null || f.experienceMonths() < 6) return java.util.Optional.empty();
-		return java.util.Optional.of("I have " + text + " of experience"
+		if (text == null || f.experienceMonths() < 6) return Optional.empty();
+		return Optional.of("I have " + text + " of experience"
 				+ (f.employers().isEmpty() ? "" : ", including work at " + f.employers().get(0)) + ".");
-	}
-
-	/** The result that names one of the skills, else the first (measurable ones come first). */
-	private static OutreachFacts.Win bestWin(OutreachFacts f, List<String> skills) {
-		Predicate<OutreachFacts.Win> namesSkill = win -> skills.stream()
-				.anyMatch(skill -> win.text().toLowerCase(Locale.ROOT).contains(skill.toLowerCase(Locale.ROOT)));
-		return f.wins().stream().filter(namesSkill).findFirst().orElse(f.wins().isEmpty() ? null : f.wins().get(0));
 	}
 
 	/** "At Acme, I reduced …" when the result starts with a verb; otherwise the lead and the result as written. */
 	static String winSentence(OutreachFacts.Win win, String lead) {
 		String text = sentence(win.text());
-		String first = text.split("\\s+")[0].toLowerCase(Locale.ROOT).replaceAll("[^a-z-]", "");
-		if (VERBS.contains(first)) {
+		if (startsWithVerb(text)) {
 			String clause = "I " + lowerFirst(text);
 			return win.workplace() && win.place() != null ? "At " + win.place() + ", " + clause : clause;
 		}
 		return lead.isEmpty() ? text : lead + lowerFirst(text);
+	}
+
+	private static boolean startsWithVerb(String text) {
+		String first = firstWord(text);
+		return VERBS.contains(first) || (first.length() > 4 && first.endsWith("ed") && !NOT_VERBS.contains(first));
+	}
+
+	private static String firstWord(String text) {
+		return text.split("\\s+")[0].toLowerCase(Locale.ROOT).replaceAll("[^a-z-]", "");
+	}
+
+	private static String key(String skill) {
+		return SkillCatalog.canonical(skill.strip()).toLowerCase(Locale.ROOT);
 	}
 
 	private static String sentence(String text) {
@@ -262,6 +413,8 @@ public final class StyledTemplates {
 
 	private static String lowerFirst(String text) {
 		if (text.isEmpty() || ACRONYM_START.matcher(text).find()) return text;
+		// "Java services" keeps its capital: the line starts with a name.
+		if (!SkillCatalog.find(text.split("[\\s,]+")[0]).isEmpty()) return text;
 		return Character.toLowerCase(text.charAt(0)) + text.substring(1);
 	}
 
