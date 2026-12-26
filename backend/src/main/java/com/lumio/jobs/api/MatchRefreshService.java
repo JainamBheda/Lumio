@@ -93,7 +93,30 @@ public class MatchRefreshService {
 	 * last refresh, for syncs whose transaction committed after it read.
 	 */
 	public Outcome ensureFresh(UUID user, boolean afterSync) {
-		CandidateFacts facts = profiles.candidateFacts(user);
+		return ensureFresh(user, profiles.candidateFacts(user), afterSync);
+	}
+
+	/**
+	 * Makes the stored matches fit to show to someone waiting for the page. They are computed now only when there are
+	 * none yet or they were scored for other facts or by another scorer. When listings were merely added since, or the
+	 * daily rescoring is due, the stored list is shown and brought up to date in the background, so a page never waits
+	 * for scoring or for a refresh that is already running. Returns whether such an update is on its way.
+	 */
+	public boolean readyToShow(UUID user, CandidateFacts facts) {
+		var state = matches.state(user);
+		if (state == null || !profileHash(facts).equals(state.profileHash())
+				|| !matching.scoreVersion().equals(state.scoreVersion())) {
+			ensureFresh(user, facts, false);
+			return false;
+		}
+		if (state.computedAt().isAfter(Instant.now().minus(FULL_EVERY)) && !matches.hasAnalysesAfter(user, state.refreshedAt())) {
+			return false;
+		}
+		tasks.enqueue(REFRESH, user.toString(), Map.of("user", user.toString(), "reason", "view"));
+		return true;
+	}
+
+	private Outcome ensureFresh(UUID user, CandidateFacts facts, boolean afterSync) {
 		String hash = profileHash(facts);
 		return transaction.execute(status -> {
 			matches.lock(user);

@@ -206,6 +206,8 @@ lumio:
     max-stored: ${LUMIO_MATCH_MAX_STORED:2000}
     # Candidates who opened Apply Jobs within this many days are refreshed after each job sync.
     active-days: ${LUMIO_MATCH_ACTIVE_DAYS:30}
+    # Candidates whose job search scores are remembered (in memory, for 30 minutes), so filters answer at once.
+    search-cache-candidates: ${LUMIO_MATCH_SEARCH_CACHE_CANDIDATES:40}
   contacts:
     # Signs the opt-out link in every outreach email (32+ characters). Required in production. Empty in development
     # uses a random key, so links stop working when the backend restarts.
@@ -220,6 +222,9 @@ lumio:
     # A listing searched in the last 14 days is not searched again.
     prefetch:
       top: ${LUMIO_CONTACTS_PREFETCH_TOP:50}
+      # Employers searched every ten minutes, whoever they match, until each with open listings has been looked at
+      # once; then again after 30 days. 0 turns it off.
+      employers: ${LUMIO_CONTACTS_PREFETCH_EMPLOYERS:20}
     # Outside address finder services. None is built; each needs the founder's approval of its terms. Only addresses
     # Lumio itself finds on the employer's own page that the provider names are kept.
     finder:

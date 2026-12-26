@@ -4,3 +4,4 @@ lumio:
     prefetch:
       # The background contact search would read employer sites named in test data. ContactDiscoveryIT turns it on.
       top: 0
+      employers: 0

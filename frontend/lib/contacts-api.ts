@@ -132,6 +132,7 @@ const SOURCE_TEXT: Record<string, string> = {
   CAREERS_PAGE: "from its careers page",
   APPLY_URL: "from its apply links",
   POSTING_EMAIL: "from addresses in its listings",
+  POSTING_LINK: "from links in its listings",
 };
 
 export function stepName(step: string): string {

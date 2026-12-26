@@ -1,5 +1,6 @@
 package com.lumio.company.api;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -19,7 +20,8 @@ import com.lumio.common.error.ErrorCodes;
 public class CompanyDomainService {
 
 	/** How the domain was learned. */
-	public static final List<String> SOURCES = List.of("OPERATOR", "WEBSITE", "CAREERS_PAGE", "APPLY_URL", "POSTING_EMAIL");
+	public static final List<String> SOURCES = List.of("OPERATOR", "WEBSITE", "CAREERS_PAGE", "APPLY_URL", "POSTING_EMAIL",
+			"POSTING_LINK");
 
 	private final JdbcTemplate jdbc;
 
@@ -51,6 +53,20 @@ public class CompanyDomainService {
 				WHERE id = ? AND domain_source IS DISTINCT FROM 'OPERATOR'
 				  AND (domain IS DISTINCT FROM ? OR domain_source IS DISTINCT FROM ?)
 				""", domain, source, companyId, domain, source);
+	}
+
+	/** When the employer's board was last read for its website, if ever. */
+	@Transactional(readOnly = true)
+	public Optional<Instant> websiteCheckedAt(UUID companyId) {
+		return jdbc.query("SELECT website_checked_at FROM companies WHERE id = ? AND website_checked_at IS NOT NULL",
+				(rs, n) -> rs.getTimestamp(1).toInstant(), companyId).stream().findFirst();
+	}
+
+	/** Records that the employer's board was read, and the website it names, if any. A website already known is kept. */
+	@Transactional
+	public void websiteChecked(UUID companyId, String website) {
+		jdbc.update("UPDATE companies SET website = coalesce(website, ?), website_checked_at = now() WHERE id = ?", website,
+				companyId);
 	}
 
 	/** An operator's choice; null clears it. */

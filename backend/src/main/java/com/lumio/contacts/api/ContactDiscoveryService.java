@@ -45,6 +45,7 @@ import com.lumio.contacts.infrastructure.ContactStore.MailDomain;
 import com.lumio.contacts.infrastructure.ContactStore.NewContact;
 import com.lumio.contacts.infrastructure.ContactStore.SiteCheck;
 import com.lumio.contacts.infrastructure.ContactStore.StoredContact;
+import com.lumio.jobs.api.EmployerBoardPage;
 import com.lumio.jobs.api.JobPostingFacts;
 import com.lumio.jobs.api.JobPostingFacts.Posting;
 
@@ -73,6 +74,7 @@ public class ContactDiscoveryService {
 	public static final String TASK = "CONTACT_DISCOVERY";
 	private static final Duration MAIL_DOMAIN_FRESH = Duration.ofDays(7);
 	private static final Duration FAILED_SITE_RETRY = Duration.ofDays(1);
+	private static final Duration WEBSITE_RECHECK = Duration.ofDays(30);
 	private static final int OTHERS_SHOWN = 5;
 	private static final List<String> STEP_ORDER = List.of("DOMAIN", "CACHE", "JOB_POST", "COMPANY_SITE", "FINDER", "CHECKS",
 			"CHOICE");
@@ -114,6 +116,7 @@ public class ContactDiscoveryService {
 	private final ContactStore store;
 	private final JobPostingFacts postings;
 	private final CompanyDomainService domains;
+	private final EmployerBoardPage boards;
 	private final PublicHiringContactService operators;
 	private final SiteReader site;
 	private final MailDomainChecker mail;
@@ -128,7 +131,7 @@ public class ContactDiscoveryService {
 	private final int finderMaxLeads;
 
 	public ContactDiscoveryService(ContactStore store, JobPostingFacts postings, CompanyDomainService domains,
-			PublicHiringContactService operators, SiteReader site, MailDomainChecker mail, TaskQueue tasks,
+			EmployerBoardPage boards, PublicHiringContactService operators, SiteReader site, MailDomainChecker mail, TaskQueue tasks,
 			PlatformTransactionManager transactionManager, ObjectMapper mapper,
 			@Value("${lumio.contacts.site-pages:6}") int sitePages,
 			@Value("${lumio.contacts.site-fresh-days:90}") int siteFreshDays,
@@ -142,6 +145,7 @@ public class ContactDiscoveryService {
 		this.store = store;
 		this.postings = postings;
 		this.domains = domains;
+		this.boards = boards;
 		this.operators = operators;
 		this.site = site;
 		this.mail = mail;
@@ -184,8 +188,8 @@ public class ContactDiscoveryService {
 		if (!company.setByOperator()) {
 			List<String> postedEmails = new ArrayList<>(store.publicPostingEmails(companyId));
 			if (!posting.privateListing()) postedEmails.addAll(JobPostContactExtractor.addresses(posting.description()));
-			var inferred = CompanyDomains.infer(company.name(), company.website(), postings.careersPages(companyId),
-					postings.publicLinks(companyId), postedEmails);
+			var inferred = CompanyDomains.infer(company.name(), websiteOf(company, posting), postings.careersPages(companyId),
+					postings.publicLinks(companyId), postedEmails, postings.linksInText(companyId));
 			if (inferred.isPresent()) {
 				domain = inferred.get().domain();
 				domainSource = inferred.get().source().name();
@@ -193,7 +197,7 @@ public class ContactDiscoveryService {
 			}
 		}
 		steps.add(step("DOMAIN", domain == null ? "NONE" : "FOUND", domain == null ? 0 : 1, domain == null
-				? "Not known: no website, careers page, apply link or posted address on the employer's own domain."
+				? "Not known: no website on its job board or record, and no careers page, link or address on its own domain."
 				: domain + " (" + domainSourceText(domainSource) + ").", at));
 
 		// 1. What is already known, including contacts the Lumio team checked.
@@ -266,6 +270,20 @@ public class ContactDiscoveryService {
 				best == null ? null : view(best, posting.jobId()),
 				ranked.stream().skip(1).limit(OTHERS_SHOWN).map(contact -> view(contact, posting.jobId())).toList(), steps,
 				duration);
+	}
+
+	/**
+	 * The employer's website: the one on its record, or the one its own job board page links to, read at most every
+	 * {@link #WEBSITE_RECHECK} and then kept on the record.
+	 */
+	private String websiteOf(CompanyDomain company, Posting posting) {
+		if (company.website() != null && !company.website().isBlank() || posting.privateListing()) return company.website();
+		Optional<Instant> checked = domains.websiteCheckedAt(company.companyId());
+		if (checked.isPresent() && checked.get().isAfter(Instant.now().minus(WEBSITE_RECHECK))) return null;
+		String website = boards.website(company.companyId())
+				.filter(link -> CompanyDomains.infer(company.name(), link, List.of(), List.of(), List.of()).isPresent()).orElse(null);
+		domains.websiteChecked(company.companyId(), website);
+		return website;
 	}
 
 	/** Hit rates per step and run timing over the last {@code days} days. */
@@ -559,10 +577,11 @@ public class ContactDiscoveryService {
 	private static String domainSourceText(String source) {
 		return switch (source == null ? "" : source) {
 			case "OPERATOR" -> "set by an operator";
-			case "WEBSITE" -> "the website on the employer's record";
+			case "WEBSITE" -> "the website on the employer's job board or record";
 			case "CAREERS_PAGE" -> "its careers page source";
 			case "APPLY_URL" -> "its apply links";
 			case "POSTING_EMAIL" -> "addresses its listings give";
+			case "POSTING_LINK" -> "links in its listings";
 			default -> "stored earlier";
 		};
 	}

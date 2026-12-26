@@ -124,6 +124,37 @@ public final class SkillCatalog {
 		return Optional.empty();
 	}
 
+	/**
+	 * Whether a text names a skill: the same answer as {@link #locate}, much faster for comparing one listing with many
+	 * names. {@code lowerText} is the text in lower case.
+	 */
+	public static boolean names(String text, String lowerText, String name) {
+		// Names that are also ordinary words need their exact capitals and the words around them.
+		return AMBIGUOUS.contains(name) ? locate(text, name).isPresent() : mentions(lowerText, name.toLowerCase(Locale.ROOT));
+	}
+
+	/** Whether a text holds a name as a whole word. Both must be lower case already. */
+	static boolean mentions(String lowerText, String lowerName) {
+		if (lowerName.isBlank()) return false;
+		for (int at = lowerText.indexOf(lowerName); at >= 0; at = lowerText.indexOf(lowerName, at + 1)) {
+			int end = at + lowerName.length();
+			boolean startsWord = at == 0 || !joins(lowerText.codePointBefore(at), "+#.&-");
+			boolean endsWord = end == lowerText.length() || !joins(lowerText.codePointAt(end), "+#")
+					&& !(lowerText.charAt(end) == '.' && end + 1 < lowerText.length()
+							&& Character.isLetter(lowerText.codePointAt(end + 1)));
+			if (startsWord && endsWord) return true;
+		}
+		return false;
+	}
+
+	/** Letters, numbers (Unicode N, as in the patterns) and the given signs continue a word. */
+	private static boolean joins(int c, String signs) {
+		if (c < 128) return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || signs.indexOf(c) >= 0;
+		int type = Character.getType(c);
+		return Character.isLetter(c) || type == Character.DECIMAL_DIGIT_NUMBER || type == Character.LETTER_NUMBER
+				|| type == Character.OTHER_NUMBER;
+	}
+
 	private static Pattern otherPattern(String name) {
 		if (name.length() > SHORT_TEXT) return compile(name);
 		Pattern pattern = OTHER_PATTERNS.get(name);

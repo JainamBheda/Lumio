@@ -1,5 +1,6 @@
 package com.lumio.contacts.domain;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
@@ -41,6 +42,14 @@ public final class EmailRules {
 			"care", "customer", "customerservice", "service", "services", "feedback", "complaint", "complaints",
 			"orders", "returns", "refunds", "newsletter", "news", "notifications", "alerts", "bounce", "bounces",
 			"root", "devnull", "accommodations", "accessibility", "fraud", "eeo", "vendor", "vendors", "procurement");
+
+	/** Purposes that rule a mailbox out wherever they appear in it. */
+	private static final Pattern NOT_FOR_APPLICATIONS = Pattern.compile("accommodation|accessib|investorrelation|grievance|"
+			+ "dataprotection|(customer|people|tech|product|user|it)support$|customer(service|care|success)");
+	/** Words that name a purpose and are not parts of people's names. */
+	private static final Set<String> PURPOSES = Set.of("services", "service", "support", "helpdesk", "billing", "sales",
+			"marketing", "privacy", "legal", "press", "investors", "investor", "accounts", "partnerships", "vendor", "orders");
+	private static final Pattern GENERAL_START = Pattern.compile("^(info|hello|contact|enquir|inquir|team(?=.{4}))");
 
 	private static final Set<String> HIRING = Set.of("careers", "career", "jobs", "job", "hr", "hrd", "hiring", "hire",
 			"recruit", "recruiting", "recruitment", "recruiter", "recruiters", "talent", "talentacquisition", "ta",
@@ -117,11 +126,22 @@ public final class EmailRules {
 
 	/** The kind of mailbox, judged from the local part only. */
 	public static Mailbox mailbox(String email) {
-		String local = local(email.toLowerCase(Locale.ROOT));
+		String lower = email.toLowerCase(Locale.ROOT);
+		Mailbox kind = localPart(local(lower));
+		if (kind != Mailbox.PERSONAL) return kind;
+		// "acmeir@acme.com" is Acme's investor inbox: the employer's own name in front says nothing.
+		String company = domain(lower).split("[.]")[0].replace("-", "");
+		String compact = local(lower).replaceAll("[._+-]", "");
+		return company.length() >= 3 && compact.startsWith(company) && compact.length() > company.length()
+				? localPart(compact.substring(company.length())) : kind;
+	}
+
+	private static Mailbox localPart(String local) {
 		String compact = local.replaceAll("[._+-]", "");
 		String base = local.split("[+]")[0];
 		if (EXCLUDED.contains(base) || EXCLUDED.contains(compact) || compact.startsWith("noreply")
-				|| compact.startsWith("donotreply") || compact.contains("unsubscribe") || compact.contains("bounce")) {
+				|| compact.startsWith("donotreply") || compact.contains("unsubscribe") || compact.contains("bounce")
+				|| NOT_FOR_APPLICATIONS.matcher(compact).find()) {
 			return Mailbox.EXCLUDED;
 		}
 		if (HIRING.contains(base) || HIRING.contains(compact) || compact.contains("career") || compact.contains("recruit")
@@ -129,7 +149,13 @@ public final class EmailRules {
 				|| compact.contains("placement") || base.matches("hr[._-].*|.*[._-]hr|jobs[._-].*|.*[._-]jobs")) {
 			return Mailbox.HIRING;
 		}
-		if (GENERAL.contains(base) || GENERAL.contains(compact)) return Mailbox.GENERAL;
+		// "guest.services" and "info.uk": a word of the mailbox names its purpose, not a person.
+		List<String> words = List.of(local.split("[._+-]"));
+		if (words.size() > 1 && words.stream().anyMatch(PURPOSES::contains)) return Mailbox.EXCLUDED;
+		if (GENERAL.contains(base) || GENERAL.contains(compact) || words.size() > 1 && GENERAL.contains(words.get(0))
+				|| GENERAL_START.matcher(compact).find()) {
+			return Mailbox.GENERAL;
+		}
 		return Mailbox.PERSONAL;
 	}
 }

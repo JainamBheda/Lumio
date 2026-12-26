@@ -98,10 +98,11 @@ public class MatchListService {
 	 * What matching has to go on, so the page can say why Matches is empty. {@code defaultLevel} is the level Matches
 	 * uses when none is chosen (FRESHER or ANY); {@code aboveLevel} counts the matches left out because only
 	 * fresher-friendly ones are shown, so nothing is held back without saying so. {@code unknownTitles} are target
-	 * titles Lumio can't tie to a kind of work, usually a slip in typing.
+	 * titles Lumio can't tie to a kind of work, usually a slip in typing. {@code updating}: new listings are being
+	 * scored in the background, so the list is worth reading again in a few seconds.
 	 */
 	public record Status(boolean hasSkills, boolean hasTargetTitles, String scoreVersion, String defaultLevel,
-			long aboveLevel, List<String> unknownTitles) { }
+			long aboveLevel, List<String> unknownTitles, boolean updating) { }
 
 	public record MatchPage(List<MatchCard> items, String nextCursor, Counts counts, Status status) { }
 
@@ -116,9 +117,9 @@ public class MatchListService {
 		Filter filter = filter(query);
 		Cursor after = decode(query.cursor(), tab, order);
 
-		refresh.ensureFresh(user, false);
-		matches.touchViewed(user);
 		CandidateFacts facts = profiles.candidateFacts(user);
+		boolean updating = refresh.readyToShow(user, facts);
+		matches.touchViewed(user);
 		String defaultLevel = defaultLevel(facts);
 		boolean levelChosen = query.level() != null && !query.level().isBlank();
 		Filter matchFilter = levelChosen ? filter : filter.withLevel(defaultLevel);
@@ -136,14 +137,14 @@ public class MatchListService {
 		List<MatchCard> cards = page.stream().map(row -> card(row, tab, facts, names, providers, logos,
 				fresherOnly && !row.fresherFriendly())).toList();
 		String next = more ? encode(page.get(page.size() - 1), tab, order) : null;
-		Counts counts = new Counts(matches.count(user, Tab.MATCHES, matchFilter), matches.count(user, Tab.SAVED, filter),
+		var shown = matches.countMatches(user, matchFilter);
+		Counts counts = new Counts(shown.shown(), matches.count(user, Tab.SAVED, filter),
 				matches.count(user, Tab.HIDDEN, filter));
-		long aboveLevel = fresherOnly
-				? matches.count(user, Tab.MATCHES, filter.withLevel(null)) - counts.matches() : 0;
+		long aboveLevel = fresherOnly ? shown.everyLevel() - shown.shown() : 0;
 		Status status = new Status(!facts.listedSkills().isEmpty() || !facts.appliedSkills().isEmpty(),
 				!facts.targetRoles().isEmpty(), matching.scoreVersion(),
 				defaultLevel == null ? ANY_LEVEL : defaultLevel, Math.max(0, aboveLevel),
-				facts.targetRoles().stream().filter(title -> !TitleAliases.recognised(title)).toList());
+				facts.targetRoles().stream().filter(title -> !TitleAliases.recognised(title)).toList(), updating);
 		return new MatchPage(cards, next, counts, status);
 	}
 

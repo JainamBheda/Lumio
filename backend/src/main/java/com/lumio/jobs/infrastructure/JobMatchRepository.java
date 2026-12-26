@@ -263,6 +263,23 @@ public class JobMatchRepository {
 		return count == null ? 0 : count;
 	}
 
+	/** {@code everyLevel} ignores the filter's level; the two are the same without one. */
+	public record MatchCount(long shown, long everyLevel) { }
+
+	/** Counts the Matches tab with and without the filter's level in one read. */
+	public MatchCount countMatches(UUID user, Filter filter) {
+		if (!FRESHER.equals(filter.level())) {
+			long shown = count(user, Tab.MATCHES, filter);
+			return new MatchCount(shown, shown);
+		}
+		List<Object> arguments = new ArrayList<>();
+		StringBuilder sql = new StringBuilder("SELECT count(*) FILTER (WHERE ").append(FRESHER_FRIENDLY)
+				.append("), count(*) ").append(matchesFrom(user, arguments));
+		where(sql, arguments, filter.withLevel(null), user);
+		return jdbc.queryForObject(sql.toString(), (rs, n) -> new MatchCount(rs.getLong(1), rs.getLong(2)),
+				arguments.toArray());
+	}
+
 	public boolean hide(UUID user, UUID jobId) {
 		jdbc.update("DELETE FROM saved_jobs WHERE user_id = ? AND job_id = ?", user, jobId);
 		return jdbc.update("INSERT INTO hidden_jobs(user_id, job_id) VALUES (?,?) ON CONFLICT DO NOTHING", user, jobId) == 1;
