@@ -208,6 +208,10 @@ export const SKIP_TEXT: Record<SkipReason, string> = {
   UNAVAILABLE: "This listing is no longer available.",
 };
 
+/** The start of an email's text without its greeting, for a card that isn't open. */
+export const emailPreview = (content: string) =>
+  content.replace(/^(hi|hello|dear)\b[^\n]*\n+/i, "").replace(/\s+/g, " ").trim().slice(0, 240);
+
 /** The Outreach page, opened at one email. */
 export const outreachHref = (draftId: string) => `/outreach?draft=${encodeURIComponent(draftId)}`;
 

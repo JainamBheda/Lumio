@@ -82,14 +82,7 @@ export function AppNav({
                 >
                   <SectionIcon href={item.href} />
                 </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">
-                    {item.label}
-                  </span>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {item.description}
-                  </span>
-                </span>
+                <span className="min-w-0 flex-1 truncate font-medium">{item.label}</span>
               </Link>
             </li>
           );

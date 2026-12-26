@@ -72,6 +72,12 @@ public class JobMatchRepository {
 	private static final String HAS_CONTACT = "EXISTS (SELECT 1 FROM company_contact_presence p WHERE p.company_id = "
 			+ "j.company_id AND (p.owner_user_id IS NULL OR p.owner_user_id = ?))";
 
+	/** The same rule for one employer. */
+	public boolean hasContact(UUID company, UUID user) {
+		return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM company_contact_presence p "
+				+ "WHERE p.company_id = ? AND (p.owner_user_id IS NULL OR p.owner_user_id = ?))", Boolean.class, company, user));
+	}
+
 	/** The rest of {@link Listed} for a stored match; takes the user once, for {@link #HAS_CONTACT}. */
 	private static final String MATCH_COLUMNS = ", m.score, m.label, m.eligibility, m.summary::text, NULL, '', " + SAVED
 			+ ", NULL, " + HAS_CONTACT + ", " + FRESHER_FRIENDLY + " ";

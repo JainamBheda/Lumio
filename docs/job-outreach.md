@@ -156,7 +156,11 @@ request.
   committed late is not missed.
 - **After each sync** that created or updated listings, one fan-out task (coalesced over 30 seconds) enqueues a
   refresh for every candidate active in the last 30 days.
-- Opening the page also checks freshness, so a stale list is refreshed before it is shown.
+- Opening the page waits for scoring only when there is no list yet, or the facts or scorer changed. When listings were
+  merely added, the stored list is shown at once and refreshed in the background (`MatchRefreshService.readyToShow`);
+  `status.updating` tells the page to read it again quietly.
+- **Search all jobs** keeps each candidate's scores in memory (`SearchScores`, `LUMIO_MATCH_SEARCH_CACHE_CANDIDATES`
+  candidates), so only the first search scores every listing; later ones score what is new.
 - Only labelled matches are stored, at most 2,000 per candidate (lowest scores pruned). Closed, expired and
   unconfirmed listings are filtered when the list is read.
 - A per-candidate advisory lock means two refreshes never run for the same person at once.
@@ -324,6 +328,11 @@ When a candidate's matches are stored or change (`MatchesRefreshed`, published i
 The rules are the drafting search's: nothing is guessed, sites are read politely and their results cached per
 employer, so most candidates add few site reads. Tests turn it off by default (`application-default.yml` under
 `src/test/resources`).
+
+Each task also searches up to `LUMIO_CONTACTS_PREFETCH_EMPLOYERS` more employers that have open listings and were never
+searched (`ContactPrefetchService.searchEmployers`), so addresses build up beyond one candidate's best matches. When an
+employer's website isn't known, the search first reads it from the job board page the employer itself runs
+(`jobs/api/EmployerBoardPage`, `companies.website_checked_at`). A domain is only kept when it fits the employer's name.
 
 The same search also starts when the style picker opens for listings without a known address
 (`POST /api/v1/outreach/prepare`, `ContactPrefetchService.prepare`), since reading a site for the first time is the
@@ -869,6 +878,8 @@ included in `GET /api/v1/account/export`. The transaction reasons are short fixe
 | `LUMIO_CONTACTS_SITE_FRESH_DAYS` | 90 | Days before a site that gave an address is read again |
 | `LUMIO_CONTACTS_SITE_EMPTY_DAYS` | 30 | Days before a site that gave none, or blocked reading, is read again |
 | `LUMIO_CONTACTS_PREFETCH_TOP` | 50 | Best matches per candidate searched for an address ahead of time (at most 200); 0 turns it off |
+| `LUMIO_CONTACTS_PREFETCH_EMPLOYERS` | 20 | Employers never searched before that each prefetch also searches; 0 turns it off |
+| `LUMIO_MATCH_SEARCH_CACHE_CANDIDATES` | 40 | Candidates whose search scores are kept in memory |
 | `LUMIO_OUTREACH_BATCH_MAX` | 20 | Most listings drafted in one request |
 | `LUMIO_OUTREACH_FREE_REWRITES` | 3 | Free rewrites per draft |
 | `LUMIO_OUTREACH_FOLLOW_UP_MAX` | 2 | Follow-ups to one sent email; 2 at most, 0 turns them off |

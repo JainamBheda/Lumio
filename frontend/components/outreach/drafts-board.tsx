@@ -231,14 +231,13 @@ export function DraftsBoard() {
 
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Outreach" title="Your emails"
-        description="Pentalamp writes each email from your confirmed CV, addressed to a hiring contact the employer published. An email goes out from your Gmail only when you click Send; you can also open it in your mail app or copy it."
+      <PageHeader title="Your emails" description="Written from your confirmed CV. Nothing goes out until you click Send."
         actions={(
           <div className="flex flex-wrap gap-2">
             {connected && ready.length > 0 ? (
               <Button onClick={() => setSendingAll(true)} disabled={loading}>Send all ready ({ready.length})</Button>
             ) : null}
-            <Button asChild variant="outline"><Link href="/jobs">Choose jobs to draft</Link></Button>
+            <Button asChild variant="outline"><Link href="/jobs">Choose jobs</Link></Button>
           </div>
         )} />
 
@@ -308,7 +307,7 @@ export function DraftsBoard() {
           {shown.map((draft) => (
             <div key={draft.id} id={`email-${draft.id}`} tabIndex={-1} className={cn("scroll-mt-24 rounded-xl outline-none",
               focus === draft.id && "ring-2 ring-brand ring-offset-2 ring-offset-background")}>
-              <EmailDraftCard draft={draft} live={live[draft.id]} styles={styles} options={options}
+              <EmailDraftCard draft={draft} startOpen={shown.length === 1 || focus === draft.id} live={live[draft.id]} styles={styles} options={options}
                 pending={busy.has(draft.id)} run={runFor(draft.id)} sender={sender} onOpen={openDraft}
                 tips={draft.id === (shown.some((other) => other.id === focus && beingWritten(other)) ? focus : firstWritten)}
                 arrived={arrived[draft.id] === draft.updatedAt} onShown={() => draftStore.shown(draft.id)} />

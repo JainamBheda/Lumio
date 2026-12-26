@@ -132,6 +132,19 @@ public class IngestionRunService implements IngestionOperations {
 		return count==null?0:count;
 	}
 
+	@Override public java.util.Map<UUID,Integer> consecutiveFailures(java.util.Collection<UUID> sourceIds) {
+		java.util.Map<UUID,Integer> failures=new java.util.HashMap<>();
+		jdbc.query("""
+				SELECT r.source_id, count(*) FROM ingestion_runs r
+				LEFT JOIN (SELECT source_id, max(created_at) AS at FROM ingestion_runs WHERE status='COMPLETED' GROUP BY source_id) ok
+				  ON ok.source_id=r.source_id
+				WHERE r.source_id = ANY(?) AND r.status='FAILED' AND r.trigger_type<>'RETRY' AND (ok.at IS NULL OR r.created_at > ok.at)
+				GROUP BY r.source_id""",
+				(org.springframework.jdbc.core.RowCallbackHandler) rs -> failures.put(rs.getObject(1,UUID.class),rs.getInt(2)),
+				(Object) sourceIds.toArray(UUID[]::new));
+		return failures;
+	}
+
 	/** Runs a manual sync to completion on the calling thread. */
 	@Override public UUID trigger(UUID sourceId) { return execute(sourceId,"MANUAL",0); }
 

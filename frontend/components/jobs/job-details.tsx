@@ -1,31 +1,187 @@
 "use client";
-import Link from "next/link"; import { useEffect,useState } from "react";
+
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { getJob,getJobAnalysis,companyContacts,submitFeedback,createApplication,saveJob,unsaveJob,type JobDetail,type JobAnalysis,type PublicContact, type Job, reportContact, type CompanyFacts, companySizeText, headquartersText, wikidataUrl } from "@/lib/career-api";
+import { useEffect, useState } from "react";
+
 import { CompanyLogo } from "@/components/app/company-logo";
+import { ErrorState } from "@/components/common/error-state";
+import { LoadingPanel } from "@/components/common/loading-panel";
+import { PageHeader } from "@/components/common/page-header";
 import { ReportListing } from "@/components/jobs/report-listing";
 import { TailoredCvCard } from "@/components/jobs/tailored-cv-card";
+import { AutoApplyButton } from "@/components/outreach/auto-apply";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  companyContacts, companySizeText, createApplication, getJob, getJobAnalysis, headquartersText, reportContact, saveJob,
+  submitFeedback, unsaveJob, wikidataUrl,
+  type CompanyFacts, type Job, type JobAnalysis, type JobDetail, type PublicContact,
+} from "@/lib/career-api";
 import { attribution, freshness } from "@/lib/job-search";
 import { eligibilityLabel, resultLabel, ruleLabel, scoreLabel } from "@/lib/match-labels";
-import { PageHeader } from "@/components/common/page-header"; import { LoadingPanel } from "@/components/common/loading-panel"; import { ErrorState } from "@/components/common/error-state";
-import { Button } from "@/components/ui/button"; import { Card,CardContent,CardHeader,CardTitle } from "@/components/ui/card";
-export function JobDetails({id}:{id:string}){
- const [value,setValue]=useState<JobDetail|null>(null);const [error,setError]=useState("");const [pending,setPending]=useState(false);const [message,setMessage]=useState("");const router=useRouter();
- const [analysis,setAnalysis]=useState<JobAnalysis|null>(null);const [contacts,setContacts]=useState<PublicContact[]>([]);const [rating,setRating]=useState(5);
- useEffect(()=>{getJob(id).then(async job=>{setValue(job);const [facts,people]=await Promise.all([getJobAnalysis(id),companyContacts(job.job.company)]);setAnalysis(facts);setContacts(people);}).catch(e=>setError(e instanceof Error?e.message:"Couldn't load this job."));},[id]);
- async function toggle(){if(!value)return;setPending(true);try{if(value.job.saved)await unsaveJob(id);else await saveJob(id);setValue({...value,job:{...value.job,saved:!value.job.saved}});}catch(e){setError(e instanceof Error?e.message:"Couldn't save this job.");}finally{setPending(false);}}
- async function applyTrack(){setPending(true);try{await createApplication(id);setMessage("Application added to your tracker.");router.push("/applications");}catch(e){setMessage(e instanceof Error?e.message:"Couldn't add the application.");}finally{setPending(false);}}
- async function giveFeedback(){setPending(true);try{await submitFeedback({category:"MATCH_QUALITY",rating,jobId:id});setMessage("Thanks. Your feedback was recorded.");}catch(e){setMessage(e instanceof Error?e.message:"Couldn't save feedback.");}finally{setPending(false);}}
- if(error)return <ErrorState title="Job unavailable" description={error} retry={<Button asChild variant="outline"><Link href="/jobs">Back to jobs</Link></Button>}/>;
- if(!value)return <LoadingPanel/>;const job=value.job;
-  return <div className="space-y-6"><PageHeader eyebrow={job.status==="CLOSED"?"Listing closed":"Job details"} title={job.title} description={`${job.company}${job.location?` · ${job.location}`:""}`} actions={<><Button variant="outline" disabled={pending||job.status==="CLOSED"} onClick={()=>void toggle()}>{job.saved?"Unsave":"Save job"}</Button><Button disabled={pending} onClick={()=>void applyTrack()}>Track application</Button></>}/>
- {message?<p role="status" className="text-sm text-muted-foreground">{message}</p>:null}<div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]"><div className="space-y-4"><Card><CardHeader><CardTitle>Role description</CardTitle></CardHeader><CardContent>{value.compensation?<p className="mb-3 text-sm font-medium">Pay stated by the employer: {value.compensation}</p>:null}<p className="whitespace-pre-wrap text-sm leading-7">{value.description||"The source did not provide a description."}</p></CardContent></Card><Card><CardHeader><CardTitle>Extracted requirements</CardTitle><p className="text-sm text-muted-foreground">Rule-based extraction · {analysis?.schemaVersion??"loading"}. Review the evidence before relying on a field.</p></CardHeader><CardContent className="space-y-3 text-sm">{analysis?.experience?<p>Experience: {analysis.experience.minimumYears} years{analysis.experience.maximumYears?` to ${analysis.experience.maximumYears} years`:" or more"} · evidence: “{analysis.experience.evidence}”</p>:<p>Experience requirement is not stated clearly.</p>}{analysis?.requiredSkills.length?<p>Required skills: {analysis.requiredSkills.map(f=>`${f.value} (${Math.round(f.confidence*100)}%)`).join(", ")}</p>:<p>No required skills were extracted.</p>}{analysis?.preferredSkills.length?<p>Preferred skills: {analysis.preferredSkills.map(f=>f.value).join(", ")}</p>:null}{analysis?.mentionedSkills.length?<p>Also mentioned: {analysis.mentionedSkills.map(f=>f.value).join(", ")}</p>:null}{analysis?.salary?<p>Salary found in listing: {analysis.salary.value} · “{analysis.salary.evidence}”</p>:<p>Salary is not stated.</p>}</CardContent></Card><TailoredCvCard jobId={id}/><Card><CardHeader><CardTitle>Public hiring contacts</CardTitle><p className="text-sm text-muted-foreground">Only verified, public records with source links appear here. Pentalamp does not guess contact details.</p></CardHeader><CardContent className="space-y-3">{contacts.length===0?<p className="text-sm text-muted-foreground">No verified public contacts are recorded for this company.</p>:contacts.map((contact,index)=><div key={`${contact.sourceUrl}-${index}`} className="rounded-lg border p-3 text-sm"><p className="font-medium">{contact.displayName||contact.role||"Public company contact"}</p>{contact.publicEmail?<p>{contact.publicEmail}</p>:null}{contact.publicProfileUrl?<a className="link-brand" href={contact.publicProfileUrl} target="_blank" rel="noreferrer">Public profile</a>:null}<p className="text-xs text-muted-foreground">Verified {new Date(contact.verifiedAt).toLocaleDateString()} · confidence {Math.round(contact.confidence*100)}%</p>{contact.evidenceNote?<p className="text-xs">{contact.evidenceNote}</p>:null}<a className="text-xs link-brand" href={contact.sourceUrl} target="_blank" rel="noreferrer">Evidence source</a><button type="button" className="ml-3 text-xs text-muted-foreground underline" onClick={()=>void reportContact(contact.id,"REMOVAL").then(()=>setMessage("Report sent. An operator will review this contact.")).catch(()=>setMessage("The report could not be sent."))}>Report or ask to remove</button></div>)}</CardContent></Card><Card><CardHeader><CardTitle>Was this match useful?</CardTitle><p className="text-sm text-muted-foreground">Your rating helps improve the match quality. It is private to Pentalamp’s beta metrics.</p></CardHeader><CardContent className="flex items-center gap-3"><select aria-label="Match quality rating" className="h-9 rounded-lg border border-input bg-card px-3" value={rating} onChange={e=>setRating(Number(e.target.value))}>{[1,2,3,4,5].map(n=><option key={n} value={n}>{n} of 5</option>)}</select><Button variant="outline" disabled={pending} onClick={()=>void giveFeedback()}>Send rating</Button></CardContent></Card></div><div className="space-y-4"><FitOverview job={job}/><EmployerCard job={job} facts={value.company??null}/><Card><CardHeader><CardTitle>Source and freshness</CardTitle></CardHeader><CardContent className="space-y-2 text-sm"><p>{job.source==="USER_SUBMITTED"?"Your own link":attribution(job).credit.replace(/^./,(c)=>c.toUpperCase())}{job.workMode==="UNKNOWN"?"":` · ${job.workMode.toLowerCase()}`}</p><p>{freshness(job).label}</p><a className="link-brand" href={attribution(job).href} target="_blank" rel="noreferrer">{attribution(job).linkLabel}</a><ReportListing jobId={job.id}/><p><a className="link-brand" href={job.applyUrl} target="_blank" rel="noreferrer">Open application page</a></p></CardContent></Card></div></div></div>;
+import { pageCache } from "@/lib/page-cache";
+
+const text = (problem: unknown, fallback: string) => problem instanceof Error ? problem.message : fallback;
+
+export function JobDetails({ id }: { id: string }) {
+  const router = useRouter();
+  const key = `job:${id}`;
+  const [value, setValue] = useState<JobDetail | null>(() => pageCache.get<JobDetail>(key));
+  const [analysis, setAnalysis] = useState<JobAnalysis | null>(null);
+  const [contacts, setContacts] = useState<PublicContact[]>([]);
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    pageCache.load(key, () => getJob(id)).then((detail) => {
+      if (!active) return;
+      setValue(detail);
+      // Extras: the page is complete without them, so a failure leaves them out.
+      getJobAnalysis(id).then((facts) => { if (active) setAnalysis(facts); }).catch(() => undefined);
+      companyContacts(detail.job.company).then((people) => { if (active) setContacts(people); }).catch(() => undefined);
+    }).catch((problem: unknown) => { if (active) setError(text(problem, "Couldn't load this job.")); });
+    return () => { active = false; };
+  }, [id, key]);
+
+  async function run(action: () => Promise<void>, fallback: string) {
+    setPending(true);
+    setMessage("");
+    try {
+      await action();
+    } catch (problem) {
+      setMessage(text(problem, fallback));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  if (error) {
+    return <ErrorState title="Job unavailable" description={error}
+      retry={<Button asChild variant="outline"><Link href="/jobs">Back to jobs</Link></Button>} />;
+  }
+  if (!value) return <LoadingPanel />;
+
+  const { job } = value;
+  const closed = job.status === "CLOSED";
+  const toggleSaved = () => run(async () => {
+    if (job.saved) await unsaveJob(id); else await saveJob(id);
+    const next = { ...value, job: { ...job, saved: !job.saved } };
+    pageCache.remember(key, next);
+    setValue(next);
+  }, "Couldn't save this job.");
+  const track = () => run(async () => {
+    await createApplication(id);
+    router.push("/applications");
+  }, "Couldn't add the application.");
+
+  return (
+    <div className="space-y-6">
+      <div className="space-y-4">
+        <PageHeader eyebrow={closed ? "Listing closed" : undefined} title={job.title}
+          description={[job.company, job.location, freshness(job).label].filter(Boolean).join(" · ")} />
+        <div className="flex flex-wrap items-center gap-2">
+          <AutoApplyButton job={{ id, title: job.title, company: job.company, status: job.status, hasContact: value.hasContact === true }} />
+          {closed ? null : (
+            <Button variant="outline" asChild><a href={job.applyUrl} target="_blank" rel="noreferrer">Apply on their site</a></Button>
+          )}
+          <Button variant="ghost" disabled={pending || closed} onClick={() => void toggleSaved()}>{job.saved ? "Unsave" : "Save job"}</Button>
+          <Button variant="ghost" disabled={pending} onClick={() => void track()}>Track application</Button>
+        </div>
+        {value.hasContact && !closed ? (
+          <p className="text-sm text-muted-foreground">This employer publishes a hiring address, so an email can reach them.</p>
+        ) : null}
+        {message ? <p role="status" className="text-sm text-muted-foreground">{message}</p> : null}
+      </div>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        {/* First on a phone, beside the description on a wider screen. */}
+        <div className="space-y-4 lg:order-2">
+          <FitOverview job={job} />
+          <EmployerCard job={job} facts={value.company ?? null} />
+        </div>
+        <div className="space-y-4">
+          <Card>
+            <CardHeader><CardTitle>About the job</CardTitle></CardHeader>
+            <CardContent className="space-y-4">
+              {value.compensation ? <p className="text-sm font-medium">Pay stated by the employer: {value.compensation}</p> : null}
+              <p className="text-sm leading-7 whitespace-pre-wrap">{value.description || "The source did not provide a description."}</p>
+              {analysis ? <Extracted analysis={analysis} /> : null}
+            </CardContent>
+          </Card>
+          <TailoredCvCard jobId={id} />
+          {contacts.length > 0 ? <Contacts contacts={contacts} onMessage={setMessage} /> : null}
+          <Rating jobId={id} />
+        </div>
+      </div>
+    </div>
+  );
 }
 
-/** The employer's own site, and headquarters and size only when Wikidata states them for that site. */
+/** Whether the job suits the candidate: the verdict first, the reasoning one click away. */
+function FitOverview({ job }: { job: Job }) {
+  return (
+    <Card>
+      <CardHeader><CardTitle>Fit overview</CardTitle></CardHeader>
+      <CardContent className="space-y-4 text-sm">
+        <div>
+          <p className="font-medium">{eligibilityLabel(job.eligibility)}</p>
+          <p className="text-muted-foreground">{scoreLabel(job.compatibilityScore)}</p>
+        </div>
+        <ul className="space-y-1">
+          {job.eligibilityChecks.map((check) => (
+            <li key={check.rule} className="flex justify-between gap-3">
+              <span>{ruleLabel(check.rule)}</span>
+              <span className={check.stated ? "font-medium" : "text-muted-foreground"}>{resultLabel(check.result, check.stated)}</span>
+            </li>
+          ))}
+        </ul>
+        {job.matchedSkills.length ? <p>Skills you have: {job.matchedSkills.join(", ")}</p> : null}
+        {job.missingSkills.length ? <p>Not found in your resume: {job.missingSkills.join(", ")}</p> : null}
+        <details>
+          <summary className="cursor-pointer text-muted-foreground">How this was worked out</summary>
+          <div className="mt-3 space-y-4">
+            <ul className="space-y-2">
+              {job.eligibilityChecks.map((check) => (
+                <li key={check.rule}>
+                  <p className="font-medium">{ruleLabel(check.rule)}</p>
+                  <p className="text-muted-foreground">{check.reason}</p>
+                  {check.evidence ? <p className="text-xs text-muted-foreground">Listing says: “{check.evidence}”</p> : null}
+                </li>
+              ))}
+            </ul>
+            <div>
+              <p className="font-medium">Your preferences</p>
+              <ul>
+                {job.preferenceChecks.map((item) => (
+                  <li key={item.preference}>{ruleLabel(item.preference)}: {resultLabel(item.result)}</li>
+                ))}
+              </ul>
+              <p className="text-xs text-muted-foreground">Preferences never affect eligibility.</p>
+            </div>
+            <div>
+              <p className="font-medium">The estimate</p>
+              <p className="text-muted-foreground">{job.compatibilityExplanation}</p>
+              {job.compatibilityScore !== null ? (
+                <ul>{job.scoreBreakdown.map((part) => <li key={part.name}>{part.name}: {part.percent}%</li>)}</ul>
+              ) : null}
+              {job.missingData.length ? (
+                <ul className="mt-1 text-xs text-muted-foreground">{job.missingData.map((item) => <li key={item}>{item}</li>)}</ul>
+              ) : null}
+            </div>
+          </div>
+        </details>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** The employer (headquarters and size only when Wikidata states them for its site) and where the listing came from. */
 function EmployerCard({ job, facts }: { job: Job; facts: CompanyFacts | null }) {
   const headquarters = headquartersText(facts);
   const size = companySizeText(facts);
+  const source = attribution(job);
   return (
     <Card>
       <CardHeader>
@@ -46,58 +202,96 @@ function EmployerCard({ job, facts }: { job: Job; facts: CompanyFacts | null }) 
             <a className="underline" href={wikidataUrl(facts.wikidataId)} target="_blank" rel="noreferrer">Wikidata</a>, matched by the employer&apos;s website.
           </p>
         ) : null}
-        {!facts?.website && !headquarters && !size ? (
-          <p className="text-muted-foreground">Pentalamp has no details about this employer yet.</p>
-        ) : null}
+        <div className="space-y-2 border-t pt-3 text-muted-foreground">
+          <p>
+            {job.source === "USER_SUBMITTED" ? "Your own link" : source.credit.replace(/^./, (letter) => letter.toUpperCase())}
+            {job.workMode === "UNKNOWN" ? "" : ` · ${job.workMode.toLowerCase()}`}
+          </p>
+          <p><a className="link-brand" href={source.href} target="_blank" rel="noreferrer">{source.linkLabel}</a></p>
+          <ReportListing jobId={job.id} />
+        </div>
       </CardContent>
     </Card>
   );
 }
 
-function FitOverview({ job }: { job: Job }) {
+/** The requirements fixed rules read from the description, with the words they came from. */
+function Extracted({ analysis }: { analysis: JobAnalysis }) {
+  const { experience, salary } = analysis;
+  const names = (skills: { value: string }[]) => skills.map((skill) => skill.value).join(", ");
+  return (
+    <details className="border-t pt-3 text-sm">
+      <summary className="cursor-pointer text-muted-foreground">What Pentalamp read from this listing</summary>
+      <div className="mt-2 space-y-2">
+        <p>{experience
+          ? `Experience: ${experience.minimumYears} years${experience.maximumYears ? ` to ${experience.maximumYears} years` : " or more"} (“${experience.evidence}”)`
+          : "Experience is not stated clearly."}</p>
+        <p>{analysis.requiredSkills.length ? `Required skills: ${names(analysis.requiredSkills)}` : "No required skills were found."}</p>
+        {analysis.preferredSkills.length ? <p>Preferred skills: {names(analysis.preferredSkills)}</p> : null}
+        {analysis.mentionedSkills.length ? <p>Also mentioned: {names(analysis.mentionedSkills)}</p> : null}
+        <p>{salary ? `Salary: ${salary.value} (“${salary.evidence}”)` : "Salary is not stated."}</p>
+        <p className="text-xs text-muted-foreground">Read by fixed rules, so check the listing before relying on it.</p>
+      </div>
+    </details>
+  );
+}
+
+/** Contacts the Pentalamp team recorded from a public page. */
+function Contacts({ contacts, onMessage }: { contacts: PublicContact[]; onMessage: (message: string) => void }) {
   return (
     <Card>
-      <CardHeader><CardTitle>Fit overview</CardTitle></CardHeader>
-      <CardContent className="space-y-4 text-sm">
-        <div>
-          <p className="font-medium">{eligibilityLabel(job.eligibility)}</p>
-          <ul className="mt-2 space-y-2">
-            {job.eligibilityChecks.map((check) => (
-              <li key={check.rule}>
-                <p>{ruleLabel(check.rule)}: {resultLabel(check.result, check.stated)}</p>
-                <p className="text-muted-foreground">{check.reason}</p>
-                {check.evidence ? <p className="text-xs text-muted-foreground">Listing says: “{check.evidence}”</p> : null}
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div className="border-t pt-3">
-          <p className="font-medium">Your preferences</p>
-          <ul className="mt-1">
-            {job.preferenceChecks.map((item) => (
-              <li key={item.preference}>{ruleLabel(item.preference)}: {resultLabel(item.result)}</li>
-            ))}
-          </ul>
-          <p className="mt-1 text-xs text-muted-foreground">Preferences never affect eligibility.</p>
-        </div>
-        <div className="border-t pt-3">
-          <p className="font-medium">{scoreLabel(job.compatibilityScore)}</p>
-          <p className="text-muted-foreground">{job.compatibilityExplanation}</p>
-          {job.compatibilityScore !== null ? (
-            <ul className="mt-1">
-              {job.scoreBreakdown.map((part) => <li key={part.name}>{part.name}: {part.percent}%</li>)}
-            </ul>
-          ) : null}
-          {job.matchedSkills.length ? <p className="mt-2">Skills you have: {job.matchedSkills.join(", ")}</p> : null}
-          {job.missingSkills.length ? <p>Not found in your resume: {job.missingSkills.join(", ")}</p> : null}
-          {job.missingData.length ? (
-            <details className="mt-2 text-xs text-muted-foreground">
-              <summary className="cursor-pointer">What was left out</summary>
-              <ul className="mt-1 space-y-1">{job.missingData.map((item) => <li key={item}>{item}</li>)}</ul>
-            </details>
-          ) : null}
-        </div>
+      <CardHeader>
+        <CardTitle>Public hiring contacts</CardTitle>
+        <p className="text-sm text-muted-foreground">Recorded from public pages, with the page linked. Nothing is guessed.</p>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {contacts.map((contact) => (
+          <div key={contact.id} className="rounded-lg border p-3 text-sm">
+            <p className="font-medium">{contact.displayName || contact.role || "Public company contact"}</p>
+            {contact.publicEmail ? <p className="break-all">{contact.publicEmail}</p> : null}
+            {contact.publicProfileUrl ? <a className="link-brand" href={contact.publicProfileUrl} target="_blank" rel="noreferrer">Public profile</a> : null}
+            <p className="text-xs text-muted-foreground">
+              Checked {new Date(contact.verifiedAt).toLocaleDateString()} · confidence {Math.round(contact.confidence * 100)}%
+            </p>
+            {contact.evidenceNote ? <p className="text-xs">{contact.evidenceNote}</p> : null}
+            <a className="link-brand text-xs" href={contact.sourceUrl} target="_blank" rel="noreferrer">Where it was published</a>
+            <button type="button" className="ml-3 text-xs text-muted-foreground underline"
+              onClick={() => void reportContact(contact.id, "REMOVAL")
+                .then(() => onMessage("Report sent. An operator will review this contact."))
+                .catch(() => onMessage("The report could not be sent."))}>
+              Report or ask to remove
+            </button>
+          </div>
+        ))}
       </CardContent>
     </Card>
+  );
+}
+
+function Rating({ jobId }: { jobId: string }) {
+  const [rating, setRating] = useState(5);
+  const [pending, setPending] = useState(false);
+  const [message, setMessage] = useState("");
+  async function send() {
+    setPending(true);
+    try {
+      await submitFeedback({ category: "MATCH_QUALITY", rating, jobId });
+      setMessage("Thanks. Your rating was recorded.");
+    } catch (problem) {
+      setMessage(text(problem, "Couldn't save your rating."));
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-3 px-1 text-sm text-muted-foreground">
+      <label htmlFor="match-rating">Was this match useful?</label>
+      <select id="match-rating" className="h-9 rounded-lg border border-input bg-card px-3 text-foreground" value={rating}
+        onChange={(event) => setRating(Number(event.target.value))}>
+        {[5, 4, 3, 2, 1].map((value) => <option key={value} value={value}>{value} of 5</option>)}
+      </select>
+      <Button size="sm" variant="outline" disabled={pending} onClick={() => void send()}>Send rating</Button>
+      {message ? <p role="status">{message}</p> : null}
+    </div>
   );
 }

@@ -191,7 +191,7 @@ public class CandidateJobsService {
 		UUID owner = identity.requireUserId(email);
 		JobEntity job = jobs.findVisibleById(id, owner).orElseThrow(CandidateJobsService::notFound);
 		return new JobResponses.JobDetail(cards(List.of(job), viewer(email, owner)).get(0), job.description(),
-				job.compensation(), info.facts(job.companyId()).orElse(null));
+				job.compensation(), info.facts(job.companyId()).orElse(null), matches.hasContact(job.companyId(), owner));
 	}
 
 	@Transactional(readOnly = true)

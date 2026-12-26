@@ -18,7 +18,7 @@ export type CompanyFacts = {
   website: string | null; hqLocation: string | null; hqCountry: string | null;
   employees: number | null; employeesAsOf: string | null; wikidataId: string | null;
 };
-export type JobDetail = { job: Job; description: string; compensation: string | null; company?: CompanyFacts | null };
+export type JobDetail = { job: Job; description: string; compensation: string | null; company?: CompanyFacts | null; hasContact?: boolean | null };
 export type AppStage = "SAVED" | "PREPARING" | "APPLIED" | "ASSESSMENT" | "INTERVIEW" | "OFFER" | "REJECTED" | "WITHDRAWN" | "CLOSED_NO_RESPONSE";
 export type Application = { id: string; stage: AppStage; appliedAt: string | null; notes: string | null; createdAt: string; updatedAt: string; job: JobDetail; history: { id: string; fromStage: string | null; toStage: string; note: string | null; createdAt: string }[]; allowedStages: AppStage[]; canUndo: boolean };
 export type Reminder = { id: string; applicationId: string; dueAt: string; timezone: string; status: "OPEN" | "SNOOZED" | "COMPLETED"; snoozedUntil: string | null; completedAt: string | null; note: string | null; createdAt: string };

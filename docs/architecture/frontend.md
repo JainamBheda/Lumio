@@ -17,12 +17,12 @@ email/password identity forms, candidate onboarding, private resume management, 
 | `/resume` | Resume workspace: a card per section with its own edit form, a preview of the uploaded PDF or the designed version, Enhance, Design, Replace, Download and Delete; below it the matching profile editor and resume readiness. `/resume/review` redirects here |
 | `/applications` | Candidate-owned application stages and history |
 | `/outreach` | Styled emails with filter chips (`?filter=READY`, `NEEDS_YOU`, `IN_PROGRESS`, `SENT`, `CLOSED`; `?draft=<id>` scrolls to and outlines one email), live progress and the send queue from `GET /api/v1/outreach/stream` (`EventSource` with credentials, `lib/outreach-api.ts`), the address and where it was published, edit, rewrite, copy, open in the mail app, mark as sent; with Gmail connected, "Send from Gmail" (confirmation naming both addresses), "Send all ready (N)" (a sheet listing every recipient and the daily limit), cancel while waiting, resume a paused queue, and mark a sent email as bounced; older draft types under "Write something else" |
-| `/settings` | Profile link, application answers (`#application-answers`), the browser extension's key (`#extension`, shown only while it is switched on), plan and credits (`#plan`), email style, connected inbox (`#inbox`: connect, reconnect or disconnect Gmail; the result of Google's consent page arrives as `?gmail=`), Google and LinkedIn linking, reminders, account data |
+| `/settings` | Sections `#profile`, `#email`, `#alerts` and `#account` (`SectionTabs`; a card's own `#` opens the section it is in). Profile link, application answers (`#application-answers`), the browser extension's key (`#extension`, shown only while it is switched on), plan and credits (`#plan`), email style, connected inbox (`#inbox`: connect, reconnect or disconnect Gmail; the result of Google's consent page arrives as `?gmail=`), Google and LinkedIn linking, reminders, account data |
 | `/register` | Create an account and sign in |
 | `/login` | Start a server-side session |
 | `/forgot-password` | Request reset instructions |
 | `/reset-password` | Choose a new password from an email link |
-| `/admin` | Operators only: job supply, sources, moderation, the contact finder with its step trace and hit rates |
+| `/admin` | Operators only, in sections named by the `#`: `#overview` (what needs doing, job supply), `#jobs` (add employers, approve them, sync), `#review` (duplicates, reports), `#contacts`, `#usage` |
 | `/opt-out` | Public, no account: someone who received email through Lumio stops it and can delete what Lumio holds. Takes `?t=` from the email's link, or emails a link to the address. Not indexed, no referrer |
 | `/job-alerts/stop` | Public page the stop link in every job alert opens (`?t=` token); stops only when the button is pressed |
 
@@ -65,6 +65,10 @@ success states, and the topbar offers logout for an authenticated session.
 - The workspace shell (sidebar, top bar) renders at once. `ProfileOnboardingGate` wraps only the page: the page
   mounts hidden while the profile is checked, so its own requests run alongside the check rather than after it.
   A page that writes on mount (resume review starts an extraction) waits for `useProfileChecked()` first.
+- `lib/page-cache.ts` keeps the last copy of what a page loaded, in this tab's memory only, so returning to a page shows
+  it at once while a fresh copy loads (`useCached`; Apply Jobs and job search read the cache themselves). It is never
+  written to browser storage and is cleared on sign-in.
+- `SectionTabs` loads a section when it is first opened and keeps what was typed in it.
 - `useAdminAccess` reads `sharedSession()` from `lib/auth-api.ts`: components that mount together share one
   `/auth/me` request. Nothing is kept once it settles, so a later sign-in never sees an earlier account's answer.
 - The sign-in and sign-up forms fetch the CSRF token and prefetch their destination while the form is filled in.

@@ -235,11 +235,11 @@ Jobicy's general terms (section 4.6) say site material may not be redistributed 
 
 ## Finding boards and reading careers pages
 
-On `/admin`, **Find job boards from a careers page** takes a company's careers page address and stores nothing:
+On `/admin` → **Get jobs**, **Add an employer** takes a company's careers page address and stores nothing:
 
 1. It reads the page (see the rules below) and looks for boards in its address, links, embeds and API calls: Greenhouse, Lever and Ashby (`jobs.lever.co/<board>`, `boards.greenhouse.io/embed/job_board?for=<board>`, `jobs.ashbyhq.com/<board>` and similar), and since 2026-12-08 SmartRecruiters (`jobs.smartrecruiters.com/<Company>`), Workable (`apply.workable.com/<account>`), Recruitee (`<company>.recruitee.com`), Personio (`<company>.jobs.personio.de` or `.com`) and Workday (`<tenant>.wd<n>.myworkdayjobs.com/<site>`). Up to five boards are each read once through the normal adapter to show how many postings they hold, and how many are in India or open to India.
 2. If no board is linked, it tries the page itself as a **Company careers page** source.
-3. **Add as source** creates the source pending policy review, like any other.
+3. **Add** creates the source pending policy review, like any other.
 
 Lever's EU service (`jobs.eu.lever.co`) and other applicant tracking systems are not recognised.
 
@@ -320,7 +320,7 @@ The keys are secrets: they go in `.env`, never in the repository. Logs redact `a
 
 ## Board search (Common Crawl, added 2026-12-08)
 
-`/admin` → **Find new employer boards** finds boards nobody has added yet. An administrator can start a run at any time (`POST /api/v1/admin/job-sources/board-search`). One run waits or runs at a time.
+`/admin` → **Get jobs** → **Let Pentalamp search the web for many at once** finds boards nobody has added yet. An administrator can start a run at any time (`POST /api/v1/admin/job-sources/board-search`). One run waits or runs at a time.
 
 **Daily search (weekly from 2026-12-18, daily since 2026-12-23).** A run also starts by itself `LUMIO_BOARD_CRAWL_SCHEDULE_DAYS` (1; 0 turns it off) days after the last one that covered the same platforms and found boards. It covers only the board platforms listed in `LUMIO_JOB_APPROVED_PROVIDERS`, so with that setting empty nothing starts. Because those platforms are approved as a whole, the boards it adds start syncing without a review: look through new sources on `/admin` now and then, and disable any that don't belong. Lever and Ashby give no company name, so theirs is the board identifier. The check runs two minutes after startup and then hourly, against the runs stored in the database, so a backend that isn't always on still searches. After a run that failed or found nothing (the index is often busy) it tries again a day later. Scheduled runs are recorded as requested by `system:board-schedule` and never re-check failing sources.
 
@@ -348,14 +348,21 @@ Google offers no public API for reading Google Jobs listings: the Cloud Talent S
 
 ## Admin dashboard
 
-The top of `/admin` (`GET /api/v1/admin/job-sources/overview`, allowlisted operators only) shows:
+`/admin` has five sections: **Overview** (what needs an operator, then job supply), **Get jobs** (1. add an employer, 2.
+approve it and its jobs arrive), **Review** (possible duplicates and candidates' reports), **Contacts** and **Usage**.
+
+The employer list under Get jobs is grouped by what there is to do: needs approval, has a problem, first sync to come,
+working, off. Employers on one platform share its terms, so those waiting can be approved together with one review note;
+each approval is still made and audited on its own.
+
+The job supply part of Overview (`GET /api/v1/admin/job-sources/overview`, allowlisted operators only) shows:
 
 - listings candidates can find (open, confirmed, public, not past their closing date), added and closed in the last seven days, closing within seven days, and held for duplicate review;
 - freshness: visible listings confirmed by their source in the last day, the last week, or not for over a week;
 - listings added and closed, and sync runs succeeded and failed, per day for 14 days in India time;
 - sources by health state, visible listings by provider, and the eight latest failed syncs.
 
-Private imports are never counted. "Show as tables" lists every charted value. The per-source list, sync controls and policy review sit below it.
+Private imports are never counted. "Show as tables" lists every charted value.
 
 ## Pending
 

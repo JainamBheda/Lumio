@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { boardSearch, startBoardSearch, type BoardSearchOverview, type BoardSearchRun } from "@/lib/career-api";
@@ -67,20 +66,18 @@ export function BoardSearch({ onChanged }: { onChanged: () => void }) {
     setProviders((current) => (on ? [...current, provider] : current.filter((value) => value !== provider)));
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Find new employer boards</CardTitle>
-        <CardDescription>
-          Looks up job-board addresses in the public Common Crawl index, reads each board&apos;s public listings once, and
-          adds boards with roles in India (or remote and open to India), starting with those that have the most software
-          roles for freshers. Nothing is synced until a source&apos;s policy review is approved.
-          {overview ? ` Each run reads up to ${overview.limits.indexRecords.toLocaleString("en-IN")} index records per address pattern, checks up to ${overview.limits.maxChecks} boards and adds up to ${overview.limits.maxAdded}; a checked board is skipped for ${overview.limits.recheckDays} days.` : ""}
-          {overview ? ` ${scheduleText(overview.schedule, sourceLabel)}` : ""}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4 text-sm">
+    <div className="space-y-4">
+      <p className="text-muted-foreground">
+        Looks through a public index of the web for job boards with roles in India, those with software roles for freshers
+        first. What it finds waits under Needs approval.{overview ? ` ${scheduleText(overview.schedule, sourceLabel)}` : ""}
+      </p>
+      <details className="text-muted-foreground">
+        <summary className="cursor-pointer text-xs">How much one search does</summary>
+        <p className="mt-1 text-xs">{overview ? `Each run reads up to ${overview.limits.indexRecords.toLocaleString("en-IN")} index records per address pattern, checks up to ${overview.limits.maxChecks} boards and adds up to ${overview.limits.maxAdded}; a checked board is skipped for ${overview.limits.recheckDays} days.` : "Loading…"}</p>
+      </details>
+      <div className="space-y-4">
         <fieldset className="space-y-2">
-          <legend className="font-medium">Systems to look for</legend>
+          <legend className="font-medium">Job boards to look for</legend>
           <div className="flex flex-wrap gap-x-5 gap-y-2">
             {BOARD_SEARCH_PROVIDERS.map((provider) => (
               <label key={provider} className="flex items-center gap-2">
@@ -96,7 +93,7 @@ export function BoardSearch({ onChanged }: { onChanged: () => void }) {
         </fieldset>
         <div className="flex flex-wrap items-center gap-3">
           <Button disabled={pending || active || providers.length === 0} onClick={() => void start()}>
-            {active ? "Search running…" : pending ? "Starting…" : "Start board search"}
+            {active ? "Search running…" : pending ? "Starting…" : "Search the web"}
           </Button>
           {message ? <p role="status" className="text-muted-foreground">{message}</p> : null}
         </div>
@@ -139,8 +136,8 @@ export function BoardSearch({ onChanged }: { onChanged: () => void }) {
             ) : null}
           </>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }
 

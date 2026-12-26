@@ -211,7 +211,8 @@ public final class StyledTemplates {
 		else if (mayQuoteTheTeam && f.observation() != null) {
 			lines.add(Line.drop("Your listing also says: \"" + f.observation() + "\" That's a team I'd like to work with.", 1));
 		}
-		if (f.wanted()) lines.add(Line.drop("It's also the kind of role I'm looking for right now.", 6));
+		if (f.wanted()) lines.add(Line.drop(lines.isEmpty()
+				? "This is the kind of role I'm looking for right now." : "It's also the kind of role I'm looking for right now.", 6));
 		return lines;
 	}
 

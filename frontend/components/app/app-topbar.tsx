@@ -9,7 +9,6 @@ import { MobileNav } from "@/components/app/mobile-nav";
 import { ThemeToggle } from "@/components/app/theme-toggle";
 import { SessionActions } from "@/components/auth/session-actions";
 import { BrandMark } from "@/components/common/brand-mark";
-import { Button } from "@/components/ui/button";
 import { useAdminAccess } from "@/components/admin/use-admin-access";
 import { visibleSections } from "@/lib/admin-access";
 import { site } from "@/lib/site";
@@ -35,9 +34,6 @@ export function AppTopbar() {
       </Link>
 
       <div className="hidden min-w-0 sm:block">
-        <p className="text-[0.65rem] font-semibold tracking-[0.18em] text-muted-foreground uppercase">
-          Workspace
-        </p>
         <p className="truncate text-sm font-medium">{current?.label ?? site.name}</p>
       </div>
 
@@ -46,9 +42,6 @@ export function AppTopbar() {
         <NotificationBell />
         <SessionActions variant="ghost" size="sm" />
         <ThemeToggle />
-        <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
-          <Link href="/">Back to site</Link>
-        </Button>
       </div>
     </header>
   );

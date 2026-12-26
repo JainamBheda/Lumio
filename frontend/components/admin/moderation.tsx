@@ -15,18 +15,17 @@ import {
   type JobReport,
 } from "@/lib/career-api";
 
-export function Moderation() {
+/** What candidates reported. `onChanged` runs after one is settled. */
+export function Moderation({ onChanged }: { onChanged: () => void }) {
   const [jobs, setJobs] = useState<JobReport[]>([]);
   const [contacts, setContacts] = useState<ContactReport[]>([]);
-  const [events, setEvents] = useState<EventCount[]>([]);
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
     try {
-      const [j, c, e] = await Promise.all([jobReports(), contactReports(), productEvents()]);
+      const [j, c] = await Promise.all([jobReports(), contactReports()]);
       setJobs(j);
       setContacts(c);
-      setEvents(e);
       setError("");
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "Reports are unavailable.");
@@ -41,13 +40,13 @@ export function Moderation() {
     try {
       await action();
       await load();
+      onChanged();
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "The report could not be resolved.");
     }
   }
 
   return (
-    <>
       <Card>
         <CardHeader><CardTitle>Reports from candidates</CardTitle><CardDescription>Removing a contact deletes its details permanently.</CardDescription></CardHeader>
         <CardContent className="space-y-3 text-sm">
@@ -80,10 +79,22 @@ export function Moderation() {
           ))}
         </CardContent>
       </Card>
+  );
+}
+
+/** Counts of what people did, for the usage section. */
+export function ProductUse() {
+  const [events, setEvents] = useState<EventCount[] | null>(null);
+  useEffect(() => {
+    let active = true;
+    productEvents().then((counts) => { if (active) setEvents(counts); }).catch(() => { if (active) setEvents([]); });
+    return () => { active = false; };
+  }, []);
+  return (
       <Card>
         <CardHeader><CardTitle>Product use, last 30 days</CardTitle><CardDescription>Counts of events only. No content is recorded.</CardDescription></CardHeader>
         <CardContent>
-          {events.length === 0 ? <p className="text-sm text-muted-foreground">No events yet.</p> : (
+          {!events || events.length === 0 ? <p className="text-sm text-muted-foreground">{events ? "No events yet." : "Loading…"}</p> : (
             <table className="w-full text-sm">
               <thead><tr className="text-left text-muted-foreground"><th className="py-1">Event</th><th>Times</th><th>Accounts</th></tr></thead>
               <tbody>{events.map((e) => <tr key={e.name} className="border-t"><td className="py-1">{e.name.replaceAll("_", " ").toLowerCase()}</td><td>{e.total}</td><td>{e.accounts}</td></tr>)}</tbody>
@@ -91,6 +102,5 @@ export function Moderation() {
           )}
         </CardContent>
       </Card>
-    </>
   );
 }

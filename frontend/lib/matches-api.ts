@@ -44,6 +44,8 @@ export type MatchCounts = { matches: number; saved: number; hidden: number };
 export type MatchStatus = {
   hasSkills: boolean; hasTargetTitles: boolean; scoreVersion: string; defaultLevel: "FRESHER" | "ANY"; aboveLevel: number;
   unknownTitles?: string[];
+  /** Newer listings are being added in the background; asking again in a few seconds shows them. */
+  updating?: boolean;
 };
 export type MatchPage = { items: MatchCard[]; nextCursor: string | null; counts: MatchCounts; status: MatchStatus };
 
@@ -186,6 +188,19 @@ const TONES: Record<string, Tone> = {
   WEAK: "weak", BELOW: "weak", OFF_TARGET: "weak", UNKNOWN: "unknown",
 };
 export const signalTone = (fit: string): Tone => TONES[fit] ?? "unknown";
+
+/** The fit in a few words: skills the candidate has, then how the experience asked compares. */
+export function fitLine({ signals }: Pick<MatchCard, "signals">): string {
+  const { skills, experience } = signals;
+  const min = experience.askedMinYears;
+  const asks = min === null ? "asks for more experience" : `asks for ${min}+ years`;
+  const text = {
+    MEETS: "experience fits", CLOSE: `${asks}, you're close`, BELOW: asks, ABOVE: "asks for less experience than you have", UNKNOWN: "",
+  }[experience.fit];
+  const held = skills.fit === "UNKNOWN" || skills.total === 0 ? "" : `${skills.matched} of ${skills.total} skills`;
+  const line = [held, text].filter(Boolean).join(" · ");
+  return line.replace(/^./, (letter) => letter.toUpperCase());
+}
 
 /** Appends a page, skipping anything already listed. */
 export function appendPage(current: MatchCard[], next: MatchCard[]): MatchCard[] {

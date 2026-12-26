@@ -336,6 +336,11 @@ class MatchPrecomputeIT {
 		assertThat(withEmail.counts().matches()).isEqualTo(1);
 		assertThat(list(other, "MATCHES", "BEST", null, 20).items()).allSatisfy(card -> assertThat(card.hasContact()).isTrue());
 
+		// The listing's own page says the same.
+		assertThat(jobs.detail(owner, reachable).hasContact()).isTrue();
+		assertThat(jobs.detail(owner, silent).hasContact()).isFalse();
+		assertThat(jobs.detail(other, silent).hasContact()).isTrue();
+
 		jobs.save(owner, silent);
 		assertThat(list(owner, "SAVED", null, null, 20).items()).singleElement()
 				.satisfies(card -> assertThat(card.hasContact()).isFalse());
