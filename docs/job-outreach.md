@@ -329,8 +329,9 @@ The rules are the drafting search's: nothing is guessed, sites are read politely
 employer, so most candidates add few site reads. Tests turn it off by default (`application-default.yml` under
 `src/test/resources`).
 
-Each task also searches up to `LUMIO_CONTACTS_PREFETCH_EMPLOYERS` more employers that have open listings and were never
-searched (`ContactPrefetchService.searchEmployers`), so addresses build up beyond one candidate's best matches. When an
+Every ten minutes `ContactPrefetchService.searchEmployers` also searches up to `LUMIO_CONTACTS_PREFETCH_EMPLOYERS`
+employers with open public listings, whoever they match, so addresses are known before anyone asks. An employer without
+an address is searched about once a month, and nothing is added while the queue isn't moving. When an
 employer's website isn't known, the search first reads it from the job board page the employer itself runs
 (`jobs/api/EmployerBoardPage`, `companies.website_checked_at`). A domain is only kept when it fits the employer's name.
 
@@ -878,7 +879,7 @@ included in `GET /api/v1/account/export`. The transaction reasons are short fixe
 | `LUMIO_CONTACTS_SITE_FRESH_DAYS` | 90 | Days before a site that gave an address is read again |
 | `LUMIO_CONTACTS_SITE_EMPTY_DAYS` | 30 | Days before a site that gave none, or blocked reading, is read again |
 | `LUMIO_CONTACTS_PREFETCH_TOP` | 50 | Best matches per candidate searched for an address ahead of time (at most 200); 0 turns it off |
-| `LUMIO_CONTACTS_PREFETCH_EMPLOYERS` | 20 | Employers never searched before that each prefetch also searches; 0 turns it off |
+| `LUMIO_CONTACTS_PREFETCH_EMPLOYERS` | 20 | Employers with open listings searched every ten minutes, about once a month each; 0 turns it off |
 | `LUMIO_MATCH_SEARCH_CACHE_CANDIDATES` | 40 | Candidates whose search scores are kept in memory |
 | `LUMIO_OUTREACH_BATCH_MAX` | 20 | Most listings drafted in one request |
 | `LUMIO_OUTREACH_FREE_REWRITES` | 3 | Free rewrites per draft |
